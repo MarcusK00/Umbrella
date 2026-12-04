@@ -1,6 +1,6 @@
 # Architecture
 
-How Umbrella works inside. For setup and configuration, see the [README](../README.md). This page describes the code as it is now. For the same in diagrams, open [`architecture-map.html`](architecture-map.html) in a browser.
+How Umbrella works inside. For setup and configuration, see the [README](../README.md). This page describes the code as it is now. For the same in diagrams, open [`images/architecture-map.html`](images/architecture-map.html) in a browser.
 
 ## Two halves, one version
 

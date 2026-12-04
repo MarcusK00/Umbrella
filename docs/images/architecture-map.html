@@ -1,0 +1,1703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Umbrella, mapped</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,500..900,100&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+/*
+  Umbrella architecture map. One self-contained page, risograph-print style.
+  Inks: coral = the Umbraco site / add-on, green = the umbrella-mcp server, violet = the AI tool, sunflower = contracts and highlights.
+  Product pastels: CMS lilac, Forms peach, Automate butter, Engage mint.
+  Keep it in sync with docs/architecture.md.
+*/
+:root {
+  --paper: #f5ecdd;
+  --paper-2: #ecdfc9;
+  --card: #fbf6ec;
+  --ink: #2a1230;
+  --ink-2: #5e4763;
+  --rule: rgba(42, 18, 48, .18);
+  --coral: #ff5b3a;   --coral-d: #b8341a;
+  --green: #14a072;   --green-d: #0b6a4a;
+  --violet: #8d55c4;  --violet-d: #5b2a89;
+  --sun: #ffc23a;     --sun-d: #8f6200;
+  --red: #d62839;
+  --cms: #d3c0f0; --forms: #ffc3aa; --automate: #ffe18c; --engage: #ade5c9;
+  --display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --sans: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; overflow-x: hidden; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 16.5px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+/* Paper grain over everything, like ink on uncoated stock. */
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: .55; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .16 0 0 0 0 .07 0 0 0 0 .19 0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.35'/></svg>");
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+a { color: var(--coral-d); text-underline-offset: 3px; }
+code, .mono { font-family: var(--mono); font-size: .86em; }
+p code, li code, td code, dd code, .card code, .drawer code {
+  background: rgba(255, 194, 58, .32); padding: 1px 5px; border-radius: 4px; white-space: nowrap;
+}
+:focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; border-radius: 6px; }
+
+/* ---------- top bar ---------- */
+.bar {
+  position: sticky; top: 0; z-index: 50; background: rgba(245, 236, 221, .92); backdrop-filter: blur(6px);
+  border-bottom: 2px solid var(--ink);
+}
+.bar-in { max-width: 1240px; margin: 0 auto; padding: 10px 22px; display: flex; gap: 18px; align-items: center; }
+.brand { display: flex; align-items: center; gap: 10px; font: 800 19px var(--display); text-decoration: none; color: var(--ink); white-space: nowrap; }
+.brand svg { width: 30px; height: 30px; }
+.chapters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+.chapters::-webkit-scrollbar { display: none; }
+.chapters a {
+  flex: none; font: 600 12.5px var(--sans); color: var(--ink); text-decoration: none; padding: 5px 10px;
+  border: 1.5px solid transparent; border-radius: 999px; white-space: nowrap;
+}
+.chapters a span { font-family: var(--mono); font-size: 11px; color: var(--ink-2); margin-right: 4px; }
+.chapters a:hover { border-color: var(--ink); }
+.chapters a.on { background: var(--ink); color: var(--paper); }
+.chapters a.on span { color: var(--sun); }
+
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 22px; }
+
+/* ---------- hero ---------- */
+.hero { padding: 64px 0 40px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+.kicker { font: 700 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.kicker b { color: var(--coral-d); }
+h1.riso {
+  position: relative; margin: 14px 0 18px; font: 900 clamp(54px, 9vw, 118px)/.92 var(--display);
+  font-variation-settings: "SOFT" 100; letter-spacing: -.035em;
+}
+/* Misregistered second ink layer. */
+h1.riso { text-shadow: 5px 4px 0 rgba(255, 91, 58, .85); }
+h1.riso em { font-style: italic; font-weight: 700; color: var(--green-d); }
+.lede { font-size: 20px; line-height: 1.5; max-width: 34em; margin: 0; }
+.lede strong { background: linear-gradient(transparent 58%, rgba(255, 194, 58, .75) 58%); }
+.inks { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.ink-chip {
+  display: inline-flex; align-items: center; gap: 8px; font: 600 13px var(--sans); padding: 6px 12px 6px 8px;
+  border: 2px solid var(--ink); border-radius: 999px; background: var(--card);
+}
+.ink-chip i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); display: block; }
+.hint { margin-top: 18px; font-size: 14px; color: var(--ink-2); line-height: 1.9; }
+.hint kbd { font: 700 11px var(--mono); border: 1.5px solid var(--ink); border-radius: 5px; padding: 1px 5px; background: var(--card); color: var(--ink); }
+
+.poster { position: relative; aspect-ratio: 1 / 1; max-width: 460px; justify-self: center; width: 100%; }
+.poster svg { width: 100%; height: 100%; overflow: visible; }
+.stamp {
+  position: absolute; right: -6px; bottom: 18px; transform: rotate(-8deg); background: var(--sun); border: 2.5px solid var(--ink);
+  border-radius: 12px; padding: 10px 14px; font: 800 13px/1.2 var(--mono); box-shadow: 5px 5px 0 var(--ink); text-align: center;
+}
+.stamp b { display: block; font: 900 28px/1 var(--display); }
+
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 2px solid var(--ink); border-radius: 16px; background: var(--card); overflow: hidden; margin-bottom: 20px; }
+.stat { padding: 16px 18px; border-right: 2px dashed var(--rule); }
+.stat:last-child { border-right: 0; }
+.stat b { display: block; font: 900 38px/1 var(--display); }
+.stat span { font-size: 13px; color: var(--ink-2); }
+.stat:nth-child(1) b { color: var(--coral-d); } .stat:nth-child(2) b { color: var(--green-d); } .stat:nth-child(3) b { color: var(--violet-d); } .stat:nth-child(4) b { color: var(--sun-d); } .stat:nth-child(5) b { color: var(--red); }
+
+/* ---------- chapters ---------- */
+section.ch { padding: 72px 0 8px; }
+.ch-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 22px; align-items: end; margin-bottom: 26px; }
+.ch-num {
+  grid-row: span 2; font: 900 92px/.8 var(--display); color: transparent; -webkit-text-stroke: 2.5px var(--ink);
+  position: relative; padding: 0 6px;
+}
+.ch-num::after {
+  content: ""; position: absolute; inset: 18% -6px -4px 10px; z-index: -1; border-radius: 50%;
+  background-image: radial-gradient(var(--dot, var(--sun)) 1.6px, transparent 1.9px); background-size: 7px 7px;
+}
+.ch-kicker { font: 700 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+h2 { font: 850 clamp(32px, 4.6vw, 52px)/1 var(--display); font-variation-settings: "SOFT" 100; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+.intro { max-width: 46em; margin: 0 0 22px; font-size: 18px; }
+.layer { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--card); vertical-align: middle; margin-left: 10px; white-space: nowrap; }
+.layer.deep { background: var(--ink); color: var(--paper); }
+
+/* ---------- printed cards ---------- */
+.card {
+  background: var(--card); border: 2px solid var(--ink); border-radius: 16px; padding: 20px 22px;
+  box-shadow: 7px 7px 0 var(--shadow, var(--coral)); min-width: 0;
+}
+.card h3 { font: 800 21px/1.15 var(--display); margin: 0 0 8px; }
+.card p { margin: 0 0 10px; }
+.card p:last-child { margin-bottom: 0; }
+.card.site { --shadow: var(--coral); } .card.server { --shadow: var(--green); } .card.client { --shadow: var(--violet); } .card.contract { --shadow: var(--sun); } .card.inkk { --shadow: var(--ink); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+.tag { display: inline-block; font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 2px 8px; border-radius: 6px; border: 1.5px solid var(--ink); margin-bottom: 10px; }
+.tag.site { background: var(--coral); } .tag.server { background: var(--green); color: #fff; } .tag.client { background: var(--violet); color: #fff; } .tag.contract { background: var(--sun); }
+ul.tight { margin: 8px 0 0; padding-left: 20px; } ul.tight li { margin: 4px 0; }
+
+/* ---------- comic strip ---------- */
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 2.5px solid var(--ink); border-radius: 18px; overflow: hidden; background: var(--card); margin-bottom: 34px; }
+.panel { padding: 18px 18px 20px; border-right: 2.5px solid var(--ink); position: relative; }
+.panel:last-child { border-right: 0; }
+.panel .n { font: 900 15px var(--mono); display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink); background: var(--sun); margin-bottom: 10px; }
+.panel h4 { font: 800 18px/1.15 var(--display); margin: 0 0 6px; }
+.panel p { margin: 0; font-size: 14.5px; }
+.panel svg { width: 100%; height: 86px; margin-bottom: 8px; display: block; }
+
+/* ---------- big picture ---------- */
+.figure { background: var(--card); border: 2.5px solid var(--ink); border-radius: 20px; padding: 16px; position: relative; }
+.figure .scroll { overflow-x: auto; }
+.figure svg.map { display: block; width: 100%; min-width: 940px; height: auto; }
+.figcap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--ink-2); padding: 10px 6px 2px; }
+svg text { font-family: var(--sans); }
+svg text:not([fill]) { fill: var(--ink); }
+svg .t-display { font-family: var(--display); font-weight: 850; }
+svg .t-mono { font-family: var(--mono); }
+svg .frame { fill: var(--card); stroke: var(--ink); stroke-width: 2.5; }
+svg .stroke { stroke: var(--ink); stroke-width: 2; }
+svg .f-coral { fill: var(--coral); } svg .f-green { fill: var(--green); } svg .f-violet { fill: var(--violet); } svg .f-sun { fill: var(--sun); }
+svg .f-cms { fill: var(--cms); } svg .f-forms { fill: var(--forms); } svg .f-automate { fill: var(--automate); } svg .f-engage { fill: var(--engage); }
+svg .f-card { fill: var(--card); } svg .f-paper { fill: var(--paper); } svg .f-paper2 { fill: var(--paper-2); } svg .f-ink { fill: var(--ink); }
+svg .muted { fill: var(--ink-2); }
+svg .under { mix-blend-mode: multiply; }
+svg .wire { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+svg .flow { fill: none; stroke-width: 3; stroke-dasharray: 7 9; animation: flow 1.4s linear infinite; }
+svg .flow.g { stroke: var(--green-d); } svg .flow.c { stroke: var(--coral-d); } svg .flow.v { stroke: var(--violet-d); }
+@keyframes flow { to { stroke-dashoffset: -32; } }
+svg [data-node] { cursor: pointer; }
+svg [data-node] .hit { transition: transform .15s ease; }
+svg [data-node]:hover .hit, svg [data-node]:focus-visible .hit { transform: translate(-2px, -2px); }
+svg [data-node]:focus { outline: none; }
+svg [data-node]:focus-visible .frame, svg [data-node]:focus-visible .chip { stroke: var(--violet-d); stroke-width: 4; }
+svg .chip { stroke: var(--ink); stroke-width: 2; }
+svg .dashed { stroke-dasharray: 5 4; }
+.legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--ink); margin: 0 4px 0 10px; vertical-align: -1px; }
+
+/* ---------- drawer ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(42, 18, 48, .35); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 80; }
+.scrim.open { opacity: 1; pointer-events: auto; }
+.drawer {
+  position: fixed; top: 0; right: 0; height: 100%; width: min(470px, 94vw); z-index: 90; background: var(--card);
+  border-left: 3px solid var(--ink); transform: translateX(105%); visibility: hidden; transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s .28s;
+  display: flex; flex-direction: column; box-shadow: -10px 0 0 var(--dshadow, var(--coral));
+}
+.drawer.open { transform: translateX(0); visibility: visible; transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+.drawer header { padding: 22px 24px 16px; border-bottom: 2px solid var(--ink); background: var(--dbg, var(--coral)); position: relative; }
+.drawer header .tag { background: var(--card); color: var(--ink); }
+.drawer h3 { font: 900 30px/1.05 var(--display); margin: 2px 0 6px; padding-right: 40px; }
+.drawer header p { margin: 0; font-weight: 500; }
+.drawer .close {
+  position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink);
+  background: var(--card); font: 700 18px var(--sans); cursor: pointer; color: var(--ink);
+}
+.drawer .body { padding: 20px 24px 40px; overflow-y: auto; flex: 1; }
+.drawer h4 { font: 700 11.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; margin: 18px 0 6px; color: var(--ink-2); }
+.drawer h4:first-child { margin-top: 0; }
+.drawer ul { margin: 0; padding-left: 18px; } .drawer li { margin: 5px 0; }
+.drawer .files li { list-style: none; margin-left: -18px; font: 500 13px var(--mono); overflow-wrap: anywhere; }
+.drawer code { white-space: normal; overflow-wrap: anywhere; }
+.drawer .files li::before { content: "↳ "; color: var(--coral-d); }
+.drawer .warn { background: rgba(214, 40, 57, .08); border: 2px dashed var(--red); border-radius: 12px; padding: 10px 14px; margin-top: 16px; }
+.drawer .warn b { color: var(--red); }
+.drawer .nav { display: flex; justify-content: space-between; gap: 10px; padding: 14px 24px; border-top: 2px solid var(--ink); }
+
+/* ---------- buttons & controls ---------- */
+.btn {
+  font: 700 14px var(--sans); color: var(--ink); background: var(--card); border: 2px solid var(--ink); border-radius: 999px;
+  padding: 8px 16px; cursor: pointer; box-shadow: 3px 3px 0 var(--ink); transition: transform .08s, box-shadow .08s;
+}
+.btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+.btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.primary { background: var(--sun); }
+.btn[disabled] { opacity: .4; cursor: default; transform: none; box-shadow: 3px 3px 0 var(--ink); }
+.seg { display: inline-flex; flex-wrap: wrap; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; background: var(--card); }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.seg span { display: block; padding: 6px 12px; font: 600 13.5px var(--sans); border-right: 1.5px solid var(--ink); cursor: pointer; }
+.seg label:last-child span { border-right: 0; }
+.seg input:checked + span { background: var(--ink); color: var(--paper); }
+.seg input:focus-visible + span { outline: 3px solid var(--violet); outline-offset: -3px; }
+.seg input:disabled + span { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+.toggle { display: flex; align-items: center; gap: 10px; font: 500 14.5px var(--sans); cursor: pointer; padding: 3px 0; }
+.toggle input { appearance: none; width: 40px; height: 22px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper-2); position: relative; cursor: pointer; flex: none; margin: 0; transition: background .15s; }
+.toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); transition: transform .15s; }
+.toggle input:checked { background: var(--sun); }
+.toggle input:checked::after { transform: translateX(18px); }
+.toggle input:disabled { opacity: .35; cursor: not-allowed; }
+.toggle input:disabled ~ span { opacity: .45; }
+.ctl-label { font: 700 11.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin: 14px 0 6px; display: block; }
+.ctl-label:first-child { margin-top: 0; }
+
+/* ---------- stepper ---------- */
+.stepper { display: grid; grid-template-columns: minmax(0, 330px) minmax(0, 1fr); gap: 26px; align-items: start; }
+.ticket { display: flex; gap: 0; margin-bottom: 22px; border: 2.5px solid var(--ink); border-radius: 14px; overflow: hidden; background: var(--card); }
+.ticket button {
+  flex: 1; min-width: 0; border: 0; border-right: 2px dashed var(--rule); background: transparent; padding: 10px 0 8px; cursor: pointer;
+  font: 800 16px var(--mono); color: var(--ink); position: relative;
+}
+.ticket button:last-child { border-right: 0; }
+.ticket button small { display: block; font: 600 9.5px var(--sans); text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
+.ticket button.done { background: rgba(20, 160, 114, .16); }
+.ticket button.on { background: var(--green); color: #fff; }
+.ticket button.on small { color: #fff; }
+.steplist { list-style: none; margin: 0; padding: 0; counter-reset: s; border-left: 3px solid var(--ink); }
+.steplist li { counter-increment: s; }
+.steplist button {
+  width: 100%; text-align: left; background: none; border: 0; padding: 7px 12px 7px 16px; font: 600 14.5px var(--sans); color: var(--ink-2); cursor: pointer; position: relative;
+}
+.steplist button::before { content: counter(s, decimal-leading-zero); font: 700 12px var(--mono); margin-right: 10px; color: var(--ink-2); }
+.steplist button.on { color: var(--ink); background: linear-gradient(90deg, rgba(20, 160, 114, .2), transparent); }
+.steplist button.on::after { content: ""; position: absolute; left: -9px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; border-radius: 50%; background: var(--green); border: 2.5px solid var(--ink); }
+.stepcard { min-height: 330px; }
+.stepcard .where { font: 600 13px var(--mono); color: var(--green-d); margin-bottom: 4px; }
+.stepcard h3 { font-size: 30px; }
+.fails { display: inline-flex; align-items: center; gap: 8px; font: 700 13px var(--sans); padding: 6px 12px; border-radius: 10px; border: 2px solid var(--ink); margin-top: 6px; }
+.fails.exit { background: var(--red); color: #fff; }
+.fails.issue { background: var(--sun); }
+.fails.note { background: var(--engage); }
+.fails.none { background: var(--paper-2); }
+.stepnav { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+pre.snip {
+  margin: 12px 0 0; font: 500 12.5px/1.6 var(--mono); background: var(--ink); color: #f6ead6; border-radius: 12px; padding: 14px 16px; overflow-x: auto;
+  box-shadow: 5px 5px 0 var(--green);
+}
+pre.snip .k { color: var(--sun); } pre.snip .c { color: #b79fbe; font-style: italic; } pre.snip .s { color: #9ff0c8; } pre.snip .h { color: #ff9b85; }
+
+/* ---------- simulators ---------- */
+.sim { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 26px; align-items: start; }
+.sim-controls { background: var(--paper-2); border: 2px solid var(--ink); border-radius: 16px; padding: 18px 20px; }
+.ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ladder li {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border: 2px solid var(--ink);
+  border-radius: 12px; background: var(--card); transition: background .2s, opacity .2s, transform .2s;
+}
+.ladder li .rn { font: 800 14px var(--mono); width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: var(--paper); }
+.ladder li .rq { font-weight: 600; }
+.ladder li .rq small { display: block; font-weight: 400; color: var(--ink-2); font-size: 13px; }
+.ladder li .rv { font: 700 12px var(--mono); padding: 3px 9px; border-radius: 999px; border: 1.5px solid var(--ink); white-space: nowrap; }
+.ladder li.pass { opacity: .62; }
+.ladder li.pass .rv { background: var(--paper-2); }
+.ladder li.after { opacity: .28; }
+.ladder li.hit { transform: translateX(-4px); box-shadow: 5px 5px 0 var(--ink); }
+.ladder li.hit.load { background: rgba(20, 160, 114, .2); } .ladder li.hit.load .rv { background: var(--green); color: #fff; }
+.ladder li.hit.skip { background: rgba(255, 91, 58, .16); } .ladder li.hit.skip .rv { background: var(--coral); }
+.verdict { margin-top: 18px; border: 2.5px solid var(--ink); border-radius: 16px; padding: 16px 18px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; background: var(--card); }
+.verdict .big { font: 900 34px/1 var(--display); padding: 10px 16px; border-radius: 12px; border: 2.5px solid var(--ink); transform: rotate(-3deg); }
+.verdict .big.load { background: var(--green); color: #fff; } .verdict .big.skip { background: var(--coral); }
+.verdict q { font: 500 14px var(--mono); quotes: "“" "”"; }
+.verdict .note { font-size: 13.5px; color: var(--ink-2); margin-top: 6px; }
+
+.funnel { display: grid; gap: 0; }
+.stage { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; position: relative; padding-bottom: 14px; }
+.stage::before { content: ""; position: absolute; left: 22px; top: 40px; bottom: 0; width: 3px; background: var(--ink); }
+.stage:last-child::before { display: none; }
+.stage .dot { width: 46px; height: 46px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--card); display: grid; place-items: center; font: 800 15px var(--mono); position: relative; z-index: 1; }
+.stage .box { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; background: var(--card); }
+.stage .box b { display: block; }
+.stage .box .why { font-size: 13.5px; color: var(--ink-2); }
+.stage .box .res { font: 600 13px var(--mono); margin-top: 4px; }
+.stage.ok .dot { background: var(--green); color: #fff; }
+.stage.drop .dot { background: var(--red); color: #fff; }
+.stage.drop .box { border-style: dashed; border-color: var(--red); background: rgba(214, 40, 57, .06); }
+.stage.drop .res { color: var(--red); }
+.stage.never { opacity: .25; }
+.result-card { margin-top: 6px; border: 2.5px solid var(--ink); border-radius: 14px; background: var(--ink); color: var(--paper); padding: 14px 16px; font: 500 13px/1.6 var(--mono); box-shadow: 6px 6px 0 var(--green); overflow-x: auto; }
+.result-card .k { color: var(--sun); } .result-card .s { color: #9ff0c8; }
+.result-card.gone { background: var(--paper-2); color: var(--ink); box-shadow: 6px 6px 0 var(--red); }
+
+/* ---------- version stamp ---------- */
+.lock { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 22px; align-items: center; margin-top: 30px; }
+.lock .side { display: grid; gap: 12px; }
+.lock .file { border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; background: var(--card); font-size: 14px; position: relative; }
+.lock .file code { background: none; padding: 0; font-weight: 700; white-space: normal; }
+.lock .file small { display: block; color: var(--ink-2); font-size: 12.5px; }
+.lock .left .file::after, .lock .right .file::before { content: ""; position: absolute; top: 50%; width: 22px; border-top: 2.5px dashed var(--ink); }
+.lock .left .file::after { right: -24px; } .lock .right .file::before { left: -24px; }
+.bigstamp {
+  width: 210px; height: 210px; border-radius: 50%; border: 3px solid var(--ink); background: var(--sun); display: grid; place-items: center; text-align: center;
+  box-shadow: 8px 8px 0 var(--coral); transform: rotate(-6deg); position: relative;
+}
+.bigstamp::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; border: 2px dashed var(--ink); }
+.bigstamp b { font: 900 46px/1 var(--display); display: block; }
+.bigstamp span { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+
+/* ---------- tables ---------- */
+.tbl { width: 100%; border-collapse: separate; border-spacing: 0; border: 2px solid var(--ink); border-radius: 14px; overflow: hidden; background: var(--card); font-size: 14.5px; }
+.tbl th { text-align: left; font: 700 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; background: var(--ink); color: var(--paper); padding: 10px 14px; }
+.tbl td { padding: 10px 14px; border-top: 1.5px dashed var(--rule); vertical-align: top; }
+.tbl tr.hide { display: none; }
+.verb { font: 800 11.5px var(--mono); padding: 2px 7px; border-radius: 6px; border: 1.5px solid var(--ink); margin-right: 6px; display: inline-block; min-width: 54px; text-align: center; }
+.verb.GET { background: var(--engage); } .verb.POST { background: var(--automate); } .verb.PUT { background: var(--cms); } .verb.DELETE { background: var(--forms); }
+.who { font: 600 12px var(--sans); padding: 2px 8px; border-radius: 999px; border: 1.5px solid var(--ink); white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chips button { font: 600 13px var(--sans); padding: 5px 12px; border-radius: 999px; border: 2px solid var(--ink); background: var(--card); cursor: pointer; color: var(--ink); }
+.chips button.on { background: var(--ink); color: var(--paper); }
+.tblwrap { overflow-x: auto; }
+
+/* ---------- detection ---------- */
+.detect { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; margin-bottom: 30px; }
+.q { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; align-items: start; }
+.q .qmark { width: 64px; height: 64px; border-radius: 18px; border: 2.5px solid var(--ink); display: grid; place-items: center; font: 900 30px var(--display); transform: rotate(-5deg); }
+
+/* ---------- storage cabinet ---------- */
+.cabinet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+.drawers { border: 3px solid var(--ink); border-radius: 18px; background: var(--paper-2); padding: 12px; display: grid; gap: 8px; box-shadow: 8px 8px 0 var(--coral); }
+.drawers button {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 2px solid var(--ink); border-radius: 10px; background: var(--card); padding: 9px 12px;
+  font: 600 13px var(--mono); color: var(--ink); cursor: pointer; transition: transform .12s;
+}
+.drawers button::before { content: ""; width: 26px; height: 7px; border-radius: 4px; border: 2px solid var(--ink); background: var(--sun); flex: none; }
+.drawers button em { font-style: normal; color: var(--coral-d); }
+.drawers button:hover { transform: translateX(4px); }
+.drawers button.on { background: var(--ink); color: var(--paper); transform: translateX(10px); }
+.drawers button.on em { color: var(--sun); }
+.drawers .shelf { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); padding: 6px 4px 0; }
+.drawer-detail h3 { font-family: var(--mono); font-size: 17px; word-break: break-all; }
+
+/* ---------- ladder of access ---------- */
+.levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 2.5px solid var(--ink); border-radius: 16px; overflow: hidden; margin-bottom: 30px; }
+.level { padding: 16px 16px 18px; border-right: 2.5px solid var(--ink); background: var(--card); position: relative; }
+.level:last-child { border-right: 0; }
+.level .bar-h { height: 12px; border-radius: 999px; border: 2px solid var(--ink); background: var(--paper-2); margin: 10px 0 12px; overflow: hidden; }
+.level .bar-h i { display: block; height: 100%; background: var(--green); }
+.level h4 { font: 850 22px var(--display); margin: 0; }
+.level p { margin: 0; font-size: 14px; }
+.level:nth-child(1) { background: repeating-linear-gradient(-45deg, var(--card) 0 10px, var(--paper-2) 10px 20px); }
+
+.layers { display: grid; gap: 10px; }
+.layerrow { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: center; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); padding: 10px 14px; }
+.layerrow .ix { font: 800 15px var(--mono); width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--ink); display: grid; place-items: center; background: var(--sun); }
+.layerrow small { display: block; color: var(--ink-2); font-size: 13.5px; }
+
+/* ---------- loop ---------- */
+.loopwrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 30px; align-items: center; }
+.loopwrap svg { width: 100%; height: auto; max-width: 560px; justify-self: center; }
+
+/* ---------- dashboard modules ---------- */
+.mods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.modcol { border: 2px solid var(--ink); border-radius: 14px; background: var(--card); padding: 14px; }
+.modcol h4 { font: 800 17px var(--display); margin: 0 0 8px; }
+.modcol ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.modcol li { font: 500 12px var(--mono); padding: 5px 8px; border-radius: 8px; background: var(--paper); border: 1.5px solid var(--rule); overflow-wrap: anywhere; }
+.modcol li small { display: block; font: 400 12px var(--sans); color: var(--ink-2); word-break: normal; }
+
+/* ---------- branches ---------- */
+.branches svg { width: 100%; height: auto; min-width: 860px; display: block; }
+
+/* ---------- stickers ---------- */
+.stickers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 24px; }
+.sticker { background: var(--card); border: 2.5px solid var(--ink); border-radius: 16px; padding: 18px 18px 16px; position: relative; box-shadow: 6px 6px 0 var(--red); }
+.sticker:nth-child(3n+1) { transform: rotate(-1.2deg); } .sticker:nth-child(3n+2) { transform: rotate(.8deg); } .sticker:nth-child(3n) { transform: rotate(-.4deg); }
+.sticker::before { content: "!"; position: absolute; top: -16px; left: 16px; width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--sun); font: 900 19px/27px var(--display); text-align: center; }
+.sticker h4 { font: 800 18px/1.2 var(--display); margin: 6px 0 6px; }
+.sticker p { margin: 0; font-size: 14.5px; }
+.sticker .guard { margin-top: 10px; font: 600 12px var(--mono); color: var(--green-d); }
+.sticker .guard::before { content: "guarded by → "; color: var(--ink-2); font-weight: 400; }
+
+/* ---------- finder ---------- */
+.finder input[type=search] {
+  width: 100%; font: 500 18px var(--sans); padding: 14px 18px; border: 2.5px solid var(--ink); border-radius: 14px; background: var(--card); color: var(--ink);
+  box-shadow: 5px 5px 0 var(--sun); margin-bottom: 14px;
+}
+.finder input[type=search]::placeholder { color: var(--ink-2); }
+.files-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fileitem { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 12px; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; background: var(--card); text-decoration: none; color: var(--ink); }
+.fileitem:hover { background: #fff8e6; }
+.fileitem i { border-radius: 6px; border: 1.5px solid var(--ink); }
+.fileitem b { font: 600 13px var(--mono); display: block; word-break: break-all; }
+.fileitem span { font-size: 13.5px; color: var(--ink-2); }
+.fileitem.hide { display: none; }
+.count { font: 600 13px var(--mono); color: var(--ink-2); margin-bottom: 10px; }
+
+.glossary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 2px solid var(--ink); border-radius: 16px; overflow: hidden; background: var(--card); margin-top: 34px; }
+.glossary div { padding: 14px 18px; border-right: 1.5px dashed var(--rule); border-bottom: 1.5px dashed var(--rule); }
+.glossary dt { font: 800 16px var(--display); }
+.glossary dd { margin: 2px 0 0; font-size: 14px; color: var(--ink-2); }
+
+footer { margin-top: 90px; border-top: 2.5px solid var(--ink); padding: 26px 0 60px; font-size: 14px; color: var(--ink-2); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; }
+
+@media (max-width: 980px) {
+  .hero, .stepper, .sim, .cabinet, .loopwrap, .detect { grid-template-columns: minmax(0, 1fr); }
+  .grid3, .grid4, .mods, .stickers, .glossary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel:nth-child(2) { border-right: 0; } .panel:nth-child(-n+2) { border-bottom: 2.5px solid var(--ink); }
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat:nth-child(3) { border-right: 0; }
+  .lock { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .lock .side { width: 100%; }
+  .lock .left .file::after, .lock .right .file::before { display: none; }
+  .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .level:nth-child(2) { border-right: 0; } .level:nth-child(-n+2) { border-bottom: 2.5px solid var(--ink); }
+}
+@media (max-width: 640px) {
+  .grid2, .grid3, .grid4, .mods, .stickers, .glossary, .strip, .files-grid { grid-template-columns: minmax(0, 1fr); }
+  .panel { border-right: 0; border-bottom: 2.5px solid var(--ink); }
+  .ch-num { font-size: 64px; }
+  p code, li code, dd code { white-space: normal; overflow-wrap: anywhere; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#top" aria-label="Umbrella, mapped: back to top">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 22 A15 15 0 0 1 35 22" fill="none" stroke="#2a1230" stroke-width="5" stroke-linecap="round"/><path d="M20 7 A15 15 0 0 1 35 22" fill="none" stroke="#ff5b3a" stroke-width="5" stroke-linecap="round" style="mix-blend-mode:multiply"/><path d="M21 21 C19 26 19 31 19 33 a3 3 0 0 1 -6 0" fill="none" stroke="#2a1230" stroke-width="4" stroke-linecap="round"/></svg>
+      Umbrella
+    </a>
+    <nav class="chapters" aria-label="Chapters">
+      <a href="#picture"><span>01</span>Big picture</a>
+      <a href="#halves"><span>02</span>Two halves</a>
+      <a href="#startup"><span>03</span>Startup</a>
+      <a href="#selection"><span>04</span>Who loads</a>
+      <a href="#pipeline"><span>05</span>Tool pipeline</a>
+      <a href="#isolation"><span>06</span>One client per call</a>
+      <a href="#addon"><span>07</span>Inside the add-on</a>
+      <a href="#permissions"><span>08</span>Permissions</a>
+      <a href="#loop"><span>09</span>Feedback loop</a>
+      <a href="#dashboard"><span>10</span>Dashboard</a>
+      <a href="#clients"><span>11</span>Clients</a>
+      <a href="#shipping"><span>12</span>Shipping</a>
+      <a href="#invariants"><span>13</span>Don't break</a>
+      <a href="#finder"><span>14</span>Find a file</a>
+    </nav>
+  </div>
+</div>
+
+<main id="top">
+<div class="wrap">
+
+  <!-- ================= HERO ================= -->
+  <header class="hero">
+    <div>
+      <div class="kicker">Architecture map · <b>Umbrella 18.1.4</b> · branch v18/dev · 04-12-2026</div>
+      <h1 class="riso" data-text="Umbrella, mapped.">Umbrella, <em>mapped.</em></h1>
+      <p class="lede">One MCP server per Umbraco site. An <strong>add-on inside the site</strong> reports which Umbraco products are installed and what each API user may do. Your AI tool starts a <strong>server with npx</strong>, and it loads tools for exactly those products.</p>
+      <div class="inks" aria-label="Colour key">
+        <span class="ink-chip"><i style="background:var(--coral)"></i>The Umbraco site · add-on (C#)</span>
+        <span class="ink-chip"><i style="background:var(--green)"></i>umbrella-mcp server (TypeScript)</span>
+        <span class="ink-chip"><i style="background:var(--violet)"></i>Your AI tool</span>
+        <span class="ink-chip"><i style="background:var(--sun)"></i>Contracts &amp; rules</span>
+      </div>
+      <p class="hint">Click any box in a diagram for the details. The map starts simple; chapters marked <span class="layer deep" style="margin:0">deep dive</span> are for contributors.</p>
+    </div>
+    <div class="poster" aria-hidden="true">
+      <svg viewBox="0 0 400 400">
+        <defs>
+          <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="2.2" fill="#ffc23a"/></pattern>
+          <pattern id="dots2" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#14a072"/></pattern>
+        </defs>
+        <circle cx="200" cy="205" r="170" fill="url(#dots)"/>
+        <circle cx="260" cy="300" r="70" fill="url(#dots2)" opacity=".7"/>
+        <!-- canopy, misregistered -->
+        <g style="mix-blend-mode:multiply">
+          <path d="M58 196 A142 142 0 0 1 342 196" fill="none" stroke="#ff5b3a" stroke-width="38" stroke-linecap="round" transform="translate(9 7)"/>
+        </g>
+        <path d="M58 196 A142 142 0 0 1 342 196" fill="none" stroke="#2a1230" stroke-width="30" stroke-linecap="round"/>
+        <path d="M200 54 A142 142 0 0 1 342 196" fill="none" stroke="#ff5b3a" stroke-width="30" stroke-linecap="round" style="mix-blend-mode:multiply"/>
+        <path d="M120 196 A80 92 0 0 1 280 196" fill="none" stroke="#f5ecdd" stroke-width="10" stroke-linecap="round" opacity=".7"/>
+        <!-- four product drops under the canopy -->
+        <circle cx="108" cy="252" r="25" fill="#d3c0f0" stroke="#2a1230" stroke-width="3"/>
+        <circle cx="162" cy="290" r="25" fill="#ffc3aa" stroke="#2a1230" stroke-width="3"/>
+        <circle cx="292" cy="252" r="25" fill="#ffe18c" stroke="#2a1230" stroke-width="3"/>
+        <circle cx="238" cy="290" r="25" fill="#ade5c9" stroke="#2a1230" stroke-width="3"/>
+        <text x="108" y="257" text-anchor="middle" font-family="JetBrains Mono" font-weight="800" font-size="13" fill="#2a1230">cms</text>
+        <text x="162" y="294" text-anchor="middle" font-family="JetBrains Mono" font-weight="800" font-size="11" fill="#2a1230">forms</text>
+        <text x="292" y="255" text-anchor="middle" font-family="JetBrains Mono" font-weight="800" font-size="8.5" fill="#2a1230">automate</text>
+        <text x="238" y="294" text-anchor="middle" font-family="JetBrains Mono" font-weight="800" font-size="10" fill="#2a1230">engage</text>
+        <!-- handle -->
+        <path d="M204 200 C198 260 198 320 198 342 a20 20 0 0 1 -40 0" fill="none" stroke="#2a1230" stroke-width="16" stroke-linecap="round"/>
+      </svg>
+      <div class="stamp"><b>1</b>server for<br>4 products</div>
+    </div>
+  </header>
+
+  <div class="stats" role="list">
+    <div class="stat" role="listitem"><b>2</b><span>packages: NuGet add-on + npm server</span></div>
+    <div class="stat" role="listitem"><b>1</b><span>shared version, always in lockstep</span></div>
+    <div class="stat" role="listitem"><b>4</b><span>products: CMS, Forms, Automate, Engage</span></div>
+    <div class="stat" role="listitem"><b>11</b><span>startup steps, in a fixed order</span></div>
+    <div class="stat" role="listitem"><b>0</b><span>package dependencies on any product</span></div>
+  </div>
+
+  <!-- ================= 01 BIG PICTURE ================= -->
+  <section class="ch" id="picture">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--coral)">01</div>
+      <div class="ch-kicker">Start here · one minute</div>
+      <h2>The big picture</h2>
+    </div>
+    <p class="intro">Umbrella has two halves that ship together. The <b>add-on</b> lives in the Umbraco site and knows what is installed and allowed. The <b>server</b> runs on the developer's machine, started by the AI tool, and turns that into tools. Here is the story in four panels.</p>
+
+    <div class="strip">
+      <div class="panel">
+        <svg viewBox="0 0 200 86" aria-hidden="true"><rect x="40" y="10" width="120" height="66" rx="10" fill="#ff5b3a" transform="translate(5 5)" style="mix-blend-mode:multiply"/><rect x="40" y="10" width="120" height="66" rx="10" fill="#fbf6ec" stroke="#2a1230" stroke-width="2.5"/><rect x="52" y="24" width="60" height="9" rx="4" fill="#2a1230"/><rect x="52" y="40" width="94" height="7" rx="3" fill="#ecdfc9"/><rect x="52" y="53" width="70" height="7" rx="3" fill="#ecdfc9"/><circle cx="142" cy="28" r="9" fill="#ffc23a" stroke="#2a1230" stroke-width="2"/><text x="142" y="32" text-anchor="middle" font-size="11" font-weight="800" font-family="JetBrains Mono" fill="#2a1230">+</text></svg>
+        <div class="n">1</div>
+        <h4>Install the add-on</h4>
+        <p>A site admin adds the NuGet package <code>Umbraco.Community.Umbrella</code>. Settings → Umbrella appears in the backoffice.</p>
+      </div>
+      <div class="panel">
+        <svg viewBox="0 0 200 86" aria-hidden="true"><circle cx="58" cy="30" r="14" fill="#8d55c4" stroke="#2a1230" stroke-width="2.5"/><path d="M34 76 a24 22 0 0 1 48 0" fill="#8d55c4" stroke="#2a1230" stroke-width="2.5"/><rect x="100" y="16" width="86" height="54" rx="8" fill="#2a1230"/><text x="108" y="38" font-size="10" font-family="JetBrains Mono" fill="#ffc23a">$ npx -y</text><text x="108" y="54" font-size="10" font-family="JetBrains Mono" fill="#9ff0c8">umbrella-mcp</text></svg>
+        <div class="n">2</div>
+        <h4>Connect an AI tool</h4>
+        <p>The dashboard creates an <b>API user</b> and gives a config snippet. The AI tool runs <code>npx -y umbrella-mcp@18.1.4</code> with that user's client id and secret.</p>
+      </div>
+      <div class="panel">
+        <svg viewBox="0 0 200 86" aria-hidden="true"><rect x="16" y="22" width="64" height="44" rx="10" fill="#14a072" stroke="#2a1230" stroke-width="2.5"/><rect x="120" y="22" width="64" height="44" rx="10" fill="#ff5b3a" stroke="#2a1230" stroke-width="2.5"/><path d="M84 36 H116" stroke="#2a1230" stroke-width="2.5" marker-end="url(#ah)"/><path d="M116 54 H84" stroke="#2a1230" stroke-width="2.5" stroke-dasharray="4 4"/><text x="100" y="18" text-anchor="middle" font-size="18" font-weight="900" font-family="Fraunces" fill="#2a1230">?</text><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker></defs></svg>
+        <div class="n">3</div>
+        <h4>The server asks the site</h4>
+        <p>"What's installed, and what may this API user do?" The add-on answers at <code>GET mcp/capabilities</code>.</p>
+      </div>
+      <div class="panel">
+        <svg viewBox="0 0 200 86" aria-hidden="true"><g font-family="JetBrains Mono" font-size="10.5" font-weight="700" fill="#2a1230"><rect x="18" y="8" width="164" height="16" rx="5" fill="#d3c0f0" stroke="#2a1230" stroke-width="1.8"/><text x="26" y="20">cms--get-document</text><rect x="18" y="28" width="164" height="16" rx="5" fill="#ffc3aa" stroke="#2a1230" stroke-width="1.8"/><text x="26" y="40">forms--list-forms</text><rect x="18" y="48" width="164" height="16" rx="5" fill="#ffe18c" stroke="#2a1230" stroke-width="1.8"/><text x="26" y="60">automate--…</text><rect x="18" y="68" width="164" height="16" rx="5" fill="#ade5c9" stroke="#2a1230" stroke-width="1.8"/><text x="26" y="80">engage--…</text></g></svg>
+        <div class="n">4</div>
+        <h4>Tools, just for this site</h4>
+        <p>Only the products the site reports load, each with a prefix: <code>cms--</code>, <code>forms--</code>, <code>automate--</code>, <code>engage--</code>.</p>
+      </div>
+    </div>
+
+    <div class="figure">
+      <div class="scroll">
+      <svg class="map" viewBox="0 0 1160 630" role="group" aria-label="System diagram: the AI tool, the umbrella-mcp server and the Umbraco site. Each box opens details.">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker>
+          <pattern id="half" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#ffe7a8"/><circle cx="2" cy="2" r="1.7" fill="#ffc23a"/><circle cx="6" cy="6" r="1.7" fill="#ffc23a"/></pattern>
+          <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fbf6ec"/><line x1="0" y1="0" x2="0" y2="8" stroke="#ff5b3a" stroke-width="3"/></pattern>
+        </defs>
+
+        <!-- ===== AI tool ===== -->
+        <g data-node="ai" tabindex="0" role="button" aria-label="Your AI tool">
+          <g class="hit">
+            <rect x="36" y="208" width="210" height="230" rx="20" class="f-violet under"/>
+            <rect x="28" y="200" width="210" height="230" rx="20" class="frame"/>
+            <text x="48" y="242" class="t-display" font-size="24">Your AI tool</text>
+            <text x="48" y="268" font-size="13" class="muted">Claude Code · Desktop</text>
+            <text x="48" y="288" font-size="13" class="muted">VS Code · Cursor</text>
+            <text x="48" y="308" font-size="13" class="muted">Codex · Antigravity · …</text>
+            <rect x="48" y="336" width="170" height="70" rx="12" class="f-paper2 stroke"/>
+            <text x="60" y="360" class="t-mono" font-size="11.5" font-weight="700">starts the server</text>
+            <text x="60" y="378" class="t-mono" font-size="11.5">as a child process,</text>
+            <text x="60" y="394" class="t-mono" font-size="11.5">never calls Umbraco</text>
+          </g>
+        </g>
+
+        <!-- AI <-> server -->
+        <path d="M244 300 H316" class="wire" marker-start="url(#arr)" marker-end="url(#arr)"/>
+        <path d="M244 300 H316" class="flow v"/>
+        <text x="280" y="288" text-anchor="middle" font-size="12" font-weight="700">stdio</text>
+        <text x="280" y="322" text-anchor="middle" font-size="11" class="muted">MCP</text>
+
+        <!-- ===== umbrella-mcp ===== -->
+        <g data-node="server" tabindex="0" role="button" aria-label="umbrella-mcp server">
+          <g class="hit">
+            <rect x="328" y="118" width="320" height="420" rx="22" class="f-green under"/>
+            <rect x="320" y="110" width="320" height="420" rx="22" class="frame"/>
+            <text x="340" y="148" class="t-display" font-size="25">umbrella-mcp</text>
+            <text x="340" y="170" font-size="12.5" class="muted">npm package · TypeScript · runs locally</text>
+          </g>
+        </g>
+        <g data-node="mod-cms" tabindex="0" role="button" aria-label="cms module">
+          <g class="hit"><rect x="340" y="190" width="280" height="44" rx="11" class="f-cms chip"/>
+          <text x="356" y="217" class="t-mono" font-size="15.5" font-weight="800">cms--</text>
+          <text x="604" y="217" text-anchor="end" font-size="12.5">Umbraco CMS · always loads</text></g>
+        </g>
+        <g data-node="mod-forms" tabindex="0" role="button" aria-label="forms module">
+          <g class="hit"><rect x="340" y="244" width="280" height="44" rx="11" class="f-forms chip"/>
+          <text x="356" y="271" class="t-mono" font-size="15.5" font-weight="800">forms--</text>
+          <text x="604" y="271" text-anchor="end" font-size="12.5">Umbraco Forms</text></g>
+        </g>
+        <g data-node="mod-automate" tabindex="0" role="button" aria-label="automate module">
+          <g class="hit"><rect x="340" y="298" width="280" height="44" rx="11" class="f-automate chip"/>
+          <text x="356" y="325" class="t-mono" font-size="15.5" font-weight="800">automate--</text>
+          <text x="604" y="325" text-anchor="end" font-size="12.5">Umbraco Automate</text></g>
+        </g>
+        <g data-node="mod-engage" tabindex="0" role="button" aria-label="engage module">
+          <g class="hit"><rect x="340" y="352" width="280" height="44" rx="11" class="f-engage chip"/>
+          <text x="356" y="379" class="t-mono" font-size="15.5" font-weight="800">engage--</text>
+          <text x="604" y="379" text-anchor="end" font-size="12.5">Umbraco Engage</text></g>
+        </g>
+        <g data-node="health" tabindex="0" role="button" aria-label="get-mcp-health tool">
+          <g class="hit"><rect x="340" y="406" width="280" height="36" rx="11" class="f-card chip dashed"/>
+          <text x="356" y="429" class="t-mono" font-size="13.5" font-weight="700">get-mcp-health</text>
+          <text x="604" y="429" text-anchor="end" font-size="12" class="muted">no prefix</text></g>
+        </g>
+        <g data-node="toolkit" tabindex="0" role="button" aria-label="The shared toolkit">
+          <g class="hit"><rect x="340" y="456" width="280" height="56" rx="11" fill="url(#half)" class="chip"/>
+          <text x="356" y="480" class="t-mono" font-size="12.5" font-weight="800">@umbraco-cms/mcp-server-sdk</text>
+          <text x="356" y="499" font-size="12">1.1.3 · exactly one copy, shared</text></g>
+        </g>
+
+        <!-- server -> site -->
+        <text x="690" y="150" text-anchor="middle" font-size="11.5" font-weight="700">HTTPS</text>
+        <text x="690" y="165" text-anchor="middle" font-size="11" class="muted">OAuth client</text>
+        <text x="690" y="179" text-anchor="middle" font-size="11" class="muted">credentials</text>
+        <path d="M640 212 H748" class="wire" marker-end="url(#arr)"/><path d="M640 212 H748" class="flow g"/>
+        <text x="694" y="204" text-anchor="middle" font-size="11" font-weight="700">① capabilities</text>
+        <path d="M640 318 H748" class="wire" marker-start="url(#arr)" marker-end="url(#arr)"/><path d="M640 318 H748" class="flow g"/>
+        <text x="694" y="310" text-anchor="middle" font-size="11" font-weight="700">② tool calls</text>
+        <text x="694" y="338" text-anchor="middle" font-size="10.5" class="muted">product APIs</text>
+        <path d="M640 430 H748" class="wire" marker-end="url(#arr)"/><path d="M640 430 H748" class="flow g"/>
+        <text x="694" y="422" text-anchor="middle" font-size="11" font-weight="700">③ catalogue</text>
+        <text x="694" y="450" text-anchor="middle" font-size="10.5" class="muted">tools it found</text>
+
+        <!-- ===== Umbraco site ===== -->
+        <g data-node="site" tabindex="0" role="button" aria-label="The Umbraco site">
+          <g class="hit">
+            <rect x="740" y="48" width="410" height="560" rx="24" class="f-coral under"/>
+            <rect x="732" y="40" width="410" height="560" rx="24" class="frame"/>
+            <text x="822" y="76" class="t-display" font-size="23">Your Umbraco 18 site</text>
+            <text x="822" y="96" font-size="12" class="muted">local, Umbraco Cloud or self-hosted</text>
+          </g>
+        </g>
+        <g data-node="mgmt" tabindex="0" role="button" aria-label="Management API">
+          <g class="hit"><rect x="750" y="116" width="54" height="464" rx="12" fill="url(#hatch)" class="chip"/>
+          <text transform="translate(783 348) rotate(-90)" text-anchor="middle" class="t-mono" font-size="12.5" font-weight="800" letter-spacing="1.5">MANAGEMENT API · /umbraco/management/api/v1</text></g>
+        </g>
+        <g data-node="addon" tabindex="0" role="button" aria-label="Umbrella add-on">
+          <g class="hit">
+            <rect x="822" y="116" width="300" height="242" rx="16" class="frame" style="stroke-width:2.5"/>
+            <text x="838" y="142" font-size="16" font-weight="800">Umbrella add-on</text>
+            <text x="838" y="160" class="t-mono" font-size="11" class="muted">Umbraco.Community.Umbrella</text>
+          </g>
+        </g>
+        <g data-node="detectors" tabindex="0" role="button" aria-label="Detectors"><g class="hit">
+          <rect x="838" y="172" width="268" height="30" rx="8" class="f-paper chip"/><text x="850" y="192" font-size="13" font-weight="700">Detectors</text><text x="1094" y="192" text-anchor="end" font-size="11.5" class="muted">installed? enabled?</text></g></g>
+        <g data-node="capabilities" tabindex="0" role="button" aria-label="Capabilities"><g class="hit">
+          <rect x="838" y="208" width="268" height="30" rx="8" class="f-paper chip"/><text x="850" y="228" font-size="13" font-weight="700">Capabilities</text><text x="1094" y="228" text-anchor="end" font-size="11.5" class="muted">per API user</text></g></g>
+        <g data-node="settings" tabindex="0" role="button" aria-label="Tool settings and catalogue"><g class="hit">
+          <rect x="838" y="244" width="268" height="30" rx="8" class="f-paper chip"/><text x="850" y="264" font-size="13" font-weight="700">Tool settings · catalogue</text><text x="1094" y="264" text-anchor="end" font-size="11.5" class="muted">store</text></g></g>
+        <g data-node="overview" tabindex="0" role="button" aria-label="Overview and health checks"><g class="hit">
+          <rect x="838" y="280" width="268" height="30" rx="8" class="f-paper chip"/><text x="850" y="300" font-size="13" font-weight="700">Overview · health checks</text><text x="1094" y="300" text-anchor="end" font-size="11.5" class="muted">findings</text></g></g>
+        <g data-node="dashboard" tabindex="0" role="button" aria-label="Umbrella dashboard"><g class="hit">
+          <rect x="838" y="316" width="268" height="30" rx="8" class="f-sun chip"/><text x="850" y="336" font-size="13" font-weight="700">Umbrella dashboard</text><text x="1094" y="336" text-anchor="end" font-size="11.5">backoffice</text></g></g>
+
+        <path d="M892 360 V380" class="wire" marker-end="url(#arr)"/>
+        <g data-node="keyvalue" tabindex="0" role="button" aria-label="umbracoKeyValue table"><g class="hit">
+          <path d="M822 396 v66 a70 13 0 0 0 140 0 v-66" class="f-paper2 stroke"/>
+          <ellipse cx="892" cy="396" rx="70" ry="13" class="f-card stroke"/>
+          <text x="892" y="432" text-anchor="middle" class="t-mono" font-size="11.5" font-weight="800">umbracoKeyValue</text>
+          <text x="892" y="450" text-anchor="middle" font-size="10.5" class="muted">settings, catalogues,</text>
+          <text x="892" y="464" text-anchor="middle" font-size="10.5" class="muted">connections</text></g></g>
+
+        <path d="M1050 384 V352" class="wire" marker-end="url(#arr)"/>
+        <g data-node="admin" tabindex="0" role="button" aria-label="Backoffice admin"><g class="hit">
+          <rect x="980" y="386" width="142" height="90" rx="14" class="frame" style="stroke-width:2"/>
+          <circle cx="1012" cy="416" r="11" class="f-coral stroke"/><path d="M996 448 a16 14 0 0 1 32 0" class="f-coral stroke"/>
+          <text x="1038" y="418" font-size="13" font-weight="800">Admin</text>
+          <text x="1038" y="436" font-size="11" class="muted">sets who</text>
+          <text x="1038" y="450" font-size="11" class="muted">gets which</text>
+          <text x="1038" y="464" font-size="11" class="muted">tools</text></g></g>
+
+        <text x="822" y="506" font-size="12" font-weight="800">Products, detected by name</text>
+        <path d="M806 548 H818" class="wire" marker-end="url(#arr)"/>
+        <g data-node="products" tabindex="0" role="button" aria-label="Installed products"><g class="hit">
+          <rect x="822" y="518" width="70" height="56" rx="10" class="f-cms chip"/><text x="857" y="551" text-anchor="middle" font-size="13" font-weight="800">CMS</text>
+          <rect x="898" y="518" width="70" height="56" rx="10" class="f-forms chip"/><text x="933" y="551" text-anchor="middle" font-size="13" font-weight="800">Forms</text>
+          <rect x="974" y="518" width="70" height="56" rx="10" class="f-automate chip"/><text x="1009" y="551" text-anchor="middle" font-size="12" font-weight="800">Automate</text>
+          <rect x="1050" y="518" width="70" height="56" rx="10" class="f-engage chip"/><text x="1085" y="551" text-anchor="middle" font-size="12.5" font-weight="800">Engage</text></g></g>
+
+        <!-- footnote -->
+        <text x="28" y="610" font-size="12" class="muted">Pastel = one product, the same colour on both sides. Each ① ② ③ is an HTTPS call signed in as the API user.</text>
+      </svg>
+      </div>
+      <div class="figcap"><span>Click or tab to any box. Arrows animate in the direction of the call.</span><span><span class="legend-dot" style="background:var(--cms)"></span>CMS<span class="legend-dot" style="background:var(--forms)"></span>Forms<span class="legend-dot" style="background:var(--automate)"></span>Automate<span class="legend-dot" style="background:var(--engage)"></span>Engage</span></div>
+    </div>
+
+    <dl class="glossary">
+      <div><dt>MCP</dt><dd>Model Context Protocol: how AI tools discover and call <i>tools</i>. Umbrella speaks it over stdio.</dd></div>
+      <div><dt>API user</dt><dd>An Umbraco user of kind <code>Api</code> with a client id and secret. The server signs in as one, and its user groups decide what it may touch.</dd></div>
+      <div><dt>Tool group</dt><dd>A product's <i>collection</i> of tools, such as Forms' <code>form</code> or CMS' <code>document</code>. Groups can be switched off.</dd></div>
+      <div><dt>Level</dt><dd>Per product: Off · Read-only · No deletes · Full. Set as defaults, or overridden for one API user.</dd></div>
+      <div><dt>Capabilities</dt><dd>The add-on's answer to "what's installed and allowed?", fetched once at every server start.</dd></div>
+      <div><dt>Catalogue</dt><dd>The server's report back: every group and tool it found, so the dashboard can show them.</dd></div>
+    </dl>
+  </section>
+
+  <!-- ================= 02 TWO HALVES ================= -->
+  <section class="ch" id="halves">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--green)">02</div>
+      <div class="ch-kicker">Two packages, one release</div>
+      <h2>Two halves, one version</h2>
+    </div>
+    <p class="intro">Both halves are built and released together from this repository. The add-on tells AI tools to run <code>npx -y umbrella-mcp@&lt;add-on version&gt;</code>, so the two version numbers must always be equal. Tests check that.</p>
+
+    <div class="grid3">
+      <div class="card site">
+        <span class="tag site">Add-on · C#</span>
+        <h3>Umbraco.Community.Umbrella</h3>
+        <p>NuGet package installed in the site. <code>net10.0</code>, Umbraco <code>[18.0.0, 19.0.0)</code>.</p>
+        <ul class="tight">
+          <li>Detects products by assembly name</li>
+          <li>Serves <code>/mcp/*</code> on the Management API</li>
+          <li>Stores tool settings per site and per API user</li>
+          <li>Three backoffice health checks in the "MCP" group</li>
+          <li>The Umbrella dashboard (plain JS, no build)</li>
+        </ul>
+        <p style="margin-top:10px"><code>src/Umbraco.Mcp/</code></p>
+      </div>
+      <div class="card server">
+        <span class="tag server">Server · TypeScript</span>
+        <h3>umbrella-mcp</h3>
+        <p>npm package, ESM, strict TS. Started by the AI tool with <code>npx</code>, speaks MCP over stdio.</p>
+        <ul class="tight">
+          <li>Loads CMS, Forms, Automate, Engage tool packages</li>
+          <li>Only the products the site reports</li>
+          <li>Prefixes every tool <code>&lt;id&gt;--</code></li>
+          <li>Applies the site's permissions as filters</li>
+          <li>Reports its catalogue back to the site</li>
+        </ul>
+        <p style="margin-top:10px"><code>npm/src/</code></p>
+      </div>
+      <div class="card client">
+        <span class="tag client">Plugins · config</span>
+        <h3>plugins/umbrella</h3>
+        <p>One bundle for Claude Code, Codex and Antigravity. Lives only in the repository; marketplace manifests sit at the repo root.</p>
+        <ul class="tight">
+          <li>Runs the same <code>npx</code> command as server <code>umbraco</code></li>
+          <li>Asks for base URL, client id, secret</li>
+          <li>Ships the <code>health</code> skill (<code>/umbrella:health</code>)</li>
+        </ul>
+        <p style="margin-top:10px"><code>.claude-plugin/</code> · <code>.agents/plugins/</code></p>
+      </div>
+    </div>
+
+    <div class="lock">
+      <div class="side left">
+        <div class="file"><code>Umbraco.Mcp.csproj</code> &lt;Version&gt;<small>the NuGet version</small></div>
+        <div class="file"><code>npm/package.json</code> "version"<small>checked by NpmPackageContractTests (also name + bin)</small></div>
+        <div class="file"><code>McpClientConfig.NpxArgs(version)</code><small>what the dashboard's snippets run</small></div>
+      </div>
+      <div class="bigstamp"><div><span>one version</span><b>18.1.4</b><span>everywhere</span></div></div>
+      <div class="side right">
+        <div class="file"><code>.claude-plugin/plugin.json</code><small>ClaudePluginContractTests</small></div>
+        <div class="file"><code>.codex-plugin/plugin.json</code><small>CodexPluginContractTests</small></div>
+        <div class="file"><code>.antigravity-plugin/plugin.json</code><small>AntigravityPluginContractTests</small></div>
+      </div>
+    </div>
+    <p style="max-width:52em;margin-top:26px;font-size:15px;color:var(--ink-2)">At runtime, a server whose version differs from the add-on's is flagged by the "MCP client setup" health check, the dashboard and a <code>get-mcp-health</code> note. The release workflow also refuses to run when the csproj and <code>package.json</code> disagree.</p>
+  </section>
+
+  <!-- ================= 03 STARTUP ================= -->
+  <section class="ch" id="startup">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--green)">03</div>
+      <div class="ch-kicker">npm/src/core/server.ts <span class="layer">step through</span></div>
+      <h2>What happens when the server starts</h2>
+    </div>
+    <p class="intro">Eleven steps, always in this order. Pay attention to how each one fails: only sign-in problems stop the server. Product problems become <b>issues</b> you can read with <code>get-mcp-health</code>.</p>
+
+    <div class="ticket" id="ticket" role="tablist" aria-label="Startup steps"></div>
+    <div class="stepper">
+      <ol class="steplist" id="steplist"></ol>
+      <div class="card server stepcard" id="stepcard" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ================= 04 SELECTION ================= -->
+  <section class="ch" id="selection">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--violet)">04</div>
+      <div class="ch-kicker">selectModules() · module-selection.ts <span class="layer">try it</span></div>
+      <h2>Who gets loaded?</h2>
+    </div>
+    <p class="intro">For every product module the server walks a short ladder. <b>The first rung that matches decides.</b> Change the site's situation on the left and watch the decision move. The reason text is the one <code>get-mcp-health</code> shows.</p>
+
+    <div class="sim">
+      <form class="sim-controls" id="selForm" onsubmit="return false">
+        <span class="ctl-label">Module</span>
+        <div class="seg" role="radiogroup" aria-label="Module">
+          <label><input type="radio" name="prod" value="cms"><span>cms</span></label>
+          <label><input type="radio" name="prod" value="forms" checked><span>forms</span></label>
+          <label><input type="radio" name="prod" value="automate"><span>automate</span></label>
+          <label><input type="radio" name="prod" value="engage"><span>engage</span></label>
+        </div>
+        <span class="ctl-label">Did the add-on answer?</span>
+        <div class="seg" role="radiogroup" aria-label="Capabilities result">
+          <label><input type="radio" name="addon" value="ok" checked><span>ok</span></label>
+          <label><input type="radio" name="addon" value="no-addon"><span>no add-on (404)</span></label>
+          <label><input type="radio" name="addon" value="unavailable"><span>unavailable</span></label>
+        </div>
+        <span class="ctl-label">On the site</span>
+        <label class="toggle"><input type="checkbox" name="installed" checked><span>Installed (assembly loaded)</span></label>
+        <label class="toggle"><input type="checkbox" name="enabled" checked><span>Enabled (its Management API is live)</span></label>
+        <span class="ctl-label">Product version</span>
+        <div class="seg" role="radiogroup" aria-label="Product version">
+          <label><input type="radio" name="ver" value="18.3.1" checked><span>18.x</span></label>
+          <label><input type="radio" name="ver" value="17.7.0"><span>17.x</span></label>
+          <label><input type="radio" name="ver" value=""><span>unknown</span></label>
+        </div>
+        <span class="ctl-label">Backoffice &amp; API user</span>
+        <label class="toggle"><input type="checkbox" name="off"><span>Level is Off</span></label>
+        <label class="toggle"><input type="checkbox" name="nosection"><span>API user lacks the section</span></label>
+        <span class="ctl-label">Developer's environment</span>
+        <label class="toggle"><input type="checkbox" name="forced"><span>Listed in <code>UMBRACO_MCP_MODULES</code></span></label>
+      </form>
+      <div>
+        <ol class="ladder" id="ladder"></ol>
+        <div class="verdict" id="verdict" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 05 PIPELINE ================= -->
+  <section class="ch" id="pipeline">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--sun)">05</div>
+      <div class="ch-kicker">registerModuleTools() · tool-registrar.ts <span class="layer">try it</span></div>
+      <h2>From a product tool to a registered tool</h2>
+    </div>
+    <p class="intro">Each loaded module hands over its tool groups. Every tool then passes the same gates, in order, before it gets its prefix and is registered. Pick a tool and a few settings to see where it stops, or what the AI tool finally sees.</p>
+
+    <div class="sim">
+      <form class="sim-controls" id="pipeForm" onsubmit="return false">
+        <span class="ctl-label">Tool</span>
+        <div class="seg" role="radiogroup" aria-label="Tool" style="display:grid;grid-template-columns:1fr 1fr">
+          <label><input type="radio" name="tool" value="list-forms" checked><span>list-forms</span></label>
+          <label><input type="radio" name="tool" value="update-form"><span>update-form</span></label>
+          <label><input type="radio" name="tool" value="delete-form"><span>delete-form</span></label>
+          <label><input type="radio" name="tool" value="delete-document"><span>delete-document</span></label>
+        </div>
+        <span class="ctl-label">Level for the product</span>
+        <div class="seg" role="radiogroup" aria-label="Level">
+          <label><input type="radio" name="level" value="off"><span>Off</span></label>
+          <label><input type="radio" name="level" value="readOnly"><span>Read-only</span></label>
+          <label><input type="radio" name="level" value="noDestructive"><span>No deletes</span></label>
+          <label><input type="radio" name="level" value="full" checked><span>Full</span></label>
+        </div>
+        <span class="ctl-label">Switches</span>
+        <label class="toggle"><input type="checkbox" name="groupOff"><span>Its tool group <code id="grpName">form</code> is off</span></label>
+        <label class="toggle"><input type="checkbox" name="toolOff"><span>This tool is switched off by itself</span></label>
+        <label class="toggle"><input type="checkbox" name="envRO"><span><code>UMBRACO_READONLY=true</code> on the machine</span></label>
+        <p style="font-size:13px;color:var(--ink-2);margin:14px 0 0">The annotations are real: <code>list-forms</code> has <code>readOnlyHint</code>, <code>delete-form</code> and <code>delete-document</code> have <code>destructiveHint</code>, <code>update-form</code> has neither and carries a Forms patch.</p>
+      </form>
+      <div>
+        <div class="funnel" id="funnel"></div>
+        <div id="pipeResult"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 ISOLATION ================= -->
+  <section class="ch" id="isolation">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--green)">06</div>
+      <div class="ch-kicker">client-context.ts <span class="layer deep">deep dive</span></div>
+      <h2>One API client per call</h2>
+    </div>
+    <p class="intro">The shared toolkit keeps <b>one process-wide</b> API client provider, but every product needs its own generated client. Umbrella installs one provider that looks up "which product is calling right now?" in an <code>AsyncLocalStorage</code>. Every tool handler is wrapped in <code>bindClient(product.createApiClient, handler)</code>, so two calls running at the same time each get the right client.</p>
+    <div class="figure">
+      <div class="scroll">
+      <svg class="map" viewBox="0 0 1160 340" role="img" aria-label="Two concurrent tool calls, each bound to its own product client through AsyncLocalStorage, reaching the one shared provider.">
+        <defs><marker id="arr2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker></defs>
+        <!-- call A -->
+        <rect x="26" y="40" width="220" height="64" rx="12" class="f-forms chip"/>
+        <text x="42" y="66" class="t-mono" font-size="14" font-weight="800">forms--list-forms</text>
+        <text x="42" y="88" font-size="12" class="muted">tools/call · at 10:00:00.001</text>
+        <rect x="26" y="210" width="220" height="64" rx="12" class="f-cms chip"/>
+        <text x="42" y="236" class="t-mono" font-size="14" font-weight="800">cms--get-document</text>
+        <text x="42" y="258" font-size="12" class="muted">tools/call · at 10:00:00.002</text>
+
+        <path d="M246 72 H318" class="wire" marker-end="url(#arr2)"/>
+        <path d="M246 242 H318" class="wire" marker-end="url(#arr2)"/>
+
+        <rect x="322" y="34" width="264" height="76" rx="12" class="f-card chip"/>
+        <text x="336" y="62" class="t-mono" font-size="12" font-weight="800">bindClient(forms.createApiClient)</text>
+        <text x="338" y="84" font-size="12" class="muted">runs the handler inside</text>
+        <text x="338" y="99" font-size="12" class="muted">AsyncLocalStorage.run(…)</text>
+        <rect x="322" y="204" width="264" height="76" rx="12" class="f-card chip"/>
+        <text x="336" y="232" class="t-mono" font-size="12" font-weight="800">bindClient(cms.createApiClient)</text>
+        <text x="338" y="254" font-size="12" class="muted">same, with the CMS factory</text>
+
+        <path d="M586 72 C630 72 630 150 660 150" class="wire" marker-end="url(#arr2)"/>
+        <path d="M586 242 C630 242 630 180 660 180" class="wire" marker-end="url(#arr2)"/>
+        <text x="594" y="30" font-size="11.5" class="t-mono" font-weight="700">getApiClient()</text>
+        <text x="594" y="298" font-size="11.5" class="t-mono" font-weight="700">getApiClient()</text>
+
+        <rect x="672" y="110" width="250" height="110" rx="16" class="f-sun under"/>
+        <rect x="664" y="102" width="250" height="110" rx="16" class="frame"/>
+        <text x="680" y="132" font-size="15" font-weight="800">The one provider</text>
+        <text x="680" y="152" font-size="12" class="muted">installed once by installClientContext</text>
+        <text x="680" y="176" class="t-mono" font-size="12">reads the factory from the</text>
+        <text x="680" y="194" class="t-mono" font-size="12">current async context</text>
+
+        <path d="M914 140 H990" class="wire" marker-end="url(#arr2)"/>
+        <path d="M914 176 H990" class="wire" marker-end="url(#arr2)"/>
+        <rect x="994" y="102" width="140" height="48" rx="10" class="f-forms chip"/>
+        <text x="1064" y="131" text-anchor="middle" font-size="13" font-weight="800">Forms client</text>
+        <rect x="994" y="164" width="140" height="48" rx="10" class="f-cms chip"/>
+        <text x="1064" y="193" text-anchor="middle" font-size="13" font-weight="800">CMS client</text>
+        <text x="740" y="262" font-size="12.5" class="muted">Default outside a call: the CMS client.</text>
+        <text x="740" y="282" font-size="12.5" class="muted">Works only because product handlers call</text>
+        <text x="740" y="300" font-size="12.5" class="muted">getApiClient() lazily, inside the call.</text>
+      </svg>
+      </div>
+    </div>
+    <div class="grid3" style="margin-top:28px">
+      <div class="card contract"><h3>Never call configureApiClient</h3><p>Anywhere else. It would replace the provider for every product.</p></div>
+      <div class="card contract"><h3>No clientFactory proxy</h3><p>The toolkit's <code>clientFactory</code> path overwrites the provider too. Don't use it.</p></div>
+      <div class="card contract"><h3>Exactly one toolkit copy</h3><p><code>@umbraco-cms/mcp-server-sdk</code> pinned to <code>1.1.3</code> with <code>overrides</code>. A product with a nested copy is skipped by <code>checkSingleSdk</code>.</p></div>
+    </div>
+  </section>
+
+  <!-- ================= 07 ADD-ON ================= -->
+  <section class="ch" id="addon">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--coral)">07</div>
+      <div class="ch-kicker">src/Umbraco.Mcp</div>
+      <h2>Inside the add-on</h2>
+    </div>
+    <p class="intro">The add-on never references a product package. It finds products <b>by name</b> at runtime, so a site with only CMS and a site with everything run the same DLL.</p>
+
+    <div class="detect">
+      <div class="card site q">
+        <div class="qmark" style="background:var(--coral)">1</div>
+        <div><h3>Installed?</h3><p>Is an assembly with the product's name loaded in the AppDomain? (<code>ILoadedAssemblyProvider</code>). Its informational version, without <code>+commit</code>, becomes the product version.</p></div>
+      </div>
+      <div class="card site q">
+        <div class="qmark" style="background:var(--sun)">2</div>
+        <div><h3>Enabled?</h3><p>Does a live controller action carry Umbraco's <code>[MapToApi("&lt;api-name&gt;")]</code>? Checked through MVC action descriptors, not Swagger (<code>IRegisteredApiProvider</code>).</p></div>
+      </div>
+    </div>
+
+    <div class="tblwrap">
+    <table class="tbl" aria-label="Product detectors">
+      <thead><tr><th>Id (= npm module id)</th><th>Assembly</th><th>API name</th><th>Section the API user needs</th></tr></thead>
+      <tbody>
+        <tr><td><span class="legend-dot" style="background:var(--cms);margin-left:0"></span><code>cms</code></td><td>always installed; version from <code>IUmbracoVersion</code></td><td>—</td><td>— (CMS spans every section)</td></tr>
+        <tr><td><span class="legend-dot" style="background:var(--forms);margin-left:0"></span><code>forms</code></td><td><code>Umbraco.Forms.Core</code></td><td><code>forms-management</code></td><td><code>Umb.Section.Forms</code></td></tr>
+        <tr><td><span class="legend-dot" style="background:var(--automate);margin-left:0"></span><code>automate</code></td><td><code>Umbraco.Automate.Core</code></td><td><code>automate-management</code></td><td><code>Ua.Section.Automate</code></td></tr>
+        <tr><td><span class="legend-dot" style="background:var(--engage);margin-left:0"></span><code>engage</code></td><td><code>Umbraco.Engage.Web</code> <small style="color:var(--ink-2)">(Engage 18's Core package has no assembly)</small></td><td><code>engage-management</code></td><td><code>Umb.Section.Engage</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Endpoints</h3>
+    <p style="margin:0 0 14px;max-width:46em">All under <code>/umbraco/management/api/v1/mcp/</code>, tagged "MCP" in the Management API's OpenAPI document. Filter by who may call them:</p>
+    <div class="chips" id="epChips">
+      <button class="on" data-who="all">All</button>
+      <button data-who="any">Any backoffice user</button>
+      <button data-who="api">API users only</button>
+      <button data-who="settings">Settings section</button>
+      <button data-who="users">Users section</button>
+    </div>
+    <div class="tblwrap">
+    <table class="tbl" id="epTable" aria-label="Endpoints">
+      <thead><tr><th>Endpoint</th><th>Who</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr data-who="any"><td><span class="verb GET">GET</span><code>capabilities</code></td><td><span class="who" style="background:var(--engage)">any user</span></td><td>Products, versions and the caller's settings per product (<code>settingsScope</code> user or site). Records the connection for an API user.</td></tr>
+        <tr data-who="api"><td><span class="verb POST">POST</span><code>catalogue</code></td><td><span class="who" style="background:var(--violet);color:#fff">API users</span></td><td>The server's report of every group and tool. Stored per caller and merged into the shared row; unknown product ids are dropped.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>overview</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Status, findings, products, connected and newly created API users, for the Overview tab and the health checks.</td></tr>
+        <tr data-who="settings"><td><span class="verb DELETE">DELETE</span><code>connections/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Forget a connection and its catalogue. Overrides stay.</td></tr>
+        <tr data-who="users"><td><span class="verb POST">POST</span><code>created-users/{userKey}</code></td><td><span class="who" style="background:var(--forms)">Users</span></td><td>Records that New connection created this API user, so it is listed before it connects.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>client-setup?clientId=</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>The config snippets for one client id, plus the API users to pick from. None contains a secret.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>tool-settings</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>The defaults, the catalogue (highest counts any user reported) and every API user.</td></tr>
+        <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace the defaults. A product in two level lists, or <code>cms</code> as Off, is a 400.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One API user's overrides, its catalogue and where that catalogue came from.</td></tr>
+        <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace that user's overrides. An empty map means "follow the defaults".</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Storage: one table, ten kinds of row</h3>
+    <p style="margin:0 0 18px;max-width:46em">Everything sits in Umbraco's <code>umbracoKeyValue</code> table, so it survives restarts and works on load-balanced sites. There is no delete in <code>IKeyValueService</code>: removing a row writes <code>""</code>, and every reader skips blank rows. Open a drawer:</p>
+    <div class="cabinet">
+      <div class="drawers" id="drawers" role="tablist" aria-label="umbracoKeyValue rows"></div>
+      <div class="card site drawer-detail" id="drawerDetail" aria-live="polite"></div>
+    </div>
+
+    <div class="grid3" style="margin-top:40px">
+      <div class="card site"><span class="tag site">Health checks</span><h3>The "MCP" group</h3><p>Three checks in Settings → Health Check: <b>MCP products</b>, <b>MCP API user</b> and <b>MCP client setup</b>. They render the same findings as the dashboard, as short rows (<code>McpHealthCheckRows</code>).</p></div>
+      <div class="card site"><span class="tag site">Overview</span><h3>McpOverviewService</h3><p>Builds status, findings, products and API users once, for the dashboard and the checks. A missing section or an uninstalled product raises no finding: that is often on purpose.</p></div>
+      <div class="card site"><span class="tag site">OpenAPI</span><h3>No 401/403 attributes</h3><p>Umbraco adds both to every backoffice operation and throws on a duplicate, which breaks <code>management.json</code> with a 500. <code>OpenApiContractTests</code> guards it.</p></div>
+    </div>
+  </section>
+
+  <!-- ================= 08 PERMISSIONS ================= -->
+  <section class="ch" id="permissions">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--violet)">08</div>
+      <div class="ch-kicker">Defaults, overrides, filters</div>
+      <h2>Who may use which tools?</h2>
+    </div>
+    <p class="intro">An admin sets permissions in Settings → Umbrella → Tool Permissions. Each product gets a level on the <b>access ladder</b>, groups can be switched off, and single tools too. These are <b>defaults</b> for every API user, and can be <b>overridden per product for one API user</b>.</p>
+
+    <div class="levels">
+      <div class="level"><h4>Off</h4><div class="bar-h"><i style="width:0"></i></div><p>The server doesn't load the product at all. Not allowed for CMS: the server signs in through it.</p></div>
+      <div class="level"><h4>Read-only</h4><div class="bar-h"><i style="width:38%"></i></div><p>Only tools marked <code>readOnlyHint</code>. ORed with <code>UMBRACO_READONLY</code>.</p></div>
+      <div class="level"><h4>No deletes</h4><div class="bar-h"><i style="width:78%"></i></div><p>Drops tools with <code>destructiveHint: true</code>. ORed with <code>UMBRACO_NO_DESTRUCTIVE</code>.</p></div>
+      <div class="level"><h4>Full</h4><div class="bar-h"><i style="width:100%"></i></div><p>Every tool in the groups that are on, minus single tools switched off.</p></div>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <h3 style="font:850 24px var(--display);margin:0 0 14px">How the site resolves it</h3>
+        <div class="layers">
+          <div class="layerrow"><div class="ix">1</div><div><b>An API user calls <code>GET capabilities</code></b><small>the controller passes its user key and its sections</small></div></div>
+          <div class="layerrow"><div class="ix">2</div><div><b>Override for this product?</b><small>yes → that user's level, groups and tools, <code>settingsScope: "user"</code> · no → the defaults, <code>"site"</code>. All-or-nothing per product.</small></div></div>
+          <div class="layerrow"><div class="ix">3</div><div><b>Section granted?</b><small>if none of its user groups grants the product's section → <code>noSectionAccess</code>, and the server skips the product</small></div></div>
+          <div class="layerrow"><div class="ix">4</div><div><b>Non-API callers</b><small>get the defaults, so the server needs no special case</small></div></div>
+        </div>
+      </div>
+      <div>
+        <h3 style="font:850 24px var(--display);margin:0 0 14px">How the server applies it</h3>
+        <div class="layers">
+          <div class="layerrow"><div class="ix" style="background:var(--coral)">off</div><div><b>Not loaded</b><small><code>selectModules</code>, before <code>UMBRACO_MCP_MODULES</code> forcing</small></div></div>
+          <div class="layerrow"><div class="ix" style="background:var(--cms)">grp</div><div><b>Disabled groups</b><small>the site's saved list (even <code>[]</code>), else the module's <code>defaultDisabledCollections</code> (no module sets any)</small></div></div>
+          <div class="layerrow"><div class="ix" style="background:var(--engage)">lvl</div><div><b>Read-only / No deletes</b><small>always applied, ORed with the env vars, since they can only remove tools</small></div></div>
+          <div class="layerrow"><div class="ix" style="background:var(--forms)">tool</div><div><b>Switched-off tools</b><small>last, so an include list can't bring one back; names the product lacks are ignored</small></div></div>
+        </div>
+      </div>
+    </div>
+    <p style="max-width:52em;margin-top:22px;font-size:15px;color:var(--ink-2)"><b>Kept tools:</b> switching a level or a group never edits the stored <code>disabledTools</code>. A tool a level removes counts as off for the level, not as switched off. <code>UMBRACO_INCLUDE/EXCLUDE_TOOL_COLLECTIONS</code> were removed in 18.1.0; <code>get-mcp-health</code> notes any still set.</p>
+  </section>
+
+  <!-- ================= 09 LOOP ================= -->
+  <section class="ch" id="loop">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--sun)">09</div>
+      <div class="ch-kicker">capabilities ↔ catalogue</div>
+      <h2>The feedback loop</h2>
+    </div>
+    <div class="loopwrap">
+      <svg viewBox="0 0 520 520" role="img" aria-label="A loop of five stations: server starts and reads capabilities, registers tools, reports the catalogue, site stores it, admin changes permissions, and the next start reads them.">
+        <defs>
+          <marker id="arr3" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker>
+          <pattern id="dots3" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#ffc23a"/></pattern>
+        </defs>
+        <circle cx="260" cy="260" r="190" fill="none" stroke="#2a1230" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>
+        <circle cx="260" cy="260" r="150" fill="url(#dots3)"/>
+        <circle cx="260" cy="260" r="190" fill="none" stroke="#14a072" stroke-width="4" stroke-dasharray="40 1154" class="orbit"/>
+        <text x="260" y="248" text-anchor="middle" font-family="Fraunces" font-weight="900" font-size="30" fill="#2a1230">every</text>
+        <text x="260" y="282" text-anchor="middle" font-family="Fraunces" font-weight="900" font-size="30" fill="#2a1230">start</text>
+        <!-- stations at 5 angles -->
+        <g font-family="Instrument Sans">
+          <g transform="translate(260 70)"><rect x="-92" y="-30" width="184" height="60" rx="14" fill="#14a072" stroke="#2a1230" stroke-width="2.5"/><text text-anchor="middle" y="-6" font-weight="800" font-size="14" fill="#fff">1 · Server starts</text><text text-anchor="middle" y="13" font-size="11.5" fill="#fff">reads capabilities once</text></g>
+          <g transform="translate(441 199)"><rect x="-74" y="-30" width="148" height="60" rx="14" fill="#14a072" stroke="#2a1230" stroke-width="2.5"/><text text-anchor="middle" y="-6" font-weight="800" font-size="14" fill="#fff">2 · Registers</text><text text-anchor="middle" y="13" font-size="11.5" fill="#fff">filtered tools</text></g>
+          <g transform="translate(372 414)"><rect x="-86" y="-30" width="172" height="60" rx="14" fill="#ffc23a" stroke="#2a1230" stroke-width="2.5"/><text text-anchor="middle" y="-6" font-weight="800" font-size="14" fill="#2a1230">3 · POST catalogue</text><text text-anchor="middle" y="13" font-size="11.5" fill="#2a1230">all groups, before filters</text></g>
+          <g transform="translate(148 414)"><rect x="-86" y="-30" width="172" height="60" rx="14" fill="#ff5b3a" stroke="#2a1230" stroke-width="2.5"/><text text-anchor="middle" y="-6" font-weight="800" font-size="14" fill="#2a1230">4 · Site stores it</text><text text-anchor="middle" y="13" font-size="11.5" fill="#2a1230">per user + shared</text></g>
+          <g transform="translate(79 199)"><rect x="-70" y="-30" width="140" height="60" rx="14" fill="#8d55c4" stroke="#2a1230" stroke-width="2.5"/><text text-anchor="middle" y="-6" font-weight="800" font-size="14" fill="#fff">5 · Admin edits</text><text text-anchor="middle" y="13" font-size="11.5" fill="#fff">permissions</text></g>
+        </g>
+      </svg>
+      <div>
+        <p class="intro" style="margin-bottom:16px">The site can only show tool groups the server told it about, and the server can only apply settings the site gave it. They meet at every start.</p>
+        <ol style="padding-left:20px;margin:0;display:grid;gap:10px">
+          <li><b>Capabilities are read once.</b> Changes in the dashboard apply on the <b>next start</b> of the MCP server.</li>
+          <li><b>The catalogue is built before filters,</b> so the dashboard can list switched-off groups too, with counts for read-only and non-destructive tools and their size in bytes.</li>
+          <li><b>Stored twice:</b> <code>UserCatalogue.&lt;key&gt;</code> for this API user (replaced each start), and merged into the shared <code>Catalogue</code> row, the fallback for users without a report.</li>
+          <li><b>Never grows unbounded:</b> only detected product ids are kept; tool lists are capped (300 tools per group, 100-character names, 200-character descriptions).</li>
+          <li><b>Version check:</b> the reported <code>umbrellaVersion</code> is compared with the add-on's; a mismatch becomes an info note naming the users.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 10 DASHBOARD ================= -->
+  <section class="ch" id="dashboard">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--coral)">10</div>
+      <div class="ch-kicker">wwwroot/App_Plugins/Umbrella <span class="layer deep">deep dive</span></div>
+      <h2>The dashboard</h2>
+    </div>
+    <p class="intro">Plain ES modules, no build step, registered in <code>umbraco-package.json</code> as one dashboard and four sidebar modals. Two APIs: the add-on's <code>/mcp/*</code>, and Umbraco's own Management API for creating users and secrets, so Umbraco decides who may do what.</p>
+    <div class="mods">
+      <div class="modcol" style="box-shadow:5px 5px 0 var(--coral)">
+        <h4>Overview tab</h4>
+        <ul>
+          <li>umbrella-dashboard.js<small>entry: tabs, fills the window</small></li>
+          <li>umbrella-overview.js<small>status banner, default permission cards</small></li>
+          <li>umbrella-access-table.js<small>connections, Actions menu</small></li>
+          <li>umbrella-access.js<small>level ladder, glyphs, formatting</small></li>
+        </ul>
+      </div>
+      <div class="modcol" style="box-shadow:5px 5px 0 var(--green)">
+        <h4>Tool Permissions</h4>
+        <ul>
+          <li>umbrella-tool-groups.js<small>side list, saved snapshot, confirmLeave()</small></li>
+          <li>umbrella-product-card.js<small>access ladder, groups, tool switches</small></li>
+          <li>umbrella-tool-share.js<small>"tools on" math, product colours</small></li>
+          <li>umbrella-tool-logic.js<small>shared rules</small></li>
+          <li>umbrella-unsaved-guard.js<small>blocks navigation with unsaved edits</small></li>
+        </ul>
+      </div>
+      <div class="modcol" style="box-shadow:5px 5px 0 var(--violet)">
+        <h4>Modals</h4>
+        <ul>
+          <li>umbrella-modals.js<small>modal tokens</small></li>
+          <li>umbrella-new-connection-modal.js<small>Details → Access → Review → secret once</small></li>
+          <li>umbrella-connect-modal.js + umbrella-client-setup.js<small>AI tool picker and snippets</small></li>
+          <li>umbrella-api-user-info-modal.js · umbrella-new-secret-modal.js</li>
+        </ul>
+      </div>
+      <div class="modcol" style="box-shadow:5px 5px 0 var(--sun)">
+        <h4>Talking to servers</h4>
+        <ul>
+          <li>umbrella-api.js<small>the add-on's /mcp/* endpoints</small></li>
+          <li>umbrella-management-api.js<small>managementRequest, a newer export</small></li>
+          <li>umbrella-users-api.js<small>create user, client credentials, disable</small></li>
+          <li>umbrella-connection-logic.js<small>flow rules, no backoffice imports</small></li>
+        </ul>
+      </div>
+    </div>
+    <div class="grid3" style="margin-top:30px">
+      <div class="card contract"><h3>Secrets stay in the browser</h3><p>New connection makes the secret in the browser (32 random bytes) and sends it to Umbraco only. It never reaches <code>/mcp/*</code>, and it's shown once.</p></div>
+      <div class="card contract"><h3>no-cache, and never remove an export</h3><p>Module URLs have no version. <code>McpDashboardCacheStartupFilter</code> sends <code>Cache-Control: no-cache</code>, and a new export goes in a <b>new file</b>, so an old cached module never breaks a newer one.</p></div>
+      <div class="card contract"><h3>The add-on writes no files</h3><p>It used to write <code>.mcp.json</code>; that pinned one client id for a whole team. Config comes from the snippets instead.</p></div>
+    </div>
+  </section>
+
+  <!-- ================= 11 CLIENTS ================= -->
+  <section class="ch" id="clients">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--violet)">11</div>
+      <div class="ch-kicker">src/Umbraco.Mcp/Client · plugins/</div>
+      <h2>Connecting AI tools</h2>
+    </div>
+    <p class="intro"><code>McpClientConfig</code> builds the <code>{ "mcpServers": { "umbraco": … } }</code> JSON; <code>McpClientSnippets</code> fills it in for one client id and the address the request came in on. A loopback site adds <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code> for the self-signed certificate.</p>
+    <div class="grid2">
+      <div class="card client">
+        <span class="tag client">Snippets</span>
+        <h3>One per AI tool</h3>
+        <ul class="tight">
+          <li>Claude Code: <code>.mcp.json</code> with <code>${UMBRELLA_CLIENT_SECRET}</code>, or <code>claude mcp add</code></li>
+          <li>Claude Code plugin install commands</li>
+          <li>Claude Desktop</li>
+          <li>VS Code with <code>inputs</code> · Cursor with <code>${env:…}</code></li>
+          <li>Codex plugin commands + exports · Antigravity install</li>
+          <li>Other clients</li>
+        </ul>
+        <pre class="snip"><span class="c">// what every snippet ends up running</span>
+<span class="k">"command"</span>: <span class="s">"npx"</span>,
+<span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"umbrella-mcp@18.1.4"</span>],
+<span class="k">"env"</span>: { <span class="h">UMBRACO_BASE_URL</span>, <span class="h">UMBRACO_CLIENT_ID</span>, <span class="h">UMBRACO_CLIENT_SECRET</span> }</pre>
+      </div>
+      <div class="card client">
+        <span class="tag client">Plugins</span>
+        <h3>One bundle, three tools</h3>
+        <ul class="tight">
+          <li><b>Claude Code:</b> marketplace <code>umbrella</code> at <code>.claude-plugin/marketplace.json</code>; <code>userConfig</code> asks for the URL, id, secret (stored as <code>sensitive</code>) and TLS setting</li>
+          <li><b>Codex:</b> <code>.agents/plugins/marketplace.json</code>; forwards <code>UMBRACO_*</code> from the environment</li>
+          <li><b>Antigravity:</b> <code>.antigravity-plugin/plugin.json</code> + <code>mcp_config.json</code></li>
+          <li><b>Skill:</b> <code>skills/health</code>, which runs <code>get-mcp-health</code> and explains it</li>
+        </ul>
+        <p style="margin-top:12px">The commands install from <code>MarcusK00/Umbrella#v18/main</code>, the released branch, so they never offer a version the registries don't have yet.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 12 SHIPPING ================= -->
+  <section class="ch" id="shipping">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--green)">12</div>
+      <div class="ch-kicker">.github/workflows · docs/merging.md · docs/releasing.md</div>
+      <h2>Shipping it</h2>
+    </div>
+    <p class="intro">Two release lines live side by side. Fixes both need land on <code>v17/dev</code> and are merged <b>forward</b> into <code>v18/dev</code>, never the other way. Merging a version bump into <code>v18/main</code> <b>is</b> a release.</p>
+    <div class="figure branches">
+      <div class="scroll">
+      <svg viewBox="0 0 1160 380" role="img" aria-label="Branch and release diagram">
+        <defs><marker id="arr4" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker></defs>
+        <!-- v17 line -->
+        <text x="24" y="62" class="t-mono" font-size="13" font-weight="800">v17/dev</text>
+        <line x1="110" y1="58" x2="560" y2="58" stroke="#ff5b3a" stroke-width="9" stroke-linecap="round"/>
+        <g fill="#fbf6ec" stroke="#2a1230" stroke-width="3"><circle cx="160" cy="58" r="10"/><circle cx="270" cy="58" r="10"/><circle cx="400" cy="58" r="10"/><circle cx="520" cy="58" r="10"/></g>
+        <text x="24" y="132" class="t-mono" font-size="13" font-weight="800">v17/main</text>
+        <line x1="110" y1="128" x2="560" y2="128" stroke="#ff5b3a" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+        <path d="M400 68 C400 100 440 128 470 128" class="wire" marker-end="url(#arr4)"/>
+        <rect x="580" y="114" width="104" height="28" rx="8" fill="#fbf6ec" stroke="#2a1230" stroke-width="2"/>
+        <text x="632" y="133" text-anchor="middle" class="t-mono" font-size="11" font-weight="700">17.x · lts-17</text>
+        <!-- forward merge -->
+        <path d="M270 68 C270 150 300 200 330 222" fill="none" stroke="#2a1230" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arr4)"/>
+        <path d="M520 68 C520 150 560 200 600 222" fill="none" stroke="#2a1230" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arr4)"/>
+        <text x="300" y="168" font-size="12.5" font-weight="700">merge forward</text>
+        <!-- v18 line -->
+        <text x="24" y="236" class="t-mono" font-size="13" font-weight="800">v18/dev</text>
+        <line x1="110" y1="232" x2="700" y2="232" stroke="#14a072" stroke-width="9" stroke-linecap="round"/>
+        <g fill="#fbf6ec" stroke="#2a1230" stroke-width="3"><circle cx="160" cy="232" r="10"/><circle cx="338" cy="232" r="10"/><circle cx="460" cy="232" r="10"/><circle cx="608" cy="232" r="10"/><circle cx="680" cy="232" r="12" fill="#ffc23a"/></g>
+        <text x="680" y="210" text-anchor="middle" font-size="11.5" font-weight="800">version bump</text>
+        <text x="24" y="316" class="t-mono" font-size="13" font-weight="800">v18/main</text>
+        <line x1="110" y1="312" x2="760" y2="312" stroke="#14a072" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+        <path d="M680 244 C680 280 710 312 740 312" class="wire" marker-end="url(#arr4)"/>
+        <circle cx="752" cy="312" r="13" fill="#ffc23a" stroke="#2a1230" stroke-width="3"/>
+        <!-- release workflow -->
+        <path d="M766 312 H800" class="wire" marker-end="url(#arr4)"/>
+        <rect x="812" y="34" width="330" height="320" rx="18" fill="#ffc23a" transform="translate(7 7)" style="mix-blend-mode:multiply"/>
+        <rect x="812" y="34" width="330" height="320" rx="18" class="frame"/>
+        <text x="832" y="66" class="t-display" font-size="20">release.yml</text>
+        <text x="832" y="86" font-size="12" class="muted">on push to v18/main · trusted publishing</text>
+        <g font-size="13">
+          <rect x="832" y="100" width="290" height="40" rx="10" fill="#ecdfc9" stroke="#2a1230" stroke-width="2"/><text x="846" y="125" font-weight="800" class="t-mono">version</text><text x="1108" y="125" text-anchor="end" font-size="11.5">csproj = package.json? on registries?</text>
+          <rect x="832" y="148" width="290" height="40" rx="10" fill="#ecdfc9" stroke="#2a1230" stroke-width="2"/><text x="846" y="173" font-weight="800" class="t-mono">ci</text><text x="1108" y="173" text-anchor="end" font-size="11.5">dotnet · npm · guards · workflows</text>
+          <rect x="832" y="196" width="290" height="40" rx="10" fill="#14a072" stroke="#2a1230" stroke-width="2"/><text x="846" y="221" font-weight="800" class="t-mono" fill="#fff">npm</text><text x="1108" y="221" text-anchor="end" font-size="11.5" fill="#fff">publish --tag latest / beta</text>
+          <rect x="832" y="244" width="290" height="40" rx="10" fill="#ff5b3a" stroke="#2a1230" stroke-width="2"/><text x="846" y="269" font-weight="800" class="t-mono">nuget</text><text x="1108" y="269" text-anchor="end" font-size="11.5">only after npm has the version</text>
+          <rect x="832" y="292" width="290" height="40" rx="10" fill="#d3c0f0" stroke="#2a1230" stroke-width="2"/><text x="846" y="317" font-weight="800" class="t-mono">github-release</text><text x="1108" y="317" text-anchor="end" font-size="11.5">tag v&lt;version&gt;</text>
+        </g>
+      </svg>
+      </div>
+    </div>
+    <div class="grid4" style="margin-top:30px">
+      <div class="card inkk"><span class="tag contract">CI · dotnet</span><p><code>dotnet test Umbraco.Mcp.slnx</code>, which also builds the demo site.</p></div>
+      <div class="card inkk"><span class="tag contract">CI · npm</span><p><code>npm ci</code>, one toolkit copy, <code>compile</code>, <code>test</code>, <code>build</code>.</p></div>
+      <div class="card inkk"><span class="tag contract">CI · guards</span><p><code>hmac-key</code>, <code>no-local-deps</code>, <code>no-tracked-secrets</code>, <code>readme-versions</code>, <code>dashboard-imports</code>, plus a gitleaks scan.</p></div>
+      <div class="card inkk"><span class="tag contract">On your machine</span><p><code>scripts/e2e.sh</code> against the demo site, and <code>scripts/pack-check.sh</code>, which installs the packed server with <code>npx</code> like a user would.</p></div>
+    </div>
+  </section>
+
+  <!-- ================= 13 INVARIANTS ================= -->
+  <section class="ch" id="invariants">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--red)">13</div>
+      <div class="ch-kicker">Read before your first PR</div>
+      <h2>Don't break these</h2>
+    </div>
+    <p class="intro">Rules that keep the two halves working together. Most are guarded by a test or a CI check, so you'll hear about it, but it's faster to know them.</p>
+    <div class="stickers">
+      <div class="sticker"><h4>Ids match across languages</h4><p>A detector's <code>Id</code> equals its npm module's <code>id</code>, such as <code>"forms"</code>. The capabilities payload is camelCase on both sides.</p><div class="guard">e2e.sh</div></div>
+      <div class="sticker"><h4>No product dependencies</h4><p>The add-on never takes a package dependency on a product. A detector is only Id, name, assembly, API name and section.</p><div class="guard">review</div></div>
+      <div class="sticker"><h4>CMS always loads</h4><p>It can't be Off. A CMS registration failure or a duplicate tool name stops startup; other products fail alone, visibly.</p><div class="guard">NpmPackageContractTests</div></div>
+      <div class="sticker"><h4>Instructions are fixed at construction</h4><p>Create the <code>McpServer</code> only after phase 1, so the routing text names just the modules that loaded. Keep it under 2,200 characters.</p><div class="guard">contract.test.ts</div></div>
+      <div class="sticker"><h4>useDraft202012ToolSchemas last</h4><p>It must run after every <code>registerTool</code> call, including <code>get-mcp-health</code>.</p><div class="guard">server.ts order</div></div>
+      <div class="sticker"><h4>One toolkit, one provider</h4><p>Exactly <code>1.1.3</code>, deduped. No other <code>configureApiClient</code>, no <code>clientFactory</code> proxy.</p><div class="guard">client-context.test.ts · CI npm</div></div>
+      <div class="sticker"><h4>No 401/403 attributes</h4><p>Never declare them with <code>[ProducesResponseType]</code>; Umbraco adds them and throws on duplicates.</p><div class="guard">OpenApiContractTests</div></div>
+      <div class="sticker"><h4>Released exports are forever</h4><p>Never remove or rename an export of a released dashboard module. New exports go in new files.</p><div class="guard">dashboard-imports guard</div></div>
+      <div class="sticker"><h4>Destructive flags are reviewed</h4><p>When a product package changes which tools are destructive, the snapshot fails. Review the diff, then regenerate it.</p><div class="guard">destructive-tools.snapshot.json</div></div>
+    </div>
+  </section>
+
+  <!-- ================= 14 FINDER ================= -->
+  <section class="ch finder" id="finder">
+    <div class="ch-head">
+      <div class="ch-num" style="--dot:var(--sun)">14</div>
+      <div class="ch-kicker">Where does that live?</div>
+      <h2>Find a file</h2>
+    </div>
+    <input type="search" id="fileSearch" placeholder="Search files and what they do: “selection”, “dashboard”, “catalogue”…" aria-label="Search files">
+    <div class="count" id="fileCount"></div>
+    <div class="files-grid" id="files"></div>
+  </section>
+
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Umbrella architecture map · drawn from the code on v18/dev, 04-12-2026. The words behind it: <a href="../architecture.md">docs/architecture.md</a>.</span>
+    <span>Coral = site · Green = server · Violet = AI tool · Sunflower = contracts</span>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
+  <header>
+    <span class="tag" id="drawerTag"></span>
+    <h3 id="drawerTitle"></h3>
+    <p id="drawerLede"></p>
+    <button class="close" id="drawerClose" aria-label="Close details">×</button>
+  </header>
+  <div class="body" id="drawerBody"></div>
+  <div class="nav"><button class="btn" id="drawerPrev">← Previous</button><button class="btn" id="drawerNext">Next →</button></div>
+</aside>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  /* ================= Drawer: details for each diagram box ================= */
+  const INK = { site: ["var(--coral)", "var(--coral)", "Umbraco site"], server: ["var(--green)", "var(--green)", "umbrella-mcp"], client: ["var(--violet)", "var(--violet)", "AI tool"], contract: ["var(--sun)", "var(--sun)", "Shared"] };
+  const NODES = {
+    ai: { ink: "client", title: "Your AI tool", lede: "Any MCP client. It starts umbrella-mcp itself and talks to it over stdio.",
+      does: ["Runs <code>npx -y umbrella-mcp@18.1.4</code> with three variables: <code>UMBRACO_BASE_URL</code>, <code>UMBRACO_CLIENT_ID</code>, <code>UMBRACO_CLIENT_SECRET</code>.", "Lists tools (<code>tools/list</code>) and calls them (<code>tools/call</code>). Every tool name is prefixed, so it knows which product it is using.", "Reads the server <code>instructions</code>: which product to use for what, built from each loaded module's <code>useWhen</code>.", "Never talks to Umbraco directly."],
+      files: ["src/Umbraco.Mcp/Client/McpClientSnippets.cs", "plugins/umbrella/"],
+      warn: "The token endpoints reject plain HTTP, so the base URL must be https. Local sites with a self-signed certificate need <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code>." },
+    server: { ink: "server", title: "umbrella-mcp", lede: "The npm package. One stdio MCP server that holds the tool collections of every product the site has.",
+      does: ["Signs in once with OAuth client credentials (<code>initializeUmbracoFetch</code>).", "Asks the add-on for capabilities, picks modules, loads them, registers their tools with a prefix.", "Reports its catalogue to the site, then serves MCP over stdio.", "With <code>--list-tools</code> it prints the tool names and exits (still reports the catalogue)."],
+      files: ["npm/src/index.ts", "npm/src/core/server.ts", "npm/src/modules/index.ts", "npm/package.json"],
+      warn: "ESM with NodeNext: imports in TypeScript end in <code>.js</code>. Node <code>^22.23.4 || ^24.22.1 || >=26.12.1</code>." },
+    "mod-cms": { ink: "server", title: "cms-- module", lede: "Umbraco CMS tools from @umbraco-cms/mcp-dev 18.3.0. The required module.",
+      does: ["<code>required: true</code>: always loads, first in the list, and the default module for unprefixed filter entries.", "Its client is the default one, and its <code>getUserCurrent()</code> is the credentials check.", "Gets the site's version with <code>setUmbracoVersion</code> before any tool is listed, so version-gated tools (five gated on 18.1) appear.", "<code>setAllowFilePathUploads(true)</code> on load: media tools accept local file paths."],
+      files: ["npm/src/modules/cms.ts", "src/Umbraco.Mcp/Detection/Detectors/CmsDetector.cs"],
+      warn: "Can't be switched Off: <code>PUT tool-settings</code> with <code>cms</code> in <code>offModules</code> is a 400. <code>McpProducts.RequiredId</code> must equal the module with <code>required: true</code>." },
+    "mod-forms": { ink: "server", title: "forms-- module", lede: "Umbraco Forms tools from @umbraco-forms/mcp 18.3.3.",
+      does: ["Loads when Forms is installed, enabled and on major 18.", "Carries <b>tool patches</b> for package bugs: <code>query-analytics-*</code> default a missing <code>startDate</code> to 1,095 days before the end date; <code>update-form</code> keeps the saved form's values for keys the caller left out.", "Needs the API user to have the <code>Umb.Section.Forms</code> section."],
+      files: ["npm/src/modules/forms.ts", "npm/src/modules/forms-patches.ts", "src/Umbraco.Mcp/Detection/Detectors/FormsDetector.cs"],
+      warn: "Remove a patch once the pinned package fixes the bug. The contract test checks every patched tool still exists." },
+    "mod-automate": { ink: "server", title: "automate-- module", lede: "Umbraco Automate tools from @umbraco-automate/mcp 18.6.4.",
+      does: ["Detected by the assembly <code>Umbraco.Automate.Core</code> and the API <code>automate-management</code>.", "Section: <code>Ua.Section.Automate</code>.", "Its <code>useWhen</code> text disambiguates words other products share, like \"workflow\"."],
+      files: ["npm/src/modules/automate.ts", "src/Umbraco.Mcp/Detection/Detectors/AutomateDetector.cs"],
+      warn: "In the demo site Automate only boots with <code>Umbraco:Automate:UseNamedConnectionString=umbracoDbDSN</code>." },
+    "mod-engage": { ink: "server", title: "engage-- module", lede: "Umbraco Engage tools from @umbraco-engage/mcp 18.3.0.",
+      does: ["Detected by <code>Umbraco.Engage.Web</code>: Engage 18's Core package has no assembly.", "Section: <code>Umb.Section.Engage</code>.", "18.3.0 added A/B test end, archive and unschedule tools; those need Engage 18.3.0 on the site."],
+      files: ["npm/src/modules/engage.ts", "src/Umbraco.Mcp/Detection/Detectors/EngageDetector.cs"],
+      warn: "Engage doesn't run on SQLite: the demo site uses SQL Server." },
+    health: { ink: "server", title: "get-mcp-health", lede: "The one unprefixed tool. The answer to \"why don't I have the tools I expected?\"",
+      does: ["Starts with <code>access</code>: the API user's name and one line on what it can use.", "Then add-on status, Umbraco version check, and per module: detected, installed, enabled, loaded, level, tool count, size, issues.", "Notes for things that are on purpose: switched off, no section access, default-off groups, removed env vars, version mismatch, a failed catalogue report."],
+      files: ["npm/src/core/health.ts", "plugins/umbrella/skills/health/SKILL.md"],
+      warn: "Every product failure must be visible here. A failure that is only logged is a bug." },
+    toolkit: { ink: "contract", title: "The shared toolkit", lede: "@umbraco-cms/mcp-server-sdk 1.1.3: filters, version check, the API client provider.",
+      does: ["Pinned to exactly <code>1.1.3</code>, the version every product package pins, and forced onto them with <code>overrides</code>.", "Holds the one process-global API client provider that <code>client-context.ts</code> takes over.", "Provides <code>createCollectionConfigLoader</code> and <code>shouldIncludeTool</code>, which Umbrella runs per module."],
+      files: ["npm/package.json", "npm/src/core/client-context.ts", "npm/src/core/sdk-instance.ts"],
+      warn: "npm only applies <code>overrides</code> in the root project. Under <code>npx</code>, single-copy relies on the product packages agreeing; <code>pack-check.sh</code> checks it and <code>checkSingleSdk</code> skips a product with its own copy." },
+    site: { ink: "site", title: "The Umbraco site", lede: "An Umbraco 18 site with the add-on installed. Anywhere it runs: locally, on Umbraco Cloud, on your own servers.",
+      does: ["Hosts the Management API that both the add-on's endpoints and the products' APIs live on.", "Owns the API users the server signs in as. Their user groups decide which sections, and so which products, each one reaches.", "Keeps all of Umbrella's state in <code>umbracoKeyValue</code>."],
+      files: ["demo-site/", "src/Umbraco.Mcp/McpComposer.cs"],
+      warn: "The demo site needs SQL Server and its own database per line. Never open a v17 demo database with the v18 site: Umbraco migrates it." },
+    mgmt: { ink: "site", title: "Management API", lede: "Umbraco's backoffice API at /umbraco/management/api/v1. Everything the server does goes through it.",
+      does: ["① <code>GET mcp/capabilities</code>: the add-on's answer, resolved for the calling API user.", "② Tool calls: each product tool calls its product's own API (CMS, <code>forms-management</code>, …) through a generated client.", "③ <code>POST mcp/catalogue</code>: the server reports what it found."],
+      files: ["src/Umbraco.Mcp/Api/McpCapabilitiesController.cs", "src/Umbraco.Mcp/Api/McpToolSettingsController.cs", "src/Umbraco.Mcp/Api/McpOverviewController.cs"],
+      warn: "OpenAPI: never declare 401/403 with <code>[ProducesResponseType]</code>. Umbraco adds both and throws on a duplicate." },
+    addon: { ink: "site", title: "Umbrella add-on", lede: "NuGet Umbraco.Community.Umbrella. Registered by one composer.",
+      does: ["<code>McpComposer</code> registers the seams, one detector per product (their order is the order everywhere), the stores, the overview service and the cache filter.", "No dependency on any product package.", "Folders: Detection, Capabilities, Api, Overview, ToolSettings, Connections, ApiUser, HealthChecks, Client, Dashboard, wwwroot."],
+      files: ["src/Umbraco.Mcp/McpComposer.cs", "src/Umbraco.Mcp/Umbraco.Mcp.csproj", "src/Umbraco.Mcp/McpAddon.cs"],
+      warn: "<code>Umbraco.Cms.Api.Management [18.0.0, 19.0.0)</code>: it must compile against 18.0.0, and the Marketplace reads the range." },
+    detectors: { ink: "site", title: "Detectors", lede: "One per product. Installed = assembly loaded. Enabled = its Management API is live.",
+      does: ["<code>ProductDetectorBase</code> does the work; a concrete detector only declares <code>Id</code>, <code>DisplayName</code>, <code>AssemblyName</code>, <code>ApiName</code> and optionally <code>SectionAlias</code>.", "Two seams, faked in tests: <code>ILoadedAssemblyProvider</code> and <code>IRegisteredApiProvider</code>.", "Exceptions are caught by <code>McpCapabilitiesService</code> and become product issues."],
+      files: ["src/Umbraco.Mcp/Detection/ProductDetectorBase.cs", "src/Umbraco.Mcp/Detection/Detectors/", "tests/Umbraco.Mcp.Tests/Fakes.cs"],
+      warn: "Pick an assembly that holds the product's API and carries its version." },
+    capabilities: { ink: "site", title: "Capabilities", lede: "The payload the server reads at every start.",
+      does: ["<code>{ addonVersion, products: [{ id, displayName, installed, enabled, version, issues, disabledCollections, disabledTools, readOnly, noDestructive, off, noSectionAccess, settingsScope }] }</code>", "<code>GetCapabilities(apiUserKey, allowedSections)</code> resolves each product from that user's override or the defaults.", "<code>disabledCollections: null</code> means \"no saved list\"; missing booleans mean false; unknown scope means \"site\"."],
+      files: ["src/Umbraco.Mcp/Capabilities/McpCapabilitiesService.cs", "src/Umbraco.Mcp/Capabilities/McpCapabilities.cs", "npm/src/core/capabilities.ts"],
+      warn: "This is the cross-language contract: change <code>McpCapabilities</code> and <code>CapabilitiesPayload</code> together." },
+    settings: { ink: "site", title: "Tool settings · catalogue", lede: "Defaults for every API user, overrides per user, and what the servers reported.",
+      does: ["Input is trimmed, de-duplicated and capped (<code>McpToolSettingsValidation</code>): 50 modules, 200 groups, 100-character names, 500 switched-off tools per product.", "Levels are exclusive: a product in two level lists is a 400.", "<code>McpCatalogueFallback.Highest</code>: the defaults view shows the highest counts any API user reported.", "<code>McpToolCounts.Effective</code>: the one rule for kept tools (group on, level allows, not switched off)."],
+      files: ["src/Umbraco.Mcp/ToolSettings/KeyValueMcpToolSettingsStore.cs", "src/Umbraco.Mcp/ToolSettings/McpToolCounts.cs", "src/Umbraco.Mcp/ToolSettings/McpCatalogueFallback.cs"],
+      warn: "Only detected product ids are stored. An unknown id is accepted (204) and dropped, so no API user can grow the rows." },
+    overview: { ink: "site", title: "Overview · health checks", lede: "One service builds what both the dashboard and the health checks show.",
+      does: ["Status, findings, products and API users: connected ones first, then ones New connection created that haven't connected.", "Per user and product: level, scope, section access, tool count and size after its settings.", "Warnings: a product a user should have loaded but didn't; switched-off tools ignored by an older server. Info: older server versions."],
+      files: ["src/Umbraco.Mcp/Overview/McpOverviewService.cs", "src/Umbraco.Mcp/HealthChecks/McpHealthCheckRows.cs"],
+      warn: "Users that haven't connected never appear in findings or health checks (they filter on <code>Connected</code>)." },
+    dashboard: { ink: "site", title: "Umbrella dashboard", lede: "Settings → Umbrella. Overview, Tool Permissions, New connection, client setup.",
+      does: ["Plain ES modules in <code>wwwroot/App_Plugins/Umbrella</code>, no build step.", "Creates API users and secrets through Umbraco's own Management API, as the signed-in user.", "Tracks unsaved changes against a saved snapshot and guards navigation."],
+      files: ["src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbraco-package.json", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-dashboard.js", "src/Umbraco.Mcp/Dashboard/McpDashboardCacheStartupFilter.cs"],
+      warn: "Never remove or rename a released export. The <code>dashboard-imports</code> guard checks against <code>origin/v18/main</code>." },
+    keyvalue: { ink: "site", title: "umbracoKeyValue", lede: "Umbraco's key-value table. All of Umbrella's state, shared across load-balanced servers.",
+      does: ["Rows start with <code>Umbraco.Mcp.</code>: defaults, per-user overrides, catalogues, connections, created users.", "<code>IKeyValueService</code> has no delete, so removing writes <code>\"\"</code> and readers skip blank rows.", "Rows of users that are gone, or no longer API users, are ignored everywhere."],
+      files: ["src/Umbraco.Mcp/ToolSettings/KeyValueMcpToolSettingsStore.cs", "src/Umbraco.Mcp/Connections/KeyValueMcpConnectionStore.cs"],
+      warn: "See chapter 07 for every row." },
+    admin: { ink: "site", title: "Backoffice admin", lede: "A person with the Settings section (and Users, to create API users).",
+      does: ["Sets default levels, groups and single tools per product.", "Overrides them for one API user, or makes it follow the defaults again.", "Creates connections: an API user, its secret (shown once), and the snippet for their AI tool."],
+      files: ["src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-tool-groups.js", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-new-connection-modal.js"],
+      warn: "Changes apply when the MCP server starts again. Capabilities are read once per start." },
+    products: { ink: "site", title: "Products", lede: "Umbraco CMS, Forms, Automate, Engage: whatever the site has installed.",
+      does: ["Found by assembly name and <code>[MapToApi]</code>, never by package reference.", "Each one's Management API is what its tools call.", "Each needs a section the API user's groups grant (CMS excepted)."],
+      files: ["src/Umbraco.Mcp/Detection/Detectors/", "docs/adding-a-product.md"],
+      warn: "Adding a product: one npm module, one package dependency, one line in <code>modules/index.ts</code>, one detector in <code>McpComposer</code>. No changes in <code>npm/src/core/</code>." },
+  };
+  const ORDER = ["ai", "server", "mod-cms", "mod-forms", "mod-automate", "mod-engage", "health", "toolkit", "site", "mgmt", "addon", "detectors", "capabilities", "settings", "overview", "dashboard", "keyvalue", "admin", "products"];
+  const drawer = $("#drawer"), scrim = $("#scrim");
+  let current = null, lastFocus = null;
+  function openNode(id) {
+    const n = NODES[id]; if (!n) return;
+    current = id;
+    const [bg, sh, label] = INK[n.ink];
+    drawer.style.setProperty("--dbg", bg); drawer.style.setProperty("--dshadow", sh);
+    $("#drawerTag").textContent = label;
+    $("#drawerTitle").textContent = n.title;
+    $("#drawerLede").textContent = n.lede;
+    $("#drawerBody").innerHTML =
+      `<h4>What it does</h4><ul>${n.does.map((d) => `<li>${d}</li>`).join("")}</ul>` +
+      `<h4>Look in</h4><ul class="files">${n.files.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` +
+      (n.warn ? `<div class="warn"><b>Remember:</b> ${n.warn}</div>` : "");
+    if (!drawer.classList.contains("open")) lastFocus = document.activeElement;
+    drawer.classList.add("open"); scrim.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
+    $("#drawerClose").focus();
+  }
+  function closeDrawer() {
+    drawer.classList.remove("open"); scrim.classList.remove("open"); drawer.setAttribute("aria-hidden", "true");
+    if (lastFocus) lastFocus.focus();
+  }
+  function step(d) { const i = ORDER.indexOf(current); openNode(ORDER[(i + d + ORDER.length) % ORDER.length]); }
+  $$("[data-node]").forEach((el) => {
+    el.addEventListener("click", (e) => { e.stopPropagation(); openNode(el.dataset.node); });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); openNode(el.dataset.node); } });
+  });
+  $("#drawerClose").onclick = closeDrawer; scrim.onclick = closeDrawer;
+  $("#drawerPrev").onclick = () => step(-1); $("#drawerNext").onclick = () => step(1);
+  document.addEventListener("keydown", (e) => {
+    if (!drawer.classList.contains("open")) return;
+    if (e.key === "Escape") closeDrawer();
+    if (e.key === "Tab") { // keep focus inside the open drawer
+      const f = $$("button", drawer); const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  /* ================= Startup stepper ================= */
+  const STEPS = [
+    { short: "Sign in", title: "Sign in", where: "initializeUmbracoFetch", body: "Reads <code>UMBRACO_BASE_URL</code>, <code>UMBRACO_CLIENT_ID</code> and <code>UMBRACO_CLIENT_SECRET</code> and sets up OAuth client credentials once for the whole process.", fail: ["exit", "A missing variable exits with “… is required.”"],
+      code: `<span class="k">initializeUmbracoFetch</span>({ baseUrl, clientId, clientSecret });` },
+    { short: "Load CMS", title: "Load CMS first", where: "cms.load() · installClientContext", body: "CMS is the required module. Its client becomes the default in the client context, before anything else needs a client.", fail: ["exit", "CMS has to load; there is no server without it."],
+      code: `<span class="k">const</span> cmsLoaded = <span class="k">await</span> cms.load();\n<span class="k">installClientContext</span>(cmsLoaded.createApiClient);` },
+    { short: "Who am I", title: "Credentials check", where: "getUserCurrent() · describeStartupError", body: "The first real call. It proves the credentials work and returns the <code>user</code> that every <code>collection.tools(user)</code> needs. The exit message names the cause: site not reachable, certificate not accepted, or token request refused.", fail: ["exit", "Exits with a message that names the cause."],
+      code: `user = <span class="k">await</span> client.<span class="k">getUserCurrent</span>();  <span class="c">// or exit(1)</span>` },
+    { short: "Version", title: "Umbraco version", where: "setUmbracoVersion · checkUmbracoVersion", body: "The site's version goes to CMS first, so it can offer tools that need a newer minor. Then the toolkit checks the major against <b>18</b>.", fail: ["note", "A mismatch doesn't stop startup: it goes into the instructions and get-mcp-health."],
+      code: `cmsLoaded.<span class="k">setUmbracoVersion</span>?.(umbracoVersion);\n<span class="k">await</span> <span class="k">checkUmbracoVersion</span>({ expectedUmbracoMajor: <span class="s">"18"</span>, … });` },
+    { short: "Ask site", title: "Fetch capabilities", where: "fetchCapabilities() · capabilities.ts", body: "<code>GET mcp/capabilities</code>, signed in as the API user. Three outcomes: <code>ok</code>, <code>no-addon</code> (404) or <code>unavailable</code>.", fail: ["note", "Without the add-on, only CMS loads (plus anything forced with UMBRACO_MCP_MODULES)."],
+      code: `<span class="k">const</span> capabilities = <span class="k">await</span> <span class="k">fetchCapabilities</span>();\n<span class="c">// { kind: "ok", payload } | { kind: "no-addon" } | { kind: "unavailable", reason }</span>` },
+    { short: "Choose", title: "Select modules", where: "selectModules() · module-selection.ts", body: "Decides per module, first match wins, and keeps the reason. Try it yourself in chapter 04.", fail: ["none", "Pure decision; nothing can fail here."],
+      code: `<span class="k">const</span> decisions = <span class="k">selectModules</span>(modules, capabilities, forced);` },
+    { short: "Phase 1", title: "Phase 1: load", where: "checkPackageInstalled · checkSingleSdk · checkPackageMajor · load()", body: "For each selected product: is the package there, does it share the one toolkit copy, is it the right major? Then the dynamic <code>import()</code> of its <code>./collections</code>. Absent products are never imported.", fail: ["issue", "The product is skipped with an issue. Never a crash."],
+      code: `<span class="k">try</span> { ready.push({ state, loaded: <span class="k">await</span> module.load() }); }\n<span class="k">catch</span> (e) { state.issues.push(<span class="s">\`Failed to load: …\`</span>); }` },
+    { short: "Server", title: "Create the McpServer", where: "new McpServer · buildRoutingInstructions", body: "Only now, because <code>instructions</code> are fixed at construction and must name just the modules that loaded. They tell the agent which product to use for what, and to read a tool's schema before calling it.", fail: ["none", "Under 2,200 characters for all modules, checked by a contract test."],
+      code: `<span class="k">new</span> McpServer({ name: <span class="s">"Umbrella MCP"</span>, version },\n  { instructions: <span class="k">buildRoutingInstructions</span>(loadedModules, [versionMsg]) });` },
+    { short: "Phase 2", title: "Phase 2: register tools", where: "buildEffectiveFilterInput · registerModuleTools", body: "Per module: combine the site's settings with the env filters, then run each tool through the gates and register it with its prefix. See chapter 05.", fail: ["issue", "A product failure is an issue. A CMS failure or a duplicate tool name stops startup."],
+      code: `<span class="k">registerModuleTools</span>(ctx, module, loaded, filter,\n  { excludeDestructive, disabledTools });` },
+    { short: "Report", title: "Report the catalogue", where: "buildCatalogue · reportCatalogue", body: "Only when the add-on answered. Every group and tool, measured before filters, goes to <code>POST mcp/catalogue</code> for the dashboard.", fail: ["note", "A failed report is a note in get-mcp-health."],
+      code: `<span class="k">if</span> (capabilities.kind === <span class="s">"ok"</span>) <span class="k">await</span> <span class="k">reportCatalogue</span>(…);` },
+    { short: "Finish", title: "Health tool, then schemas", where: "registerHealthTool · useDraft202012ToolSchemas", body: "<code>get-mcp-health</code> is registered with the whole startup state. Then <code>useDraft202012ToolSchemas(server)</code>, which must run after every <code>registerTool</code>. Then stdio connects.", fail: ["none", "Order matters: schemas last."],
+      code: `<span class="k">registerHealthTool</span>(server, () => healthState);\n<span class="k">useDraft202012ToolSchemas</span>(server);  <span class="c">// must be last</span>` },
+  ];
+  const FAIL_LABEL = { exit: "✕ Stops the server", issue: "△ Becomes an issue", note: "◇ Becomes a note", none: "○ Nothing to fail" };
+  const ticket = $("#ticket"), steplist = $("#steplist"), stepcard = $("#stepcard");
+  let si = 0, timer = null;
+  STEPS.forEach((s, i) => {
+    const b = document.createElement("button"); b.setAttribute("role", "tab"); b.innerHTML = `${i + 1}<small>${s.short}</small>`; b.onclick = () => showStep(i, true); ticket.appendChild(b);
+    const li = document.createElement("li"); const lb = document.createElement("button"); lb.textContent = s.title; lb.onclick = () => showStep(i, true); li.appendChild(lb); steplist.appendChild(li);
+  });
+  function showStep(i, user) {
+    if (user) stopPlay();
+    si = i; const s = STEPS[i];
+    $$("button", ticket).forEach((b, j) => { b.classList.toggle("on", j === i); b.classList.toggle("done", j < i); b.setAttribute("aria-selected", j === i); });
+    $$("button", steplist).forEach((b, j) => b.classList.toggle("on", j === i));
+    stepcard.innerHTML = `<div class="where">${esc(s.where)}</div><h3>${i + 1}. ${s.title}</h3><p>${s.body}</p>
+      <div class="fails ${s.fail[0]}">${FAIL_LABEL[s.fail[0]]}</div><p style="font-size:14px;color:var(--ink-2);margin-top:6px">${s.fail[1]}</p>
+      <pre class="snip">${s.code}</pre>
+      <div class="stepnav"><button class="btn" id="sPrev" ${i === 0 ? "disabled" : ""}>← Back</button><button class="btn primary" id="sNext">${i === STEPS.length - 1 ? "Start again" : "Next step →"}</button><button class="btn" id="sPlay">${timer ? "❚❚ Pause" : "▶ Play all"}</button></div>`;
+    $("#sPrev").onclick = () => showStep(Math.max(0, si - 1), true);
+    $("#sNext").onclick = () => showStep(si === STEPS.length - 1 ? 0 : si + 1, true);
+    $("#sPlay").onclick = () => (timer ? stopPlay() : startPlay());
+  }
+  function startPlay() { if (si === STEPS.length - 1) si = -1; timer = setInterval(() => { if (si >= STEPS.length - 1) { stopPlay(); return; } showStep(si + 1); }, 3400); showStep(si < 0 ? 0 : si); }
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; const p = $("#sPlay"); if (p) p.textContent = "▶ Play all"; } }
+  showStep(0);
+
+  /* ================= Module selection simulator (mirrors selectModules) ================= */
+  const DISPLAY = { cms: "Umbraco CMS", forms: "Umbraco Forms", automate: "Umbraco Automate", engage: "Umbraco Engage" };
+  const selForm = $("#selForm");
+  function selState() {
+    const f = new FormData(selForm);
+    return { id: f.get("prod"), addon: f.get("addon"), installed: !!f.get("installed"), enabled: !!f.get("enabled"), version: f.get("ver"), off: !!f.get("off"), nosection: !!f.get("nosection"), forced: !!f.get("forced") };
+  }
+  function decide(s) {
+    const name = DISPLAY[s.id];
+    const hasProduct = s.addon === "ok";
+    const rules = [
+      { q: "Required module?", sub: "only CMS has required: true", hit: s.id === "cms", load: true, reason: "Required module." },
+      { q: "Level is Off?", sub: "the backoffice's restrictions always apply", hit: hasProduct && s.off, load: false, reason: "Switched off in the backoffice (Settings → Umbrella)." },
+      { q: "API user lacks the section?", sub: "its API would refuse every tool", hit: hasProduct && s.nosection, load: false, reason: `This API user's user groups don't grant the ${name} section, so its tools were not loaded.` },
+      { q: "Forced in UMBRACO_MCP_MODULES?", sub: "the developer's override", hit: s.forced, load: true, reason: "Forced on via UMBRACO_MCP_MODULES." },
+      { q: "No add-on, or it didn't answer?", sub: "then nothing can be detected", hit: s.addon !== "ok", load: false, reason: s.addon === "no-addon" ? "The Umbraco.Community.Umbrella add-on is not installed on the site, so products cannot be detected." : "Capabilities unavailable: <reason>" },
+      { q: "Not installed, not enabled, or wrong version?", sub: "major must equal expectedMajor (18)", hit: !s.installed || !s.enabled || !s.version || !s.version.startsWith("18."), load: false,
+        reason: !s.installed ? `${name} is not installed on the site.` : !s.enabled ? `${name} is installed but not enabled.` : !s.version ? `${name} is installed with an unknown version.` : `${name} ${s.version} does not match supported major 18.` },
+      { q: "Otherwise", sub: "installed, enabled, major 18", hit: true, load: true, reason: `${name} is installed and enabled.` },
+    ];
+    return { rules, at: rules.findIndex((r) => r.hit) };
+  }
+  function renderSel() {
+    const s = selState();
+    // Off and no-section only exist when the add-on answered; CMS can't be Off.
+    const noProduct = s.addon !== "ok";
+    selForm.off.disabled = noProduct || s.id === "cms";
+    selForm.nosection.disabled = noProduct || s.id === "cms";
+    selForm.installed.disabled = noProduct || s.id === "cms";
+    selForm.enabled.disabled = noProduct || s.id === "cms";
+    $$("input[name=ver]", selForm).forEach((r) => (r.disabled = noProduct || s.id === "cms"));
+    selForm.forced.disabled = s.id === "cms";
+    const { rules, at } = decide(s);
+    $("#ladder").innerHTML = rules.map((r, i) => {
+      const cls = i < at ? "pass" : i === at ? `hit ${r.load ? "load" : "skip"}` : "after";
+      const rv = i < at ? "no" : i === at ? (r.load ? "LOAD" : "SKIP") : "—";
+      return `<li class="${cls}"><span class="rn">${i + 1}</span><span class="rq">${esc(r.q)}<small>${esc(r.sub)}</small></span><span class="rv">${rv}</span></li>`;
+    }).join("");
+    const r = rules[at];
+    $("#verdict").innerHTML = `<div class="big ${r.load ? "load" : "skip"}">${r.load ? "Load" : "Skip"}</div>
+      <div><q>${esc(r.reason)}</q><div class="note">${r.load
+        ? (s.id === "cms" ? "CMS loads before everything else and can't be switched off." : "Phase 1 can still skip it with an issue: package missing, a nested toolkit copy, or a package for another major.")
+        : (at === 1 || at === 2 ? "A note in get-mcp-health, not an issue: it's on purpose." : "Shown in get-mcp-health with this reason.")}</div></div>`;
+  }
+  selForm.addEventListener("change", renderSel); renderSel();
+
+  /* ================= Tool pipeline simulator ================= */
+  const TOOLS = {
+    "list-forms": { mod: "forms", prefix: "forms--", display: "Umbraco Forms", group: "form", ro: true, destr: false },
+    "update-form": { mod: "forms", prefix: "forms--", display: "Umbraco Forms", group: "form", ro: false, destr: false, patch: "Forms patch: reads the saved form first and keeps its values for top-level keys the caller left out." },
+    "delete-form": { mod: "forms", prefix: "forms--", display: "Umbraco Forms", group: "form", ro: false, destr: true },
+    "delete-document": { mod: "cms", prefix: "cms--", display: "Umbraco CMS", group: "document", ro: false, destr: true },
+  };
+  const pipeForm = $("#pipeForm");
+  function renderPipe() {
+    const f = new FormData(pipeForm);
+    const name = f.get("tool"), t = TOOLS[name];
+    $("#grpName").textContent = t.group;
+    const offRadio = $("input[name=level][value=off]", pipeForm);
+    offRadio.disabled = t.mod === "cms";
+    if (offRadio.disabled && offRadio.checked) $("input[name=level][value=full]", pipeForm).checked = true;
+    const level = new FormData(pipeForm).get("level");
+    const groupOff = !!f.get("groupOff"), toolOff = !!f.get("toolOff"), envRO = !!f.get("envRO");
+    const readOnly = level === "readOnly" || envRO;
+    const stages = [
+      { n: "0", t: "Module selected?", why: "selectModules(): the product's level is not Off", drop: level === "off", res: level === "off" ? "skipped: the module is never loaded, so none of its tools exist" : "loaded" },
+      { n: "1", t: "Listed for this user", why: "collection.tools(user) and tool.enabled(user): a product can hide tools the user can't use", drop: false, res: `listed in group "${t.group}"` },
+      { n: "2", t: "shouldIncludeTool", why: "modes, slices, include/exclude lists, the disabled groups, and read-only (keeps only readOnlyHint tools)",
+        drop: groupOff || (readOnly && !t.ro), res: groupOff ? `dropped: group "${t.group}" is switched off` : readOnly && !t.ro ? `dropped: read-only${envRO && level !== "readOnly" ? " (from UMBRACO_READONLY)" : ""} and it has no readOnlyHint` : "included" },
+      { n: "3", t: "Destructive check", why: "No deletes level (or UMBRACO_NO_DESTRUCTIVE): isDestructive(tool) = destructiveHint === true",
+        drop: level === "noDestructive" && t.destr, res: level === "noDestructive" && t.destr ? "dropped: destructiveHint, counted in destructiveRemoved" : t.destr ? "destructive, but the level allows it" : "not destructive" },
+      { n: "4", t: "Switched off by itself?", why: "disabledTools from capabilities, after the filters, so an include list can't bring it back",
+        drop: toolOff, res: toolOff ? "dropped: listed in disabledToolsRemoved for get-mcp-health" : "not in disabledTools" },
+      { n: "5", t: "Prepare", why: "prefix the name, tag the description, rewrite tool mentions, apply patches", drop: false, res: t.patch ? "prefixed + patched" : "prefixed" },
+      { n: "6", t: "Register", why: "server.registerTool(name, config, bindClient(createApiClient, handler))", drop: false, res: "registered" },
+    ];
+    let dropped = -1;
+    $("#funnel").innerHTML = stages.map((s, i) => {
+      let cls = "ok";
+      if (dropped >= 0) cls = "never"; else if (s.drop) { cls = "drop"; dropped = i; }
+      return `<div class="stage ${cls}"><div class="dot">${cls === "drop" ? "✕" : s.n}</div><div class="box"><b>${esc(s.t)}</b><div class="why">${esc(s.why)}</div><div class="res">${cls === "never" ? "not reached" : esc(s.res)}</div></div></div>`;
+    }).join("");
+    $("#pipeResult").innerHTML = dropped >= 0
+      ? `<div class="result-card gone"><b>${esc(t.prefix + name)}</b> is not offered to the AI tool.<br><span style="font-family:var(--sans)">Stopped at gate ${stages[dropped].n}: ${esc(stages[dropped].t)}.</span></div>`
+      : `<div class="result-card"><span class="k">name</span>:        <span class="s">"${esc(t.prefix + name)}"</span>
+<span class="k">description</span>: <span class="s">"[${esc(t.display)}] …the package's own text…"</span>
+<span class="k">annotations</span>: ${t.ro ? "{ readOnlyHint: true }" : t.destr ? "{ destructiveHint: true }" : "{ idempotentHint: true }"}
+<span class="k">handler</span>:     bindClient(${t.mod}.createApiClient, …)${t.patch ? `\n<span class="k">patch</span>:       ${esc(t.patch)}` : ""}</div>`;
+  }
+  pipeForm.addEventListener("change", renderPipe); renderPipe();
+
+  /* ================= Endpoint filter ================= */
+  $$("#epChips button").forEach((b) => b.addEventListener("click", () => {
+    $$("#epChips button").forEach((x) => x.classList.toggle("on", x === b));
+    $$("#epTable tbody tr").forEach((tr) => tr.classList.toggle("hide", b.dataset.who !== "all" && tr.dataset.who !== b.dataset.who));
+  }));
+
+  /* ================= Storage cabinet ================= */
+  const ROWS = [
+    { shelf: "Defaults for every API user" },
+    { key: "Umbraco.Mcp.ToolSettings", body: "Default disabled tool groups per module.", shape: `{ "forms": ["analytics"], "cms": [] }` },
+    { key: "Umbraco.Mcp.DisabledTools", body: "Default switched-off single tools, unprefixed names. At most 500 per product.", shape: `{ "forms": ["delete-form"] }` },
+    { key: "Umbraco.Mcp.ReadOnlyModules", body: "Products limited to read-only tools. The three level rows are exclusive.", shape: `["engage"]` },
+    { key: "Umbraco.Mcp.NoDestructiveModules", body: "Products whose destructive tools are left out.", shape: `["forms"]` },
+    { key: "Umbraco.Mcp.OffModules", body: "Products the server does not load. Never cms.", shape: `["automate"]` },
+    { shelf: "Per API user" },
+    { key: "Umbraco.Mcp.UserToolSettings.<em>&lt;key&gt;</em>", body: "One API user's overrides. A product present is overridden in full; absent follows the defaults, including later changes.", shape: `{ "forms": { "disabledCollections": [], "level": "readOnly", "disabledTools": [] } }` },
+    { key: "Umbraco.Mcp.UserCatalogue.<em>&lt;key&gt;</em>", body: "That API user's last catalogue report, replaced on every start.", shape: `{ "umbrellaVersion": "18.1.4", "modules": [ … ] }` },
+    { key: "Umbraco.Mcp.Connection.<em>&lt;key&gt;</em>", body: "When that API user last fetched capabilities. Feeds the MCP API user check and the Overview.", shape: `"2026-12-04T09:12:00Z"` },
+    { key: "Umbraco.Mcp.CreatedApiUser.<em>&lt;key&gt;</em>", body: "When New connection created that API user, so it's listed before it connects. Blanked by Forget connection.", shape: `"2026-12-04T09:10:00Z"` },
+    { shelf: "Shared" },
+    { key: "Umbraco.Mcp.Catalogue", body: "The latest report from any user, merged per module (detected products only). The fallback for users without a report of their own.", shape: `{ "reportedAt": "…", "modules": [ … ] }` },
+  ];
+  const drawersEl = $("#drawers"), detail = $("#drawerDetail");
+  ROWS.forEach((r) => {
+    if (r.shelf) { const d = document.createElement("div"); d.className = "shelf"; d.textContent = r.shelf; drawersEl.appendChild(d); return; }
+    const b = document.createElement("button"); b.setAttribute("role", "tab"); b.innerHTML = `<span>${r.key}</span>`;
+    b.onclick = () => showRow(r, b); drawersEl.appendChild(b);
+  });
+  function showRow(r, b) {
+    $$("button", drawersEl).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-selected", x === b); });
+    detail.innerHTML = `<span class="tag site">umbracoKeyValue row</span><h3>${r.key}</h3><p>${r.body}</p><pre class="snip" style="box-shadow:5px 5px 0 var(--coral)">${esc(r.shape)}</pre><p style="font-size:13px;color:var(--ink-2);margin-top:12px">Example shape, simplified.</p>`;
+  }
+  showRow(ROWS[1], $$("button", drawersEl)[0]);
+
+  /* ================= File finder ================= */
+  const C = { site: "var(--coral)", server: "var(--green)", dash: "var(--sun)", test: "var(--cms)", plugin: "var(--violet)", ops: "var(--engage)" };
+  const FILES = [
+    ["site", "src/Umbraco.Mcp/McpComposer.cs", "Registers detectors, stores, services and the cache filter"],
+    ["site", "src/Umbraco.Mcp/Detection/ProductDetectorBase.cs", "Installed = assembly loaded, enabled = [MapToApi] is live"],
+    ["site", "src/Umbraco.Mcp/Detection/Detectors/", "One detector per product: id, assembly, API name, section"],
+    ["site", "src/Umbraco.Mcp/Detection/McpProducts.cs", "RequiredId: the product that can't be Off (cms)"],
+    ["site", "src/Umbraco.Mcp/Capabilities/McpCapabilitiesService.cs", "Builds the capabilities payload per API user"],
+    ["site", "src/Umbraco.Mcp/Capabilities/McpCapabilities.cs", "The capabilities contract on the C# side"],
+    ["site", "src/Umbraco.Mcp/Api/McpCapabilitiesController.cs", "GET capabilities, POST catalogue"],
+    ["site", "src/Umbraco.Mcp/Api/McpToolSettingsController.cs", "GET/PUT tool-settings, defaults and per user"],
+    ["site", "src/Umbraco.Mcp/Api/McpOverviewController.cs", "Overview, connections, created users, client setup"],
+    ["site", "src/Umbraco.Mcp/ToolSettings/KeyValueMcpToolSettingsStore.cs", "Settings, overrides and catalogues in umbracoKeyValue"],
+    ["site", "src/Umbraco.Mcp/ToolSettings/McpToolSettingsValidation.cs", "Trim, de-duplicate and cap input"],
+    ["site", "src/Umbraco.Mcp/ToolSettings/McpToolCounts.cs", "The one rule for kept tools: effective counts and sizes"],
+    ["site", "src/Umbraco.Mcp/ToolSettings/McpCatalogueFallback.cs", "Highest counts any API user reported"],
+    ["site", "src/Umbraco.Mcp/Overview/McpOverviewService.cs", "Status, findings, products and API users"],
+    ["site", "src/Umbraco.Mcp/HealthChecks/", "The three checks in the MCP health check group"],
+    ["site", "src/Umbraco.Mcp/Client/McpClientConfig.cs", "mcpServers JSON, npm package name, npx args"],
+    ["site", "src/Umbraco.Mcp/Client/McpClientSnippets.cs", "The per-client config snippets and plugin commands"],
+    ["site", "src/Umbraco.Mcp/Connections/", "Which API users connected, and which New connection created"],
+    ["site", "src/Umbraco.Mcp/ApiUser/", "Resolve and list API users, their groups and sections"],
+    ["site", "src/Umbraco.Mcp/Dashboard/McpDashboardCacheStartupFilter.cs", "Cache-Control: no-cache for the dashboard modules"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbraco-package.json", "Registers the dashboard and the four modals"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-overview.js", "Overview tab: status banner and default permission cards"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-tool-groups.js", "Tool Permissions page, unsaved changes, confirmLeave"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-product-card.js", "Access ladder, tool groups and switches per product"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-new-connection-modal.js", "Create an API user, its secret and its access"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-connection-logic.js", "New connection rules, testable with plain node"],
+    ["server", "npm/src/index.ts", "Entry point and --list-tools"],
+    ["server", "npm/src/core/server.ts", "The eleven startup steps"],
+    ["server", "npm/src/core/module-selection.ts", "selectModules: who gets loaded and why"],
+    ["server", "npm/src/core/capabilities.ts", "Fetch and read capabilities; the TS side of the contract"],
+    ["server", "npm/src/core/tool-registrar.ts", "Gates, prefixing and registration with bindClient"],
+    ["server", "npm/src/core/client-context.ts", "AsyncLocalStorage: one API client per call"],
+    ["server", "npm/src/core/filter-config.ts", "Split env filters per module, merge with the site's settings"],
+    ["server", "npm/src/core/destructive.ts", "isDestructive: destructiveHint === true"],
+    ["server", "npm/src/core/routing.ts", "Prefixed names, [Product] descriptions, server instructions"],
+    ["server", "npm/src/core/tool-patches.ts", "Work around product package bugs at registration"],
+    ["server", "npm/src/core/catalogue.ts", "Build and POST the catalogue"],
+    ["server", "npm/src/core/health.ts", "The get-mcp-health tool"],
+    ["server", "npm/src/core/sdk-instance.ts", "Package installed? one toolkit copy? right major?"],
+    ["server", "npm/src/core/startup-error.ts", "Words the exit message by cause"],
+    ["server", "npm/src/modules/index.ts", "The module list. CMS first"],
+    ["server", "npm/src/modules/forms-patches.ts", "Forms: analytics start date, update-form keeps saved values"],
+    ["server", "npm/src/types/product-modules.d.ts", "Types for the product packages' ./collections"],
+    ["test", "npm/src/modules/__tests__/contract.test.ts", "Every module: ids, load(), tools, unique names, routing budget"],
+    ["test", "npm/src/modules/__tests__/destructive-tools.snapshot.json", "Which tools each product flags as destructive"],
+    ["test", "tests/Umbraco.Mcp.Tests/Fakes.cs", "Hand-written fakes at the detection seams"],
+    ["test", "tests/Umbraco.Mcp.Tests/NpmPackageContractTests.cs", "npm name, bin and version equal the add-on's"],
+    ["test", "tests/Umbraco.Mcp.Tests/OpenApiContractTests.cs", "No duplicate 401/403 in management.json"],
+    ["plugin", ".claude-plugin/marketplace.json", "Claude Code marketplace umbrella"],
+    ["plugin", "plugins/umbrella/.mcp.json", "Claude Code plugin: npx with ${user_config.*}"],
+    ["plugin", "plugins/umbrella/skills/health/SKILL.md", "/umbrella:health"],
+    ["ops", "scripts/e2e.sh", "End-to-end check against the running demo site"],
+    ["ops", "scripts/pack-check.sh", "Install the packed server with npx, like a user"],
+    ["ops", "scripts/check-guards.sh", "The repo guards CI runs on every PR"],
+    ["ops", "scripts/create-api-user.mjs", "Create the demo API user and print a secret"],
+    ["ops", ".github/workflows/release.yml", "Publish npm, then NuGet, then tag, from v18/main"],
+    ["ops", ".github/workflows/ci.yml", "dotnet, npm, guards, workflows"],
+    ["ops", "docs/adding-a-product.md", "How to add a fifth product"],
+  ];
+  const filesEl = $("#files");
+  filesEl.innerHTML = FILES.map(([k, p, d]) => `<a class="fileitem" href="../../${esc(p)}" data-q="${esc((p + " " + d + " " + k).toLowerCase())}"><i style="background:${C[k]}"></i><span><b>${esc(p)}</b><span>${esc(d)}</span></span></a>`).join("");
+  const search = $("#fileSearch"), count = $("#fileCount");
+  function filterFiles() {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean); let n = 0;
+    $$(".fileitem", filesEl).forEach((a) => { const ok = words.every((w) => a.dataset.q.includes(w)); a.classList.toggle("hide", !ok); if (ok) n++; });
+    count.textContent = `${n} of ${FILES.length} files · coral = add-on, green = server, sunflower = dashboard, lilac = tests, violet = plugins, mint = scripts & CI`;
+  }
+  search.addEventListener("input", filterFiles); filterFiles();
+
+  /* ================= Chapter highlight ================= */
+  const links = $$(".chapters a");
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      links.forEach((a) => {
+        const on = a.getAttribute("href") === "#" + e.target.id; a.classList.toggle("on", on);
+        if (on) a.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+      });
+    });
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  $$("section.ch").forEach((s) => obs.observe(s));
+})();
+</script>
+<style>
+  /* loop orbit animation, kept apart for clarity */
+  .orbit { animation: orbit 9s linear infinite; transform-origin: 260px 260px; }
+  @keyframes orbit { to { transform: rotate(360deg); } }
+</style>
+</body>
+</html>
