@@ -21,32 +21,40 @@
   ],
   "Screenshots": [
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/umbrella-cover.png",
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-cover.png",
       "Caption": "Umbrella: one AI connection for your whole Umbraco site"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/umbrella-animation.svg",
-      "Caption": "How it works: your AI tool starts one MCP server, which asks the site which products it has and loads only their tools, prefixed per product"
+      "VideoUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/Umbrella%20logo%20draw.mp4",
+      "Caption": "The Umbrella logo being drawn"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/umbrella-agents.svg",
-      "Caption": "Many AI agents, each with its own access: every API user gets Off, Read-only, No deletes or Full per product"
+      "VideoUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/Umbrella%20tool%20count%20vid.mp4",
+      "Caption": "Tool Permissions: the tool counts update as tools are switched on and off"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/umbrella-dashboard-overview.png",
-      "Caption": "Overview dashboard: connection status, default permissions per product with tool counts, and one row per API user with Client setup and New connection"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/1%20Overview.png",
+      "Caption": "Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/umbrella-tool-permissions.png",
-      "Caption": "Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, inspect context footprint, and toggle tool groups or individual tools"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/2%20User%20Actions.png",
+      "Caption": "An API user's Actions menu on the Overview: Edit permissions, Info, New secret, Disable API user and Forget connection"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/umbrella-tool-permissions-follows.png",
-      "Caption": "Per-API-user tool permissions: products following site defaults stay compact with a Customise button"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/3%20Defaults.png",
+      "Caption": "Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/umbrella-tool-permissions-custom.png",
-      "Caption": "Custom per-user permissions: override a product's access level, tool groups and individual tools, with Destructive and Read-only badges"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/4%20User%20Perm.png",
+      "Caption": "One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings"
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/5%20Custom%20Perm.png",
+      "Caption": "Custom permissions for one API user: its own access level per product and how many of the product's tools it gets"
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/6%20Advanced%20perm.png",
+      "Caption": "Advanced permissions for one API user: switch tool groups and single tools on or off, with Destructive and Read-only badges and the tools the access level filters out"
     }
   ],
   "AuthorDetails": {
