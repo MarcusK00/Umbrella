@@ -217,13 +217,15 @@ Several people, or several AI agents, can work on the same site at once. Each co
 
 ![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks get-mcp-health what it can use. A table then shows each agent's access per product.](docs/images/umbrella-agents.svg)
 
-![Overview dashboard: connection status, default permissions per product with tool counts, and one row per API user with Client setup and New connection](docs/images/umbrella-dashboard-overview.png)
+![Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection](docs/images/1%20Overview.png)
+
+![An API user's Actions menu on the Overview: Edit permissions, Info, New secret, Disable API user and Forget connection](docs/images/2%20User%20Actions.png)
 
 Give each person who connects an AI tool their own API user:
 
 - **Why one each:** the Overview's **Connections** table shows each API user that connected, and [Tool Permissions](#different-settings-per-api-user) can give each one their own settings. People who share an API user share its settings and show up as one user.
 - **Setting someone up:** on Settings → **Umbrella** → **Overview**, click **New connection**, name the person, pick their access and groups, and create it. Copy the client secret and the config for their AI tool, and send them separately. For an API user that already exists, click **Client setup**, pick that user and copy the config.
-- **Looking after an API user:** the **Actions** menu on its row in **Connections** has **Edit permissions**, **Info** (client id, last connection, `umbrella-mcp` version, user groups, sections, estimated context footprint and tools per product), **New secret** (replaces a lost or leaked secret and shows the new one once; the old one stops working), **Disable API user** (its AI tool can no longer sign in; **Enable API user** undoes it) and **Forget connection** (drops the row; the API user is not deleted). New secret and Disable need access to the Users section.
+- **Looking after an API user:** the **Actions** menu on its row in **Connections** has **Edit permissions**, **Info** (client id, last connection, `umbrella-mcp` version, user groups, sections, and how many of each product's tools it gets, as a bar and per product), **New secret** (replaces a lost or leaked secret and shows the new one once; the old one stops working), **Disable API user** (its AI tool can no longer sign in; **Enable API user** undoes it) and **Forget connection** (drops the row; the API user is not deleted). New secret and Disable need access to the Users section.
 - **Editors:** an editor doesn't need the site's source code. They need Node.js (the versions under [Compatibility](#compatibility)) and an AI tool, for example Claude Desktop. The Umbrella dashboard is in the Settings section, so someone with access to it sets them up.
 - **Hosted sites, such as Umbraco Cloud:** the MCP server runs on each person's machine and connects to the site over HTTPS, so it works with any environment. Open the dashboard on the environment the AI tools should use, so the config gets its address. Tool settings and the connection list are stored in that environment's database, so each environment has its own; create the API users on the environment the AI tools connect to.
 - **Shared repositories:** a `.mcp.json` committed to a repository holds one client id, so everyone who uses it signs in as the same API user. Use a plugin ([Claude Code](#claude-code-plugin), [Codex](#codex-plugin) or [Antigravity](#antigravity-plugin)) or the `claude mcp add` command instead, which each tool keeps in each person's own settings, or keep `.mcp.json` out of the repository.
@@ -263,7 +265,7 @@ The command `npx -y umbrella-mcp@<version> --list-tools`, run with the same envi
 
 ## Tool permissions
 
-![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, inspect context footprint, and toggle tool groups or individual tools](docs/images/umbrella-tool-permissions.png)
+![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools](docs/images/3%20Defaults.png)
 
 Settings → **Umbrella** → **Tool Permissions** sets which tools the MCP server exposes. On the left you pick whose settings you edit: **Defaults** (shared by every API user) or one API user. On the right, pick a product tab to configure its **access** setting, four steps from least to most:
 
@@ -272,7 +274,7 @@ Settings → **Umbrella** → **Tool Permissions** sets which tools the MCP serv
 - **No deletes:** leaves out the tools the product marks as destructive (`destructiveHint`), so the AI can create and edit but not delete. That is mostly deletes, emptying recycle bins and terminating runs, plus removing and disconnecting Automate steps, Automate version rollback, running a Forms record action, and a few Engage switches and permission changes. Unpublishing, moving to the recycle bin, and CMS and Forms version rollback are not flagged, so they stay available.
 - **Full:** every tool in the groups that are switched on, the default.
 
-Under the access setting, a segmented bar shows how many of the product's tools the AI tool gets (for example **433 of 433 tools available**) and each top group's share of the context footprint (hover for estimated tokens; click a segment to jump to that group). Under **Tool groups**, toggle entire groups on or off (for example Umbraco Forms → **Prevalue source**). Fewer tools means less context for the AI and better tool choice. Selecting a group lists its tools on the right with their descriptions and **Read-only** / **Destructive** badges so you can untick single tools; the group then shows how many stay on and an `N off` badge. A tool that the chosen access already removes is shown disabled with the reason (**Filtered (Read-only)** or **Filtered (No deletes)**), and your choice is kept, so it comes back when the access allows it again. Switching a group off and on again keeps the tools you switched off. **Filter groups or tools...** searches both. For one API user, **Customise** copies the defaults' switched-off tools too.
+Under the access setting, a bar shows how many of the product's tools the AI tool gets (for example **433 of 433 tools available**). On the defaults, the coloured strip along the top of each product box fills the same way, as it does on each **Default permissions** card on the **Overview**. Under **Tool groups**, toggle entire groups on or off (for example Umbraco Forms → **Prevalue source**). Fewer tools means better tool choice. Selecting a group lists its tools on the right with their descriptions and **Read-only** / **Destructive** badges so you can untick single tools; the group then shows how many stay on and an `N off` badge. A tool that the chosen access already removes is shown disabled with the reason (**Filtered (Read-only)** or **Filtered (No deletes)**), and your choice is kept, so it comes back when the access allows it again. Switching a group off and on again keeps the tools you switched off. **Filter groups or tools...** searches both. For one API user, **Customise** copies the defaults' switched-off tools too.
 
 - **Unsaved changes:** while the page differs from what is saved, the footer at the bottom says **Unsaved changes** with **Discard changes** and **Save**. Changing something back makes the page clean again. Leaving with unsaved changes (another tab, another API user, another part of the backoffice) asks first; closing or reloading the browser tab gets the browser's own prompt.
 - **On by default:** every group starts ticked. Untick the ones you don't want; once you save a product, the saved list is used from then on.
@@ -287,9 +289,11 @@ The settings and the reported tool groups are stored in the `umbracoKeyValue` ta
 
 ### Different settings per API user
 
-![Per-API-user tool permissions: products following site defaults stay compact with a Customise button](docs/images/umbrella-tool-permissions-follows.png)
+![One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings](docs/images/4%20User%20Perm.png)
 
-![Custom per-user permissions: override a product's access level, tool groups and individual tools, with Destructive and Read-only badges](docs/images/umbrella-tool-permissions-custom.png)
+![Custom permissions for one API user: its own access level per product and how many of the product's tools it gets](docs/images/5%20Custom%20Perm.png)
+
+![Advanced permissions for one API user: switch tool groups and single tools on or off, with Destructive and Read-only badges and the tools the access level filters out](docs/images/6%20Advanced%20perm.png)
 
 When each developer has their own API user, the tool settings can differ per user. The list on the left starts on **Defaults**: the settings you see and save there are the defaults every API user follows. Pick one API user to give it its own settings; a blue dot marks users that have custom settings for one or more products.
 

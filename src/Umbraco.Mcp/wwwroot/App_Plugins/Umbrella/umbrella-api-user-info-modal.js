@@ -3,7 +3,7 @@ import { UmbModalBaseElement } from "@umbraco-cms/backoffice/modal";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import { formatDate } from "./umbrella-api.js";
 import { LEVEL_LABELS, formatRelative, glyphStyles, levelGlyph, tools } from "./umbrella-access.js";
-import { buildAccessSizeSegments, formatApproxTokens, formatSizeTooltip } from "./umbrella-tool-size.js";
+import { buildAccessShareSegments, productColor, toolsOnLabel } from "./umbrella-tool-share.js";
 
 const STATES = { active: "Active", disabled: "Disabled", lockedOut: "Locked out" };
 
@@ -53,8 +53,11 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
     const names = Object.fromEntries((products ?? []).map((p) => [p.id, p.displayName]));
     if (!user.access?.length) return html`<p class="muted">No products reported for this API user yet.</p>`;
 
-    const footprint = buildAccessSizeSegments(user.access);
-    const totalTitle = user.sizeBytes !== null && user.sizeBytes !== undefined ? formatSizeTooltip(user.sizeBytes) : "";
+    const active = (products ?? []).filter((p) => p.installed && p.enabled);
+    const colorOf = (id) => productColor(id, Math.max(0, active.findIndex((p) => p.id === id)));
+    const totals = Object.fromEntries((products ?? []).filter((p) => typeof p.totalToolCount === "number").map((p) => [p.id, p.totalToolCount]));
+    const shares = buildAccessShareSegments(user.access, totals);
+    const totalTitle = shares ? toolsOnLabel(shares.on, shares.total) : "";
 
     return html`<div class="access-head">
         <h4>Tools per product</h4>
@@ -64,15 +67,13 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
             </span>`
           : nothing}
       </div>
-      ${footprint
-        ? html`<div class="footprint-bar" role="img" aria-label="Context size breakdown across products">
-            ${footprint.segments.map((seg) => {
+      ${shares
+        ? html`<div class="footprint-bar" role="img" aria-label="${toolsOnLabel(shares.on, shares.total)}, by product">
+            ${shares.segments.map((seg) => {
               const name = names[seg.productId] ?? seg.displayName;
-              const pct = Math.max(1, Math.round(seg.pctOfTotal));
-              return html`<span
-                class="footprint-seg ${seg.colorIndex >= 0 ? `seg-${seg.colorIndex}` : "seg-other"}"
-                style="width: ${seg.pctOfTotal.toFixed(2)}%"
-                title="${name} · ${pct}% (${formatApproxTokens(seg.bytes, { unit: true })})"
+              const state = seg.inactive ? `not loaded (${tools(seg.total)})` : toolsOnLabel(seg.on, seg.total);
+              return html`<span class="footprint-seg" style="flex-grow: ${seg.total}; --seg-color: ${colorOf(seg.productId)}" title="${name} · ${state}"
+                ><span class="footprint-fill" style="width: ${seg.fillPct.toFixed(2)}%"></span
               ></span>`;
             })}
           </div>`
@@ -83,17 +84,16 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
           const isOff = !isNoAccess && a.level === "off";
           const inactive = isNoAccess || isOff;
           const level = isNoAccess ? "off" : a.level;
-          const seg = footprint?.byProduct.get(a.productId) ?? null;
-          const segClass = seg ? (seg.colorIndex >= 0 ? `seg-${seg.colorIndex}` : "seg-other") : "";
+          const seg = shares?.byProduct.get(a.productId) ?? null;
           const name = names[a.productId] ?? a.displayName;
           const cardTitle = seg
-            ? `${name} · ${Math.max(1, Math.round(seg.pctOfTotal))}% (${formatSizeTooltip(seg.bytes)})`
+            ? `${name} · ${inactive ? `not loaded (${tools(seg.total)})` : toolsOnLabel(seg.on, seg.total)}`
             : "";
 
-          return html`<li class="access-card ${inactive ? "is-inactive" : ""}" title=${cardTitle || nothing}>
+          return html`<li class="access-card ${inactive ? "is-inactive" : ""}" style="--seg-color: ${colorOf(a.productId)}" title=${cardTitle || nothing}>
             <div class="access-top">
               <span class="product">
-                ${seg ? html`<span class="product-dot ${segClass}" aria-hidden="true"></span>` : nothing}
+                ${seg ? html`<span class="product-dot" aria-hidden="true"></span>` : nothing}
                 <span>${name}</span>
                 ${!isNoAccess && a.scope === "user" ? html`<uui-tag class="compact-tag" look="secondary">Custom</uui-tag>` : nothing}
               </span>
@@ -118,7 +118,7 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
                 : nothing}
             </div>
             ${seg
-              ? html`<span class="access-weight ${segClass}" style="width: ${Math.max(seg.pctOfTotal, 1.5).toFixed(2)}%" aria-hidden="true"></span>`
+              ? html`<span class="access-weight" aria-hidden="true"><span class="access-weight-fill" style="width: ${seg.fillPct.toFixed(2)}%"></span></span>`
               : nothing}
           </li>`;
         })}
@@ -174,11 +174,7 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
     glyphStyles,
     css`
       :host {
-        --umbrella-seg-0: var(--uui-color-interactive-emphasis, #2152a3);
-        --umbrella-seg-1: #2a9d8f;
-        --umbrella-seg-2: #e09f3e;
-        --umbrella-seg-3: #8b6cc1;
-        --umbrella-seg-other: var(--uui-color-border-emphasis, #a1a1aa);
+        --umbrella-share-track: var(--uui-color-border, #d8d7d9);
       }
       .content {
         display: flex;
@@ -264,28 +260,20 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
         height: 8px;
         margin-bottom: var(--uui-size-space-3);
         border-radius: 4px;
-        background: var(--uui-color-surface-emphasis);
         overflow: hidden;
       }
       .footprint-seg {
         display: block;
-        height: 100%;
+        flex-basis: 0;
         min-width: 3px;
+        height: 100%;
+        background: var(--umbrella-share-track);
       }
-      .seg-0 {
-        background: var(--umbrella-seg-0);
-      }
-      .seg-1 {
-        background: var(--umbrella-seg-1);
-      }
-      .seg-2 {
-        background: var(--umbrella-seg-2);
-      }
-      .seg-3 {
-        background: var(--umbrella-seg-3);
-      }
-      .seg-other {
-        background: var(--umbrella-seg-other);
+      .footprint-fill,
+      .access-weight-fill {
+        display: block;
+        height: 100%;
+        background: var(--seg-color);
       }
       .access {
         list-style: none;
@@ -327,6 +315,7 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
         height: 8px;
         border-radius: 50%;
         flex: none;
+        background: var(--seg-color);
       }
       .access .level {
         display: inline-flex;
@@ -347,9 +336,10 @@ export class UmbrellaApiUserInfoModalElement extends UmbModalBaseElement {
       .access-weight {
         position: absolute;
         left: 0;
+        right: 0;
         bottom: 0;
         height: 2px;
-        opacity: 0.75;
+        background: var(--umbrella-share-track);
         pointer-events: none;
       }
       uui-tag.compact-tag {
