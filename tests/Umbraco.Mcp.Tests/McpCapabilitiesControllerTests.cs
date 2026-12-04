@@ -21,12 +21,17 @@ public class McpCapabilitiesControllerTests
 
         public List<IReadOnlyCollection<string>?> RequestedSections { get; } = [];
 
+        public Exception? McpServerReadThrows { get; init; }
+
         public McpCapabilities GetCapabilities(Guid? apiUserKey = null, IReadOnlyCollection<string>? allowedSections = null)
         {
             Requested.Add(apiUserKey);
             RequestedSections.Add(allowedSections);
             return caps;
         }
+
+        public McpCapabilities GetCapabilitiesForMcpServer(Guid? apiUserKey, IReadOnlyCollection<string>? allowedSections) =>
+            McpServerReadThrows is { } ex ? throw ex : GetCapabilities(apiUserKey, allowedSections);
     }
 
     private static readonly McpCapabilities Caps =
@@ -46,6 +51,16 @@ public class McpCapabilitiesControllerTests
 
         Assert.That(result, Is.InstanceOf<OkObjectResult>());
         Assert.That(((OkObjectResult)result).Value, Is.SameAs(Caps));
+    }
+
+    [Test]
+    public void A_failing_settings_read_answers_503_so_the_mcp_server_fails_closed()
+    {
+        var service = new StubService(Caps) { McpServerReadThrows = new InvalidOperationException("database is down") };
+
+        IActionResult result = Controller(User(UserKind.Api), new FakeConnectionStore(), service).GetCapabilities();
+
+        Assert.That(result, Is.InstanceOf<ObjectResult>().With.Property(nameof(ObjectResult.StatusCode)).EqualTo(503));
     }
 
     [Test]
