@@ -1,8 +1,8 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
-  "name": "umbrella",
+  "name": "Umbrella MCP Server",
   "displayName": "Umbrella for Umbraco",
-  "version": "18.1.4",
+  "version": "18.1.5",
   "description": "Connects Antigravity to an Umbraco 18 site through the umbrella-mcp server: the CMS tools, plus Forms, Automate and Engage when the site has them.",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
