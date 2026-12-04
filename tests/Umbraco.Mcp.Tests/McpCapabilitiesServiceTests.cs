@@ -136,6 +136,32 @@ public class McpCapabilitiesServiceTests
         Assert.That(caps.Products.Single().ReadOnly, Is.False);
     }
 
+    // The MCP server must not get "nothing restricted" because a read failed: it then loads read-only instead.
+    [Test]
+    public void For_the_mcp_server_a_failing_store_throws()
+    {
+        var store = new FakeToolSettingsStore { Throws = new InvalidOperationException("database is down") };
+
+        Assert.Throws<InvalidOperationException>(() =>
+            Service([new FormsDetector(new FakeAssemblies(), new FakeApis())], store).GetCapabilitiesForMcpServer(null, null));
+    }
+
+    [Test]
+    public void For_the_mcp_server_a_failing_override_read_throws()
+    {
+        var store = new FakeToolSettingsStore { UserReadsThrow = new InvalidOperationException("database is down") };
+
+        Assert.Throws<InvalidOperationException>(() => TwoProducts(store).GetCapabilitiesForMcpServer(ApiUser, null));
+    }
+
+    [Test]
+    public void For_the_mcp_server_a_throwing_detector_is_still_an_issue()
+    {
+        McpCapabilities caps = Service([new ThrowingDetector()], new FakeToolSettingsStore()).GetCapabilitiesForMcpServer(null, null);
+
+        Assert.That(caps.Products.Single().Issues, Is.Not.Empty);
+    }
+
     [Test]
     public void Each_product_carries_its_read_only_flag()
     {

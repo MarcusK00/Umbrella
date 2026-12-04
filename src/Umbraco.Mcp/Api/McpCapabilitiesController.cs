@@ -27,13 +27,27 @@ public sealed class McpCapabilitiesController(
     [HttpGet("capabilities")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(McpCapabilities), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
     public IActionResult GetCapabilities()
     {
         IUser? apiUser = CurrentApiUser();
         RecordConnection(apiUser?.Key);
-        return Ok(capabilities.GetCapabilities(
-            apiUser?.Key,
-            apiUser is null ? null : ConnectedMcpApiUserProvider.ToSectionNames(apiUser.AllowedSections)));
+        try
+        {
+            return Ok(capabilities.GetCapabilitiesForMcpServer(
+                apiUser?.Key,
+                apiUser is null ? null : ConnectedMcpApiUserProvider.ToSectionNames(apiUser.AllowedSections)));
+        }
+        catch (Exception ex)
+        {
+            // Answering with "nothing restricted" would hand the MCP server every tool; it loads read-only on a 503 instead.
+            logger.LogWarning(ex, "Could not read the MCP tool settings. The MCP server is told they are unavailable.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
+            {
+                Title = "MCP tool settings unavailable",
+                Detail = "The site could not read its MCP tool settings.",
+            });
+        }
     }
 
     /// <summary>
