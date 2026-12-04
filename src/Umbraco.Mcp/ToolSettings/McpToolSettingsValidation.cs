@@ -142,8 +142,12 @@ internal static class McpToolSettingsValidation
         return null;
     }
 
-    /// <returns>An error message, or null when <paramref name="result"/> holds the normalised report.</returns>
-    public static string? TryNormalizeReport(McpCatalogueReport? report, out McpCatalogueReport result)
+    /// <returns>
+    /// An error message, or null when <paramref name="result"/> holds the normalised report. Modules whose id is not in
+    /// <paramref name="knownModuleIds"/> are validated and then left out: a newer server may report a product this add-on
+    /// doesn't detect, and nothing shows it, so it is not stored.
+    /// </returns>
+    public static string? TryNormalizeReport(McpCatalogueReport? report, IReadOnlySet<string> knownModuleIds, out McpCatalogueReport result)
     {
         result = new McpCatalogueReport(string.Empty, []);
         if (report?.Modules is null)
@@ -184,7 +188,10 @@ internal static class McpToolSettingsValidation
                 byName[group.Key] = normalised;
             }
 
-            modules.Add(new McpModuleReport(id, names.Select(n => byName[n]).ToList()));
+            if (knownModuleIds.Contains(id))
+            {
+                modules.Add(new McpModuleReport(id, names.Select(n => byName[n]).ToList()));
+            }
         }
 
         string version = report.UmbrellaVersion?.Trim() ?? string.Empty;
