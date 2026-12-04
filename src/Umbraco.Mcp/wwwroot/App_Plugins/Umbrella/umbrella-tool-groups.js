@@ -8,7 +8,20 @@ import { LEVEL_LABELS, glyphStyles, levelGlyph } from "./umbrella-access.js";
 import { request } from "./umbrella-api.js";
 import "./umbrella-product-card.js";
 import { groupKeptCount, pruneDisabledTools } from "./umbrella-tool-logic.js";
+import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
 import { UmbrellaUnsavedGuard } from "./umbrella-unsaved-guard.js";
+
+/** One colour fills the dot; several split it into equal slices, one per product. */
+function customDotBackground(colors) {
+  if (colors.length <= 1) return colors[0] ?? "var(--uui-color-interactive-emphasis, #2152a3)";
+  const step = 360 / colors.length;
+  return `conic-gradient(${colors.map((c, i) => `${c} ${(i * step).toFixed(2)}deg ${((i + 1) * step).toFixed(2)}deg`).join(", ")})`;
+}
+
+/** "Forms", "Forms and Engage", "CMS, Forms and Engage". */
+function listNames(names) {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
 
 /** The product the MCP server signs in through; the add-on refuses to switch it off. */
 const REQUIRED_PRODUCT = "cms";
@@ -346,6 +359,22 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
     }
   }
 
+  /**
+   * The products an API user has custom settings for, in the site's product order, each with its name and colour.
+   * Ids the site doesn't list (a product removed since) still count, named by id in a fallback colour.
+   */
+  #customProducts(user) {
+    const ids = user.overriddenProducts ?? [];
+    const products = this._data?.products ?? [];
+    const known = products
+      .map((p, i) => ({ id: p.id, index: i, name: p.displayName.replace(/^Umbraco /, "") }))
+      .filter((p) => ids.includes(p.id));
+    const unknown = ids
+      .filter((id) => !products.some((p) => p.id === id))
+      .map((id, i) => ({ id, index: products.length + i, name: id }));
+    return [...known, ...unknown].map((p) => ({ name: p.name, color: productColor(p.id, p.index) }));
+  }
+
   #visibleProducts() {
     const noAccess = this._selected ? (this._user?.noSectionAccess ?? []) : [];
     return (this._data?.products ?? []).filter((p) => p.installed && !noAccess.includes(p.id));
@@ -397,9 +426,10 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
    * the boxes grow to fill the available row width; when more products are added in the future, they wrap and fill cleanly.
    */
   #renderProductTabs(products) {
+    const showShare = !this._selected;
     return html`<div class="product-tabs-bar">
       <div class="product-tabs" role="tablist" aria-label="Products">
-        ${products.map((p) => {
+        ${products.map((p, i) => {
           const active = p.id === this._activeProduct;
           const { state, mode } = this.#productState(p);
           const counts = this.#productToolSummary(p, state);
@@ -409,11 +439,21 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
           return html`<button
             type="button"
             role="tab"
-            class="product-tab ${state.level === "off" ? "is-off" : ""} ${follows ? "is-follows" : ""} ${mode === "custom" ? "is-custom" : ""}"
+            class="product-tab ${state.level === "off" ? "is-off" : ""} ${follows ? "is-follows" : ""} ${mode === "custom" ? "is-custom" : ""} ${showShare && counts ? "has-share" : ""}"
             aria-selected=${active ? "true" : "false"}
-            title=${follows ? `Follows site default (${levelLabel})` : nothing}
+            title=${follows ? `Follows site default (${levelLabel})` : showShare && counts ? toolsOnLabel(counts.kept, counts.total) : nothing}
+            style="--tab-color: ${productColor(p.id, i)}"
             @click=${() => (this._activeProduct = p.id)}
           >
+            ${showShare && counts
+              ? html`<span class="product-tab-share-clip" aria-hidden="true"
+                  ><span class="product-tab-share"
+                    ><span
+                      class="product-tab-share-fill"
+                      style="width: ${sharePercent(counts.kept, counts.total).toFixed(2)}%; --share-color: ${productColor(p.id, i)}"
+                    ></span></span
+                ></span>`
+              : nothing}
             ${mode === "custom" ? html`<span class="custom-notch">Custom</span>` : nothing}
             <div class="product-tab-top">
               <span class="product-tab-name">${shortName}</span>
@@ -441,7 +481,10 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
     const module = this.#moduleFor(id);
     const userName = this.#userName();
     const { state, mode } = this.#productState(product);
+    // The card's "tools on" bar takes the product's colour (an outside style on the host wins over its :host default).
+    const index = Math.max(0, this.#visibleProducts().findIndex((p) => p.id === id));
     return html`<umbrella-product-card
+      style="--umbrella-share-fill: ${productColor(id, index)}"
       .product=${product}
       .module=${module}
       .level=${state.level}
@@ -519,7 +562,8 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
           ? filteredUsers.length
             ? html`<ul>
                 ${filteredUsers.map((u) => {
-                  const own = u.overriddenProducts?.length ?? 0;
+                  const custom = this.#customProducts(u);
+                  const own = custom.length;
                   const hasTags = !!STATE_TAGS[u.state] || own > 0;
                   const tag = hasTags
                     ? html`<span class="entry-tags">
@@ -528,8 +572,9 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
                           ? html`<span class="trailing-slot">
                               <span
                                 class="custom-dot"
-                                title=${`Custom settings for ${own} ${own === 1 ? "product" : "products"}`}
-                                aria-label=${`Custom settings for ${own} ${own === 1 ? "product" : "products"}`}
+                                style="background: ${customDotBackground(custom.map((c) => c.color))}"
+                                title=${`Custom settings for ${listNames(custom.map((c) => c.name))}`}
+                                aria-label=${`Custom settings for ${listNames(custom.map((c) => c.name))}`}
                               ></span>
                             </span>`
                           : nothing}
@@ -812,8 +857,8 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
         flex: none;
       }
       .custom-dot {
-        width: 6px;
-        height: 6px;
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
         flex: none;
         background: var(--uui-color-interactive-emphasis, #2152a3);
@@ -937,11 +982,11 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
         width: 4.5rem;
         box-sizing: border-box;
         padding: 3px 0 4px;
-        border: 1px solid rgba(33, 82, 163, 0.24);
+        border: 1px solid color-mix(in srgb, var(--tab-color, var(--uui-color-interactive-emphasis, #2152a3)) 24%, transparent);
         border-top: 0;
         border-radius: 0 0 7px 7px;
-        background: rgba(33, 82, 163, 0.12);
-        color: var(--uui-color-interactive-emphasis, #2152a3);
+        background: color-mix(in srgb, var(--tab-color, var(--uui-color-interactive-emphasis, #2152a3)) 12%, transparent);
+        color: var(--tab-color, var(--uui-color-interactive-emphasis, #2152a3));
         font-size: 0.75rem;
         font-weight: 700;
         line-height: 1.25;
@@ -968,9 +1013,9 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
       }
       .product-tab[aria-selected="true"] {
         border-style: solid;
-        border-color: var(--uui-color-selected);
+        border-color: var(--tab-color, var(--uui-color-selected));
         background: var(--uui-color-surface);
-        box-shadow: inset 0 0 0 1px var(--uui-color-selected);
+        box-shadow: inset 0 0 0 1px var(--tab-color, var(--uui-color-selected));
       }
       .product-tab-top {
         display: flex;
@@ -987,7 +1032,7 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
         white-space: nowrap;
       }
       .product-tab[aria-selected="true"] .product-tab-name {
-        color: var(--uui-color-selected);
+        color: var(--tab-color, var(--uui-color-selected));
       }
       .product-tab-meta {
         display: flex;
@@ -1013,6 +1058,36 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
         justify-content: center;
         min-width: 4.5rem;
         flex: none;
+      }
+      .product-tab.has-share {
+        padding-top: calc(var(--uui-size-space-3) + 2px);
+      }
+      /* Covers the tab with its border radius, so the strip follows the rounded corners at any radius. */
+      .product-tab-share-clip {
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .product-tab-share {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: var(--uui-color-border, #d8d7d9);
+      }
+      .product-tab-share-fill {
+        display: block;
+        height: 100%;
+        background: var(--share-color);
+        transition: width 450ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .product-tab-share-fill {
+          transition: none;
+        }
       }
       .product-tab-count {
         padding: 1px var(--uui-size-space-2);

@@ -101,7 +101,8 @@ async function getBearerToken(cookies) {
     .update(codeVerifier)
     .digest("base64url");
 
-  const redirectUri = `${BASE_URL}/umbraco/swagger/oauth2-redirect.html`;
+  // Umbraco 18 registers the swagger client's redirect under /umbraco/openapi (17: /umbraco/swagger).
+  const redirectUri = `${BASE_URL}/umbraco/openapi/oauth2-redirect.html`;
 
   const authorizeUrl = new URL(`${BASE_URL}${AUTHORIZE_PATH}`);
   authorizeUrl.searchParams.set("client_id", SWAGGER_CLIENT_ID);

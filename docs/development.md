@@ -15,7 +15,7 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
    ```bash
    cd npm
    npm install
-   npm ls @umbraco-cms/mcp-server-sdk   # must show one 1.0.0-beta.48, deduped
+   npm ls @umbraco-cms/mcp-server-sdk   # must show one 1.1.3, deduped
    npm run build
    ```
 
@@ -25,9 +25,29 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
    dotnet run --project demo-site --launch-profile Umbraco.Web.UI
    ```
 
-   It runs on https://localhost:44399 (and http://localhost:9399). The first start installs Umbraco unattended into the SQLite database `demo-site/umbraco/Data/Umbraco.v18.sqlite.db`, with the admin `admin@test.com` / `SecurePass1234` (`demo-site/appsettings.Development.json`).
+   It runs on https://localhost:44399 (and http://localhost:9399). The first start installs Umbraco unattended, with the admin `admin@test.com` / `SecurePass1234` (`demo-site/appsettings.Development.json`).
 
-   **One database per major.** The v17 and v18 lines each need their own database: Umbraco migrates a database to the version that opens it, and an upgraded database won't open on the older major. On this line the default SQLite file is `Umbraco.v18.sqlite.db` (the v17 line uses `Umbraco.sqlite.db`). If you point the site at SQL Server in the gitignored `appsettings.Local.json`, put the v18 connection string in the gitignored `demo-site/appsettings.Local.v18.json`, which only this line loads, after `appsettings.Local.json`. An environment variable does not work for this: `appsettings.Local.json` is added after environment variables and wins. The v18 site refuses to start while its connection string is still the one from `appsettings.Local.json`.
+   **SQL Server is required.** Umbraco Engage does not run on SQLite: with the SQLite default in `demo-site/appsettings.Development.json` the site fails to boot with "Umbraco Engage does not support SQLite!" (Engage 18.3.0). Run SQL Server locally, for example in Docker (pick your own `sa` password):
+
+   ```bash
+   docker run -d --name umbrella-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<your sa password>' -p 14330:1433 mcr.microsoft.com/mssql/server:2022-latest
+   ```
+
+   Then put the connection string in the gitignored `demo-site/appsettings.Local.v18.json`:
+
+   ```json
+   {
+     "ConnectionStrings": {
+       "umbracoDbDSN": "Server=localhost,14330;Database=UmbracoUmbrellaV18Db;User Id=sa;Password=<your sa password>;TrustServerCertificate=True",
+       "umbracoDbDSN_ProviderName": "Microsoft.Data.SqlClient"
+     },
+     "Umbraco": { "CMS": { "Global": { "InstallMissingDatabase": true } } }
+   }
+   ```
+
+   `InstallMissingDatabase` lets the unattended install create the empty database (the login needs `CREATE DATABASE`; `sa` has it). Without it, create `UmbracoUmbrellaV18Db` yourself before the first start ([Unattended installs](https://docs.umbraco.com/umbraco-cms/get-started/installation/unattended-install)).
+
+   **One database per major.** The v17 and v18 lines each need their own database: Umbraco migrates a database to the version that opens it, and an upgraded database won't open on the older major. The v17 line reads its connection string from the gitignored `appsettings.Local.json`; this line also loads `demo-site/appsettings.Local.v18.json`, after `appsettings.Local.json`, so its database wins. An environment variable does not work for this: `appsettings.Local.json` is added after environment variables and wins. The v18 site refuses to start while its connection string is still the one from `appsettings.Local.json`.
 
 3. **Create the API user.** With the site running:
 
