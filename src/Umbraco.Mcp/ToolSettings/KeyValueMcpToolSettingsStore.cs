@@ -51,12 +51,28 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
 
     public McpToolCatalogue GetCatalogue() => Read<McpToolCatalogue>(CatalogueKey) is { Modules: not null } c ? c : McpToolCatalogue.Empty;
 
-    public void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at)
+    public void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at) => Merge(report, at, null);
+
+    public void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at, IReadOnlySet<string> knownModuleIds) =>
+        Merge(report, at, knownModuleIds);
+
+    private void Merge(McpCatalogueReport report, DateTimeOffset at, IReadOnlySet<string>? knownModuleIds)
     {
-        var modules = new Dictionary<string, McpModuleCatalogue>(GetCatalogue().Modules, StringComparer.Ordinal);
+        var modules = new Dictionary<string, McpModuleCatalogue>(StringComparer.Ordinal);
+        foreach ((string id, McpModuleCatalogue module) in GetCatalogue().Modules)
+        {
+            if (knownModuleIds is null || knownModuleIds.Contains(id))
+            {
+                modules[id] = module;
+            }
+        }
+
         foreach (McpModuleReport module in report.Modules)
         {
-            modules[module.Id] = new McpModuleCatalogue(at, module.Collections);
+            if (knownModuleIds is null || knownModuleIds.Contains(module.Id))
+            {
+                modules[module.Id] = new McpModuleCatalogue(at, module.Collections);
+            }
         }
 
         keyValues.SetValue(CatalogueKey, JsonSerializer.Serialize(new McpToolCatalogue(report.UmbrellaVersion, modules), Json));

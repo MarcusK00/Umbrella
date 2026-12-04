@@ -436,14 +436,27 @@ public class McpToolSettingsControllerTests
         Assert.That(store.Merged.Single().At, Is.InRange(before, DateTimeOffset.UtcNow));
     }
 
-    // Review Focus 4: a newer npm may report a module this add-on has no detector for.
+    // Review Focus 4: a newer npm may report a module this add-on has no detector for. The report is accepted, but such a
+    // module is not stored: nothing shows it, and storing it let any API user grow the shared row without limit.
     [Test]
-    public void Post_accepts_a_module_the_add_on_does_not_know()
+    public void Post_accepts_a_module_the_add_on_does_not_know_but_does_not_store_it()
+    {
+        var store = new FakeToolSettingsStore();
+        var report = new McpCatalogueReport("17.0.0", [Report("commerce").Modules.Single(), Report("forms").Modules.Single()]);
+
+        Assert.That(Controller(store, User(UserKind.Api)).PostCatalogue(report), Is.InstanceOf<NoContentResult>());
+        Assert.That(store.Merged.Single().Report.Modules.Select(m => m.Id), Is.EqualTo(new[] { "forms" }));
+        Assert.That(store.UserCatalogues.Values.Single().Modules.Keys, Is.EqualTo(new[] { "forms" }));
+    }
+
+    [Test]
+    public void Post_merges_with_the_ids_of_the_detected_products_so_the_store_drops_stale_ones()
     {
         var store = new FakeToolSettingsStore();
 
-        Assert.That(Controller(store, User(UserKind.Api)).PostCatalogue(Report("commerce")), Is.InstanceOf<NoContentResult>());
-        Assert.That(store.Merged.Single().Report.Modules.Single().Id, Is.EqualTo("commerce"));
+        Controller(store, User(UserKind.Api)).PostCatalogue(Report());
+
+        Assert.That(store.MergedKnownIds.Single(), Is.EquivalentTo(new[] { "cms", "forms" }));
     }
 
     [Test]
