@@ -133,6 +133,17 @@ public class KeyValueMcpToolSettingsStoreTests
     }
 
     [Test]
+    public void A_merge_with_known_ids_drops_stored_modules_that_are_not_detected_products()
+    {
+        var store = Store(new FakeKeyValueService());
+        store.MergeCatalogue(new McpCatalogueReport("17.0.0", [Module("forms", "form"), Module("junk-1", "x"), Module("engage", "persona")]), First);
+
+        store.MergeCatalogue(new McpCatalogueReport("17.0.0", [Module("forms", "form"), Module("junk-2", "x")]), First.AddHours(1), new HashSet<string> { "cms", "forms", "engage" });
+
+        Assert.That(store.GetCatalogue().Modules.Keys, Is.EquivalentTo(new[] { "forms", "engage" }));
+    }
+
+    [Test]
     public void The_catalogue_is_stored_as_camel_case_json()
     {
         var values = new FakeKeyValueService();

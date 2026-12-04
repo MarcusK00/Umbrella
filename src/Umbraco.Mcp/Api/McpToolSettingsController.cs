@@ -240,7 +240,8 @@ public sealed class McpToolSettingsController(
             return StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        string? error = McpToolSettingsValidation.TryNormalizeReport(report, out McpCatalogueReport normalized);
+        var known = capabilities.GetCapabilities().Products.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        string? error = McpToolSettingsValidation.TryNormalizeReport(report, known, out McpCatalogueReport normalized);
         if (error is not null)
         {
             return BadRequest(new ProblemDetails { Title = "Invalid MCP catalogue", Detail = error });
@@ -248,7 +249,7 @@ public sealed class McpToolSettingsController(
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
         store.SetUserCatalogue(caller.Key, normalized, now);
-        store.MergeCatalogue(normalized, now);
+        store.MergeCatalogue(normalized, now, known);
         return NoContent();
     }
 }
