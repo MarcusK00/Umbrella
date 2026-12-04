@@ -21,16 +21,12 @@
   ],
   "Screenshots": [
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-cover.png",
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/Umbrella%20logo%20draw.mp4",
       "Caption": "Umbrella: one AI connection for your whole Umbraco site"
     },
     {
-      "VideoUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/Umbrella%20logo%20draw.mp4",
-      "Caption": "The Umbrella logo being drawn"
-    },
-    {
       "VideoUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/Umbrella%20tool%20count%20vid.mp4",
-      "Caption": "Tool Permissions: the tool counts update as tools are switched on and off"
+      "Caption": "Tools count: how many of each product's tools are on, and the total for the site"
     },
     {
       "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/1%20Overview.png",
