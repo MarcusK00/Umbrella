@@ -25,7 +25,27 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
    dotnet run --project demo-site --launch-profile Umbraco.Web.UI
    ```
 
-   It runs on https://localhost:44399 (and http://localhost:9399). The first start installs Umbraco unattended into a SQLite database under `demo-site/umbraco/Data/`, with the admin `admin@test.com` / `SecurePass1234` (`demo-site/appsettings.Development.json`).
+   It runs on https://localhost:44399 (and http://localhost:9399). The first start installs Umbraco unattended, with the admin `admin@test.com` / `SecurePass1234` (`demo-site/appsettings.Development.json`).
+
+   **SQL Server is required.** Umbraco Engage does not run on SQLite: with the SQLite default in `demo-site/appsettings.Development.json` the site fails to boot with "Umbraco Engage does not support SQLite!" (Engage 17.6.0). Run SQL Server locally, for example in Docker (pick your own `sa` password):
+
+   ```bash
+   docker run -d --name umbrella-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<your sa password>' -p 14330:1433 mcr.microsoft.com/mssql/server:2022-latest
+   ```
+
+   Then put the connection string in the gitignored `demo-site/appsettings.Local.json` (loaded in Debug builds):
+
+   ```json
+   {
+     "ConnectionStrings": {
+       "umbracoDbDSN": "Server=localhost,14330;Database=UmbracoUmbrellaDb;User Id=sa;Password=<your sa password>;TrustServerCertificate=True",
+       "umbracoDbDSN_ProviderName": "Microsoft.Data.SqlClient"
+     },
+     "Umbraco": { "CMS": { "Global": { "InstallMissingDatabase": true } } }
+   }
+   ```
+
+   `InstallMissingDatabase` lets the unattended install create the empty database (the login needs `CREATE DATABASE`; `sa` has it). Without it, create `UmbracoUmbrellaDb` yourself before the first start ([Unattended installs](https://docs.umbraco.com/umbraco-cms/get-started/installation/unattended-install)). The v18 line needs a database of its own: Umbraco migrates a database to the version that opens it, and v17 can't open it again.
 
 3. **Create the API user.** With the site running:
 
