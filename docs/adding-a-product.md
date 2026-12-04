@@ -118,6 +118,6 @@ It also compares the tools flagged `destructiveHint` with `npm/src/modules/__tes
 
 - `README.md`: the package table, Compatibility and Known limitations.
 - `npm/README.md` and `src/Umbraco.Mcp/README.md`: the list of supported products.
-- `docs/architecture.md` (the module list) and `docs/architecture-map.html` (the product boxes and prefixes).
+- `docs/architecture.md` (the module list) and `docs/images/architecture-map.html` (the product boxes and prefixes, the detector table, and the `NODES` and `DISPLAY` data in its script).
 - The `<Description>` in `src/Umbraco.Mcp/Umbraco.Mcp.csproj` (shown on NuGet).
 - `CLAUDE.md`, "Product packages".

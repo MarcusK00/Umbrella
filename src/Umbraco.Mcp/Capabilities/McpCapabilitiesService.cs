@@ -9,14 +9,21 @@ public sealed class McpCapabilitiesService(
     IMcpToolSettingsStore toolSettings,
     ILogger<McpCapabilitiesService> logger) : IMcpCapabilitiesService
 {
-    public McpCapabilities GetCapabilities(Guid? apiUserKey = null, IReadOnlyCollection<string>? allowedSections = null)
+    public McpCapabilities GetCapabilities(Guid? apiUserKey = null, IReadOnlyCollection<string>? allowedSections = null) =>
+        Build(apiUserKey, allowedSections, strict: false);
+
+    public McpCapabilities GetCapabilitiesForMcpServer(Guid? apiUserKey, IReadOnlyCollection<string>? allowedSections) =>
+        Build(apiUserKey, allowedSections, strict: true);
+
+    /// <param name="strict">A failing settings read throws, instead of logging a warning and applying no restriction.</param>
+    private McpCapabilities Build(Guid? apiUserKey, IReadOnlyCollection<string>? allowedSections, bool strict)
     {
-        IReadOnlyDictionary<string, IReadOnlyList<string>> disabled = SafeDisabledCollections();
-        IReadOnlyDictionary<string, IReadOnlyList<string>> disabledTools = SafeDisabledTools();
-        IReadOnlyList<string> readOnly = SafeReadOnlyModules();
-        IReadOnlyList<string> noDestructive = SafeNoDestructiveModules();
-        IReadOnlyList<string> off = SafeOffModules();
-        IReadOnlyDictionary<string, McpProductOverride> overrides = SafeUserOverrides(apiUserKey);
+        IReadOnlyDictionary<string, IReadOnlyList<string>> disabled = SafeDisabledCollections(strict);
+        IReadOnlyDictionary<string, IReadOnlyList<string>> disabledTools = SafeDisabledTools(strict);
+        IReadOnlyList<string> readOnly = SafeReadOnlyModules(strict);
+        IReadOnlyList<string> noDestructive = SafeNoDestructiveModules(strict);
+        IReadOnlyList<string> off = SafeOffModules(strict);
+        IReadOnlyDictionary<string, McpProductOverride> overrides = SafeUserOverrides(apiUserKey, strict);
         return new(
             McpAddon.Version,
             detectors.Select(d =>
@@ -53,7 +60,7 @@ public sealed class McpCapabilitiesService(
         && detector.SectionAlias is { } section
         && !allowedSections.Contains(section, StringComparer.OrdinalIgnoreCase);
 
-    private IReadOnlyDictionary<string, McpProductOverride> SafeUserOverrides(Guid? apiUserKey)
+    private IReadOnlyDictionary<string, McpProductOverride> SafeUserOverrides(Guid? apiUserKey, bool strict)
     {
         if (apiUserKey is not { } key)
         {
@@ -64,72 +71,72 @@ public sealed class McpCapabilitiesService(
         {
             return toolSettings.GetUserOverrides(key);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!strict)
         {
             logger.LogWarning(ex, "Could not read the MCP tool settings for API user {Key}. The defaults apply.", key);
             return new Dictionary<string, McpProductOverride>();
         }
     }
 
-    private IReadOnlyDictionary<string, IReadOnlyList<string>> SafeDisabledTools()
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> SafeDisabledTools(bool strict)
     {
         try
         {
             return toolSettings.GetDisabledTools();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!strict)
         {
             logger.LogWarning(ex, "Could not read the MCP switched-off tools. No tool is switched off in the capabilities.");
             return new Dictionary<string, IReadOnlyList<string>>();
         }
     }
 
-    private IReadOnlyList<string> SafeOffModules()
+    private IReadOnlyList<string> SafeOffModules(bool strict)
     {
         try
         {
             return toolSettings.GetOffModules();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!strict)
         {
             logger.LogWarning(ex, "Could not read the MCP off settings. No product is off in the capabilities.");
             return [];
         }
     }
 
-    private IReadOnlyList<string> SafeNoDestructiveModules()
+    private IReadOnlyList<string> SafeNoDestructiveModules(bool strict)
     {
         try
         {
             return toolSettings.GetNoDestructiveModules();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!strict)
         {
             logger.LogWarning(ex, "Could not read the MCP no-destructive settings. No product is limited in the capabilities.");
             return [];
         }
     }
 
-    private IReadOnlyList<string> SafeReadOnlyModules()
+    private IReadOnlyList<string> SafeReadOnlyModules(bool strict)
     {
         try
         {
             return toolSettings.GetReadOnlyModules();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!strict)
         {
             logger.LogWarning(ex, "Could not read the MCP read-only settings. No product is read-only in the capabilities.");
             return [];
         }
     }
 
-    private IReadOnlyDictionary<string, IReadOnlyList<string>> SafeDisabledCollections()
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> SafeDisabledCollections(bool strict)
     {
         try
         {
             return toolSettings.GetDisabledCollections();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!strict)
         {
             logger.LogWarning(ex, "Could not read the MCP tool settings. No tool groups are disabled in the capabilities.");
             return new Dictionary<string, IReadOnlyList<string>>();

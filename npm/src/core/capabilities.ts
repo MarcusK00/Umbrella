@@ -79,12 +79,18 @@ const defaultRequest = async (): Promise<RawResponse> =>
     CAPTURE_RAW_HTTP_RESPONSE,
   )) as unknown as HttpResponse<unknown>;
 
-export async function fetchCapabilities(request: () => Promise<RawResponse> = defaultRequest): Promise<CapabilitiesResult> {
+async function fetchOnce(request: () => Promise<RawResponse>): Promise<CapabilitiesResult> {
   try {
     return interpretCapabilitiesResponse(await request());
   } catch (error) {
     return { kind: "unavailable", reason: `Request failed: ${error instanceof Error ? error.message : String(error)}` };
   }
+}
+
+/** Tries once more when the answer can't be used, since an unusable answer loads every product read-only. */
+export async function fetchCapabilities(request: () => Promise<RawResponse> = defaultRequest): Promise<CapabilitiesResult> {
+  const first = await fetchOnce(request);
+  return first.kind === "unavailable" ? fetchOnce(request) : first;
 }
 
 /**
@@ -102,8 +108,12 @@ export function siteDisabledTools(caps: CapabilitiesResult, moduleId: string): s
   return caps.payload.products.find((p) => p.id === moduleId)?.disabledTools ?? [];
 }
 
-/** Whether the site limits a module to read-only tools; false without the add-on or on add-ons that predate the field. */
+/**
+ * Whether the site limits a module to read-only tools; false without the add-on or on add-ons that predate the field.
+ * True when the add-on's answer can't be used: its settings are unknown, so nothing may write (fail closed).
+ */
 export function siteReadOnly(caps: CapabilitiesResult, moduleId: string): boolean {
+  if (caps.kind === "unavailable") return true;
   if (caps.kind !== "ok") return false;
   return caps.payload.products.find((p) => p.id === moduleId)?.readOnly === true;
 }

@@ -167,6 +167,14 @@ internal sealed class FakeToolSettingsStore : IMcpToolSettingsStore
 
     public void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at) => Merged.Add((report, at));
 
+    public List<IReadOnlySet<string>> MergedKnownIds { get; } = [];
+
+    public void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at, IReadOnlySet<string> knownModuleIds)
+    {
+        MergedKnownIds.Add(knownModuleIds);
+        MergeCatalogue(report, at);
+    }
+
     public IReadOnlyDictionary<string, McpProductOverride> GetUserOverrides(Guid userKey) =>
         UserReadsThrow is not null
             ? throw UserReadsThrow
