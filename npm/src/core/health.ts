@@ -117,8 +117,8 @@ export function buildHealthReport(state: HealthState): HealthReport {
 
   if (caps.kind === "unavailable") {
     notes.push(
-      "The site's capabilities could not be read, so the backoffice tool levels (read-only, no destructive tools) and tool group settings were not applied. " +
-      "Set UMBRACO_NO_DESTRUCTIVE=true or UMBRACO_READONLY=true in the MCP server's environment to enforce a level without the site.",
+      "The site's capabilities could not be read, so its tool settings are unknown: the CMS loaded read-only, and no other product loaded, " +
+      "not even one forced with UMBRACO_MCP_MODULES. Restart the MCP server once the site answers.",
     );
   }
 

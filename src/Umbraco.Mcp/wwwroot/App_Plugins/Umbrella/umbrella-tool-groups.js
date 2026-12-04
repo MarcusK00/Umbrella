@@ -7,7 +7,8 @@ import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import { LEVEL_LABELS, glyphStyles, levelGlyph } from "./umbrella-access.js";
 import { request } from "./umbrella-api.js";
 import "./umbrella-product-card.js";
-import { groupKeptCount, pruneDisabledTools } from "./umbrella-tool-logic.js";
+import { disabledGroupNames, disabledToolNames } from "./umbrella-save-logic.js";
+import { groupKeptCount } from "./umbrella-tool-logic.js";
 import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
 import { UmbrellaUnsavedGuard } from "./umbrella-unsaved-guard.js";
 
@@ -246,11 +247,8 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
   /** The PUT body for the current edits. Built the same way for the snapshot, so equal state gives an equal body. */
   #body() {
     const detected = this._data.products.map((p) => p.id);
-    const names = (id, disabled) => {
-      const module = this.#moduleFor(id);
-      return module ? module.collections.map((c) => c.name).filter((n) => disabled.has(n)) : [...disabled].sort();
-    };
-    const toolNames = (id, set) => [...pruneDisabledTools(set ?? new Set(), this._data.catalogue?.modules?.[id])].sort();
+    const names = (id, disabled) => disabledGroupNames(this.#moduleFor(id)?.collections?.map((c) => c.name), disabled);
+    const toolNames = (id, set) => disabledToolNames(set);
     if (this._selected) {
       const overrides = this._edit.overrides ?? {};
       return {

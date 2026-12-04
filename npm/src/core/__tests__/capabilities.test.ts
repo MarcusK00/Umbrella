@@ -50,6 +50,20 @@ describe("fetchCapabilities", () => {
     expect(r).toEqual({ kind: "unavailable", reason: "Request failed: ECONNREFUSED" });
   });
 
+  it("tries once more when the first answer can't be used", async () => {
+    let calls = 0;
+    const r = await fetchCapabilities(async () => (++calls === 1 ? { status: 500, data: "" } : { status: 200, data: payload }));
+    expect(calls).toBe(2);
+    expect(r.kind).toBe("ok");
+  });
+
+  it("does not try again for a missing add-on or a usable answer", async () => {
+    let calls = 0;
+    await fetchCapabilities(async () => (calls++, { status: 404, data: "" }));
+    await fetchCapabilities(async () => (calls++, { status: 200, data: payload }));
+    expect(calls).toBe(2);
+  });
+
   it("uses the injected request result", async () => {
     await expect(fetchCapabilities(async () => ({ status: 404, data: "" }))).resolves.toEqual({ kind: "no-addon" });
   });
@@ -101,7 +115,12 @@ describe("siteReadOnly", () => {
     expect(nulled.kind).toBe("ok");
     expect(siteReadOnly(nulled, "forms")).toBe(false);
     expect(siteReadOnly({ kind: "no-addon" }, "forms")).toBe(false);
-    expect(siteReadOnly({ kind: "unavailable", reason: "x" }, "forms")).toBe(false);
+  });
+
+  // Fail closed: when the add-on answered but its settings can't be used, nothing may write.
+  it("is true when the capabilities are unavailable", () => {
+    expect(siteReadOnly({ kind: "unavailable", reason: "x" }, "forms")).toBe(true);
+    expect(siteReadOnly({ kind: "unavailable", reason: "x" }, "cms")).toBe(true);
   });
 });
 
