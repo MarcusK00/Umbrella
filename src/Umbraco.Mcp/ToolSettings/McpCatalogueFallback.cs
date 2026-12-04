@@ -103,7 +103,8 @@ internal static class McpCatalogueFallback
                 ToolCount = Math.Max(mine.ToolCount, other.ToolCount),
                 ReadOnlyToolCount = Max(mine.ReadOnlyToolCount, other.ReadOnlyToolCount),
                 NonDestructiveToolCount = Max(mine.NonDestructiveToolCount, other.NonDestructiveToolCount),
-                DisabledByDefault = mine.DisabledByDefault || other.DisabledByDefault,
+                // Any API user can post a report, so a group is off by default only when every report says so.
+                DisabledByDefault = mine.DisabledByDefault && other.DisabledByDefault,
                 Tools = MergeTools(mine.Tools, other.Tools),
                 SizeBytes = Max(mine.SizeBytes, other.SizeBytes),
                 ReadOnlySizeBytes = Max(mine.ReadOnlySizeBytes, other.ReadOnlySizeBytes),

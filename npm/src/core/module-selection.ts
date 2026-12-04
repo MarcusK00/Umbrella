@@ -49,7 +49,13 @@ export function selectModules(
         "Grant the section to one of its user groups in the backoffice if it should use them, then restart the MCP server.";
       return { ...decide(false, reason), noSectionAccess: true };
     }
-    if (forced.includes(module.id)) return decide(true, "Forced on via UMBRACO_MCP_MODULES.");
+    if (forced.includes(module.id)) {
+      // Without the add-on's answer the site may have switched the product off, so forcing it on is not safe.
+      if (capabilities.kind === "unavailable") {
+        return decide(false, `Forced on via UMBRACO_MCP_MODULES, but not loaded: the site's settings could not be read (${capabilities.reason})`);
+      }
+      return decide(true, "Forced on via UMBRACO_MCP_MODULES.");
+    }
     if (capabilities.kind === "no-addon") {
       return decide(false, "The Umbraco.Community.Umbrella add-on is not installed on the site, so products cannot be detected.");
     }
