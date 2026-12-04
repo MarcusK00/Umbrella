@@ -141,6 +141,28 @@ public class McpCatalogueFallbackTests
         Assert.That(highest.Modules["forms"].Collections, Is.EqualTo(new McpCollectionInfo[] { new("form", 30, 12, false, 25) }));
     }
 
+    // Any API user can post a report, so one report must not untick a group every other report has on.
+    [Test]
+    public void Highest_marks_a_group_disabled_by_default_only_when_every_report_does()
+    {
+        Guid real = Guid.NewGuid(), other = Guid.NewGuid();
+        var catalogues = new Dictionary<Guid, McpToolCatalogue>
+        {
+            [real] = new("17.0.0", new Dictionary<string, McpModuleCatalogue>
+            {
+                ["forms"] = Module(T1, new McpCollectionInfo("form", 10), new McpCollectionInfo("umbraco-server", 1, DisabledByDefault: true)),
+            }),
+            [other] = new("17.0.0", new Dictionary<string, McpModuleCatalogue>
+            {
+                ["forms"] = Module(T2, new McpCollectionInfo("form", 10, DisabledByDefault: true), new McpCollectionInfo("umbraco-server", 1, DisabledByDefault: true)),
+            }),
+        };
+
+        McpToolCatalogue highest = McpCatalogueFallback.Highest(catalogues, McpToolCatalogue.Empty, new HashSet<Guid> { real, other });
+
+        Assert.That(highest.Modules["forms"].Collections.Select(c => (c.Name, c.DisabledByDefault)), Is.EqualTo(new[] { ("form", false), ("umbraco-server", true) }));
+    }
+
     [Test]
     public void Highest_fills_modules_no_user_reported_from_the_shared_row()
     {
