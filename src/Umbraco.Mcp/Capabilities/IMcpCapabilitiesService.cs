@@ -9,4 +9,11 @@ public interface IMcpCapabilitiesService
     /// marked <see cref="Detection.McpProductStatus.NoSectionAccess"/>.
     /// </summary>
     McpCapabilities GetCapabilities(Guid? apiUserKey = null, IReadOnlyCollection<string>? allowedSections = null);
+
+    /// <summary>
+    /// As <see cref="GetCapabilities"/>, for the MCP server: a settings read that fails throws instead of falling back to
+    /// "nothing restricted", so the server can fail closed. A failing detector is still an issue, not an exception.
+    /// </summary>
+    McpCapabilities GetCapabilitiesForMcpServer(Guid? apiUserKey, IReadOnlyCollection<string>? allowedSections) =>
+        GetCapabilities(apiUserKey, allowedSections);
 }
