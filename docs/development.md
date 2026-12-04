@@ -178,7 +178,7 @@ Both scripts need the demo site running, `npm/.env`, and the API user.
 - **New files in `demo-site/`** are ignored too, so local experiments stay local: only the files already in the repo are tracked. Add one on purpose with `git add -f`.
 - **`bash scripts/check-guards.sh`** catches most of these, plus README versions that differ from the npm version.
 - **Don't upgrade dependencies** as a side effect of other work.
-- **Docs:** dates are DD-MM-YYYY. When behaviour or configuration changes, update `README.md`, `npm/README.md`, `src/Umbraco.Mcp/README.md`, `docs/architecture.md` (and `docs/architecture-map.html`) and `CLAUDE.md`.
+- **Docs:** dates are DD-MM-YYYY. When behaviour or configuration changes, update `README.md`, `npm/README.md`, `src/Umbraco.Mcp/README.md`, `docs/architecture.md` (and `docs/images/architecture-map.html`) and `CLAUDE.md`.
 
 Then open a PR: [merging.md](merging.md) covers the CI checks and the PR checklist.
 
