@@ -36,6 +36,13 @@ public interface IMcpToolSettingsStore
     /// <summary>Overwrites the modules in <paramref name="report"/> and keeps every other module's last entry.</summary>
     void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at);
 
+    /// <summary>
+    /// As <see cref="MergeCatalogue(McpCatalogueReport, DateTimeOffset)"/>, but keeps only the modules, stored or reported, whose id is in
+    /// <paramref name="knownModuleIds"/> (the products this site detects), so the shared row cannot keep growing.
+    /// </summary>
+    void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at, IReadOnlySet<string> knownModuleIds) =>
+        MergeCatalogue(report, at);
+
     /// <summary>One API user's own settings by product id. Empty when none are stored or the row is blank or invalid.</summary>
     IReadOnlyDictionary<string, McpProductOverride> GetUserOverrides(Guid userKey);
 

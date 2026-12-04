@@ -103,10 +103,18 @@ describe("selectModules", () => {
     });
   });
 
-  it("forced modules load regardless of capabilities", () => {
-    const ds = selectModules(modules, { kind: "unavailable", reason: "HTTP 500" }, ["automate"]);
+  it("forced modules load without the add-on", () => {
+    const ds = selectModules(modules, { kind: "no-addon" }, ["automate"]);
     expect(decision(ds, "automate").load).toBe(true);
     expect(decision(ds, "automate").reason).toMatch(/UMBRACO_MCP_MODULES/);
+  });
+
+  // Fail closed: the site may have switched the product off, or the API user may lack its section.
+  it("skips forced modules when the add-on's answer can't be used", () => {
+    const ds = selectModules(modules, { kind: "unavailable", reason: "HTTP 500" }, ["automate"]);
+    expect(decision(ds, "automate").load).toBe(false);
+    expect(decision(ds, "automate").reason).toMatch(/UMBRACO_MCP_MODULES/);
+    expect(decision(ds, "automate").reason).toMatch(/HTTP 500/);
     expect(decision(ds, "forms").reason).toMatch(/HTTP 500/);
   });
 });
