@@ -10,22 +10,9 @@ import "./umbrella-access-table.js";
 import { UMBRELLA_CONNECT_MODAL } from "./umbrella-connect-modal.js";
 import { UMBRELLA_API_USER_INFO_MODAL, UMBRELLA_NEW_CONNECTION_MODAL, UMBRELLA_NEW_SECRET_MODAL } from "./umbrella-modals.js";
 import { disableUser, enableUser } from "./umbrella-users-api.js";
+import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
 
 const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users" };
-
-/** Per-product accent colours, matching the Info modal's footprint bar palette. */
-const PRODUCT_COLORS = {
-  cms: "var(--uui-color-interactive-emphasis, #2152a3)",
-  engage: "#2a9d8f",
-  forms: "#e09f3e",
-  automate: "#8b6cc1",
-};
-
-const FALLBACK_COLORS = ["#2b7a9b", "#c2526f"];
-
-function productColor(id, index) {
-  return PRODUCT_COLORS[id] ?? FALLBACK_COLORS[index % FALLBACK_COLORS.length];
-}
 
 /**
  * Settings → Umbrella → Overview:
@@ -290,8 +277,8 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     </uui-box>`;
   }
 
-  #defaultToolCountLabel(p) {
-    if (p.access === "off") return "Not loaded";
+  /** The tools on with the default permissions and the product's total; either is null when unknown. */
+  #defaultToolCounts(p) {
     let count = p.toolCount;
     const total = p.totalToolCount;
     if (count === undefined) {
@@ -303,9 +290,28 @@ export class UmbrellaOverviewElement extends UmbLitElement {
         }
       }
     }
-    if (count === null || count === undefined) return "";
-    if (total !== null && total !== undefined && count < total) return `${count} / ${tools(total)}`;
+    return { count: count ?? null, total: total ?? null };
+  }
+
+  #defaultToolCountLabel(p) {
+    if (p.access === "off") return "Not loaded";
+    const { count, total } = this.#defaultToolCounts(p);
+    if (count === null) return "";
+    if (total !== null && count < total) return `${count} / ${tools(total)}`;
     return tools(count);
+  }
+
+  /** The tile's top strip: the product's colour fills by the share of its tools that are on, over a muted track. */
+  #renderTileStrip(p, isOff) {
+    if (isOff) return html`<span class="tile-strip is-off" aria-hidden="true"></span>`;
+    const { count, total } = this.#defaultToolCounts(p);
+    if (count === null || total === null || total <= 0) {
+      return html`<span class="tile-strip" aria-hidden="true"><span class="tile-strip-fill" style="width: 100%"></span></span>`;
+    }
+    const label = toolsOnLabel(Math.min(count, total), total);
+    return html`<span class="tile-strip" role="img" aria-label=${label} title=${label}
+      ><span class="tile-strip-fill" style="width: ${sharePercent(count, total).toFixed(2)}%"></span
+    ></span>`;
   }
 
   /** Installed & enabled products and their default access levels, with a prominent Edit default permissions action. */
@@ -322,14 +328,13 @@ export class UmbrellaOverviewElement extends UmbLitElement {
           const level = p.access ?? "full";
           const levelLabel = LEVEL_LABELS[level] ?? LEVEL_LABELS.full;
           const isOff = level === "off";
-          const hasUmbracoPrefix = p.displayName.startsWith("Umbraco ");
-          const shortName = hasUmbracoPrefix ? p.displayName.slice("Umbraco ".length) : p.displayName;
+          const shortName = p.displayName.replace(/^Umbraco /, "");
           const countLabel = this.#defaultToolCountLabel(p);
 
           return html`<div class="product-tile ${isOff ? "is-off" : ""}" style="--tile-accent: ${productColor(p.id, i)}">
+            ${this.#renderTileStrip(p, isOff)}
             <div class="tile-head">
               <div class="tile-title">
-                ${hasUmbracoPrefix ? html`<span class="tile-kicker">Umbraco</span>` : nothing}
                 <span class="tile-name">${shortName}</span>
               </div>
               ${p.version ? html`<span class="tile-version">${p.version}</span>` : nothing}
@@ -534,20 +539,45 @@ export class UmbrellaOverviewElement extends UmbLitElement {
         gap: var(--uui-size-space-3);
       }
       .product-tile {
+        position: relative;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
         gap: var(--uui-size-space-4);
-        padding: var(--uui-size-space-3) var(--uui-size-space-4);
+        padding: calc(var(--uui-size-space-3) + 2px) var(--uui-size-space-4) var(--uui-size-space-3);
         border: 1px solid var(--uui-color-border);
-        border-top: 3px solid var(--tile-accent);
         border-radius: var(--uui-border-radius);
         background: var(--uui-color-surface-alt);
       }
+      .tile-strip {
+        position: absolute;
+        top: -1px;
+        left: -1px;
+        right: -1px;
+        height: 3px;
+        border-radius: var(--uui-border-radius) var(--uui-border-radius) 0 0;
+        background: var(--uui-color-border, #d8d7d9);
+        overflow: hidden;
+      }
+      .tile-strip-fill {
+        display: block;
+        height: 100%;
+        background: var(--tile-accent);
+        transition: width 200ms ease;
+      }
+      .tile-strip.is-off {
+        background: none;
+        border-top: 3px dashed var(--uui-color-border-emphasis, #a1a1a1);
+        border-radius: 0;
+        height: 0;
+      }
       .product-tile.is-off {
-        --tile-accent: var(--uui-color-border-emphasis, #8b8b96);
-        border-top-style: dashed;
         opacity: 0.78;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tile-strip-fill {
+          transition: none;
+        }
       }
       .tile-head {
         display: flex;
@@ -561,13 +591,6 @@ export class UmbrellaOverviewElement extends UmbLitElement {
         flex-direction: column;
         min-width: 0;
         line-height: 1.2;
-      }
-      .tile-kicker {
-        font-size: 0.6875rem;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: var(--uui-color-text-alt);
       }
       .tile-name {
         font-size: 0.95rem;
