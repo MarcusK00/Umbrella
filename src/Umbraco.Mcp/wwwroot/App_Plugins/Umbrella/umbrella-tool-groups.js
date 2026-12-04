@@ -414,6 +414,7 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
             class="product-tab ${state.level === "off" ? "is-off" : ""} ${follows ? "is-follows" : ""} ${mode === "custom" ? "is-custom" : ""} ${showShare && counts ? "has-share" : ""}"
             aria-selected=${active ? "true" : "false"}
             title=${follows ? `Follows site default (${levelLabel})` : showShare && counts ? toolsOnLabel(counts.kept, counts.total) : nothing}
+            style="--tab-color: ${productColor(p.id, i)}"
             @click=${() => (this._activeProduct = p.id)}
           >
             ${showShare && counts
@@ -452,7 +453,10 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
     const module = this.#moduleFor(id);
     const userName = this.#userName();
     const { state, mode } = this.#productState(product);
+    // The card's "tools on" bar takes the product's colour (an outside style on the host wins over its :host default).
+    const index = Math.max(0, this.#visibleProducts().findIndex((p) => p.id === id));
     return html`<umbrella-product-card
+      style="--umbrella-share-fill: ${productColor(id, index)}"
       .product=${product}
       .module=${module}
       .level=${state.level}
@@ -979,9 +983,9 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
       }
       .product-tab[aria-selected="true"] {
         border-style: solid;
-        border-color: var(--uui-color-selected);
+        border-color: var(--tab-color, var(--uui-color-selected));
         background: var(--uui-color-surface);
-        box-shadow: inset 0 0 0 1px var(--uui-color-selected);
+        box-shadow: inset 0 0 0 1px var(--tab-color, var(--uui-color-selected));
       }
       .product-tab-top {
         display: flex;
@@ -998,7 +1002,7 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
         white-space: nowrap;
       }
       .product-tab[aria-selected="true"] .product-tab-name {
-        color: var(--uui-color-selected);
+        color: var(--tab-color, var(--uui-color-selected));
       }
       .product-tab-meta {
         display: flex;
