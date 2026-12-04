@@ -58,7 +58,7 @@ body:
     id: umbraco-version
     attributes:
       label: Umbraco CMS version
-      placeholder: 17.7.0
+      placeholder: 17.8.2
     validations:
       required: true
   - type: textarea
@@ -67,8 +67,8 @@ body:
       label: Other Umbraco products and versions
       description: Forms, Automate, Engage, if installed.
       placeholder: |
-        Forms 17.6.1
-        Automate 17.4.0
+        Forms 17.7.1
+        Automate 17.6.0
   - type: dropdown
     id: ai-tool
     attributes:
