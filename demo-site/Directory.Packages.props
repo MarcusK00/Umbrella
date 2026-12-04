@@ -14,7 +14,7 @@
     <PackageVersion Include="Umbraco.Cms" Version="18.3.2" />
     <PackageVersion Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="18.3.2" />
     <PackageVersion Include="Microsoft.ICU.ICU4C.Runtime" Version="$(UmbracoAppLocalIcuVersion)" />
-    <PackageVersion Include="Umbraco.Forms" Version="18.3.0" />
+    <PackageVersion Include="Umbraco.Forms" Version="18.3.1" />
     <PackageVersion Include="Umbraco.Engage" Version="18.3.0" />
     <PackageVersion Include="Umbraco.Forms.Automate" Version="18.0.4" />
   </ItemGroup>
