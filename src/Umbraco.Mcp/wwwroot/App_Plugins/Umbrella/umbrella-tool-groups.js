@@ -8,6 +8,7 @@ import { LEVEL_LABELS, glyphStyles, levelGlyph } from "./umbrella-access.js";
 import { request } from "./umbrella-api.js";
 import "./umbrella-product-card.js";
 import { groupKeptCount, pruneDisabledTools } from "./umbrella-tool-logic.js";
+import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
 import { UmbrellaUnsavedGuard } from "./umbrella-unsaved-guard.js";
 
 /** The product the MCP server signs in through; the add-on refuses to switch it off. */
@@ -397,9 +398,10 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
    * the boxes grow to fill the available row width; when more products are added in the future, they wrap and fill cleanly.
    */
   #renderProductTabs(products) {
+    const showShare = !this._selected;
     return html`<div class="product-tabs-bar">
       <div class="product-tabs" role="tablist" aria-label="Products">
-        ${products.map((p) => {
+        ${products.map((p, i) => {
           const active = p.id === this._activeProduct;
           const { state, mode } = this.#productState(p);
           const counts = this.#productToolSummary(p, state);
@@ -409,11 +411,19 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
           return html`<button
             type="button"
             role="tab"
-            class="product-tab ${state.level === "off" ? "is-off" : ""} ${follows ? "is-follows" : ""} ${mode === "custom" ? "is-custom" : ""}"
+            class="product-tab ${state.level === "off" ? "is-off" : ""} ${follows ? "is-follows" : ""} ${mode === "custom" ? "is-custom" : ""} ${showShare && counts ? "has-share" : ""}"
             aria-selected=${active ? "true" : "false"}
-            title=${follows ? `Follows site default (${levelLabel})` : nothing}
+            title=${follows ? `Follows site default (${levelLabel})` : showShare && counts ? toolsOnLabel(counts.kept, counts.total) : nothing}
             @click=${() => (this._activeProduct = p.id)}
           >
+            ${showShare && counts
+              ? html`<span class="product-tab-share" aria-hidden="true"
+                  ><span
+                    class="product-tab-share-fill"
+                    style="width: ${sharePercent(counts.kept, counts.total).toFixed(2)}%; --share-color: ${productColor(p.id, i)}"
+                  ></span
+                ></span>`
+              : nothing}
             ${mode === "custom" ? html`<span class="custom-notch">Custom</span>` : nothing}
             <div class="product-tab-top">
               <span class="product-tab-name">${shortName}</span>
@@ -1013,6 +1023,31 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
         justify-content: center;
         min-width: 4.5rem;
         flex: none;
+      }
+      .product-tab.has-share {
+        padding-top: calc(var(--uui-size-space-3) + 2px);
+      }
+      .product-tab-share {
+        position: absolute;
+        top: -1px;
+        left: -1px;
+        right: -1px;
+        height: 3px;
+        border-radius: var(--uui-border-radius) var(--uui-border-radius) 0 0;
+        background: var(--uui-color-border, #d8d7d9);
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .product-tab-share-fill {
+        display: block;
+        height: 100%;
+        background: var(--share-color);
+        transition: width 450ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .product-tab-share-fill {
+          transition: none;
+        }
       }
       .product-tab-count {
         padding: 1px var(--uui-size-space-2);
