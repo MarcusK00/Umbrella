@@ -303,14 +303,18 @@ export class UmbrellaOverviewElement extends UmbLitElement {
 
   /** The tile's top strip: the product's colour fills by the share of its tools that are on, over a muted track. */
   #renderTileStrip(p, isOff) {
-    if (isOff) return html`<span class="tile-strip is-off" aria-hidden="true"></span>`;
+    // The clip covers the tile with its border radius, so the strip follows the rounded corners at any radius.
+    if (isOff) return html`<span class="tile-strip-clip"><span class="tile-strip is-off" aria-hidden="true"></span></span>`;
     const { count, total } = this.#defaultToolCounts(p);
     if (count === null || total === null || total <= 0) {
-      return html`<span class="tile-strip" aria-hidden="true"><span class="tile-strip-fill" style="width: 100%"></span></span>`;
+      return html`<span class="tile-strip-clip"
+        ><span class="tile-strip" aria-hidden="true"><span class="tile-strip-fill" style="width: 100%"></span></span
+      ></span>`;
     }
     const label = toolsOnLabel(Math.min(count, total), total);
-    return html`<span class="tile-strip" role="img" aria-label=${label} title=${label}
-      ><span class="tile-strip-fill" style="width: ${sharePercent(count, total).toFixed(2)}%"></span
+    return html`<span class="tile-strip-clip"
+      ><span class="tile-strip" role="img" aria-label=${label} title=${label}
+        ><span class="tile-strip-fill" style="width: ${sharePercent(count, total).toFixed(2)}%"></span></span
     ></span>`;
   }
 
@@ -549,15 +553,21 @@ export class UmbrellaOverviewElement extends UmbLitElement {
         border-radius: var(--uui-border-radius);
         background: var(--uui-color-surface-alt);
       }
+      .tile-strip-clip {
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        overflow: hidden;
+        pointer-events: none;
+      }
       .tile-strip {
         position: absolute;
-        top: -1px;
-        left: -1px;
-        right: -1px;
+        top: 0;
+        left: 0;
+        right: 0;
         height: 3px;
-        border-radius: var(--uui-border-radius) var(--uui-border-radius) 0 0;
         background: var(--uui-color-border, #d8d7d9);
-        overflow: hidden;
+        pointer-events: auto;
       }
       .tile-strip-fill {
         display: block;
@@ -568,7 +578,6 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       .tile-strip.is-off {
         background: none;
         border-top: 3px dashed var(--uui-color-border-emphasis, #a1a1a1);
-        border-radius: 0;
         height: 0;
       }
       .product-tile.is-off {

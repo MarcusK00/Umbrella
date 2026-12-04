@@ -417,11 +417,12 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
             @click=${() => (this._activeProduct = p.id)}
           >
             ${showShare && counts
-              ? html`<span class="product-tab-share" aria-hidden="true"
-                  ><span
-                    class="product-tab-share-fill"
-                    style="width: ${sharePercent(counts.kept, counts.total).toFixed(2)}%; --share-color: ${productColor(p.id, i)}"
-                  ></span
+              ? html`<span class="product-tab-share-clip" aria-hidden="true"
+                  ><span class="product-tab-share"
+                    ><span
+                      class="product-tab-share-fill"
+                      style="width: ${sharePercent(counts.kept, counts.total).toFixed(2)}%; --share-color: ${productColor(p.id, i)}"
+                    ></span></span
                 ></span>`
               : nothing}
             ${mode === "custom" ? html`<span class="custom-notch">Custom</span>` : nothing}
@@ -1027,16 +1028,21 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
       .product-tab.has-share {
         padding-top: calc(var(--uui-size-space-3) + 2px);
       }
-      .product-tab-share {
+      /* Covers the tab with its border radius, so the strip follows the rounded corners at any radius. */
+      .product-tab-share-clip {
         position: absolute;
-        top: -1px;
-        left: -1px;
-        right: -1px;
-        height: 3px;
-        border-radius: var(--uui-border-radius) var(--uui-border-radius) 0 0;
-        background: var(--uui-color-border, #d8d7d9);
+        inset: -1px;
+        border-radius: inherit;
         overflow: hidden;
         pointer-events: none;
+      }
+      .product-tab-share {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: var(--uui-color-border, #d8d7d9);
       }
       .product-tab-share-fill {
         display: block;
