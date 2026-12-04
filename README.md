@@ -114,7 +114,7 @@ Every tab on the Overview is a variant of this config:
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@17.1.3"],
+      "args": ["-y", "umbrella-mcp@17.1.4"],
       "env": {
         "UMBRACO_BASE_URL": "https://your-site",
         "UMBRACO_CLIENT_ID": "umbraco-back-office-mcp",
@@ -350,11 +350,11 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 | Umbraco CMS | 17.x (.NET 10) |
 | Node.js | 22.23.4+, 24.22.1+ or 26.12.1+ |
 | Umbraco Forms, Umbraco Automate, Umbraco Engage | 17.x |
-| `@umbraco-cms/mcp-server-sdk` | 1.0.0-beta.48 (one copy shared by all products) |
-| `@umbraco-cms/mcp-dev` | 17.6.13 |
-| `@umbraco-forms/mcp` | 17.7.0 |
-| `@umbraco-automate/mcp` | 17.6.0 |
-| `@umbraco-engage/mcp` | 17.5.0 |
+| `@umbraco-cms/mcp-server-sdk` | 1.1.3 (one copy shared by all products) |
+| `@umbraco-cms/mcp-dev` | 17.8.0 |
+| `@umbraco-forms/mcp` | 17.7.3 |
+| `@umbraco-automate/mcp` | 17.6.3 |
+| `@umbraco-engage/mcp` | 17.6.0 |
 
 ## Known limitations
 
