@@ -15,7 +15,7 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
    ```bash
    cd npm
    npm install
-   npm ls @umbraco-cms/mcp-server-sdk   # must show one 1.1.3, deduped
+   npm ls @umbraco-cms/mcp-server-sdk   # must show one 1.2.0, deduped
    npm run build
    ```
 
