@@ -634,7 +634,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <g data-node="toolkit" tabindex="0" role="button" aria-label="The shared toolkit">
           <g class="hit"><rect x="340" y="456" width="280" height="56" rx="11" fill="url(#half)" class="chip"/>
           <text x="356" y="480" class="t-mono" font-size="12.5" font-weight="800">@umbraco-cms/mcp-server-sdk</text>
-          <text x="356" y="499" font-size="12">1.1.3 · exactly one copy, shared</text></g>
+          <text x="356" y="499" font-size="12">1.2.0 · exactly one copy, shared</text></g>
         </g>
 
         <!-- server -> site -->
@@ -946,7 +946,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     <div class="grid3" style="margin-top:28px">
       <div class="card contract"><h3>Never call configureApiClient</h3><p>Anywhere else. It would replace the provider for every product.</p></div>
       <div class="card contract"><h3>No clientFactory proxy</h3><p>The toolkit's <code>clientFactory</code> path overwrites the provider too. Don't use it.</p></div>
-      <div class="card contract"><h3>Exactly one toolkit copy</h3><p><code>@umbraco-cms/mcp-server-sdk</code> pinned to <code>1.1.3</code> with <code>overrides</code>. A product with a nested copy is skipped by <code>checkSingleSdk</code>.</p></div>
+      <div class="card contract"><h3>Exactly one toolkit copy</h3><p><code>@umbraco-cms/mcp-server-sdk</code> pinned to <code>1.2.0</code> with <code>overrides</code>. A product with a nested copy is skipped by <code>checkSingleSdk</code>.</p></div>
     </div>
   </section>
 
@@ -1267,7 +1267,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       <div class="sticker"><h4>CMS always loads</h4><p>It can't be Off. A CMS registration failure or a duplicate tool name stops startup; other products fail alone, visibly.</p><div class="guard">NpmPackageContractTests</div></div>
       <div class="sticker"><h4>Instructions are fixed at construction</h4><p>Create the <code>McpServer</code> only after phase 1, so the routing text names just the modules that loaded. Keep it under 2,200 characters.</p><div class="guard">contract.test.ts</div></div>
       <div class="sticker"><h4>useDraft202012ToolSchemas last</h4><p>It must run after every <code>registerTool</code> call, including <code>get-mcp-health</code>.</p><div class="guard">server.ts order</div></div>
-      <div class="sticker"><h4>One toolkit, one provider</h4><p>Exactly <code>1.1.3</code>, deduped. No other <code>configureApiClient</code>, no <code>clientFactory</code> proxy.</p><div class="guard">client-context.test.ts · CI npm</div></div>
+      <div class="sticker"><h4>One toolkit, one provider</h4><p>Exactly <code>1.2.0</code>, deduped. No other <code>configureApiClient</code>, no <code>clientFactory</code> proxy.</p><div class="guard">client-context.test.ts · CI npm</div></div>
       <div class="sticker"><h4>No 401/403 attributes</h4><p>Never declare them with <code>[ProducesResponseType]</code>; Umbraco adds them and throws on duplicates.</p><div class="guard">OpenApiContractTests</div></div>
       <div class="sticker"><h4>Released exports are forever</h4><p>Never remove or rename an export of a released dashboard module. New exports go in new files.</p><div class="guard">dashboard-imports guard</div></div>
       <div class="sticker"><h4>Destructive flags are reviewed</h4><p>When a product package changes which tools are destructive, the snapshot fails. Review the diff, then regenerate it.</p><div class="guard">destructive-tools.snapshot.json</div></div>
@@ -1325,19 +1325,19 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       does: ["Signs in once with OAuth client credentials (<code>initializeUmbracoFetch</code>).", "Asks the add-on for capabilities, picks modules, loads them, registers their tools with a prefix.", "Reports its catalogue to the site, then serves MCP over stdio.", "With <code>--list-tools</code> it prints the tool names and exits (still reports the catalogue)."],
       files: ["npm/src/index.ts", "npm/src/core/server.ts", "npm/src/modules/index.ts", "npm/package.json"],
       warn: "ESM with NodeNext: imports in TypeScript end in <code>.js</code>. Node <code>^22.23.4 || ^24.22.1 || >=26.12.1</code>." },
-    "mod-cms": { ink: "server", title: "cms-- module", lede: "Umbraco CMS tools from @umbraco-cms/mcp-dev 18.3.0. The required module.",
+    "mod-cms": { ink: "server", title: "cms-- module", lede: "Umbraco CMS tools from @umbraco-cms/mcp-dev 18.3.2. The required module.",
       does: ["<code>required: true</code>: always loads, first in the list, and the default module for unprefixed filter entries.", "Its client is the default one, and its <code>getUserCurrent()</code> is the credentials check.", "Gets the site's version with <code>setUmbracoVersion</code> before any tool is listed, so version-gated tools (five gated on 18.1) appear.", "<code>setAllowFilePathUploads(true)</code> on load: media tools accept local file paths."],
       files: ["npm/src/modules/cms.ts", "src/Umbraco.Mcp/Detection/Detectors/CmsDetector.cs"],
       warn: "Can't be switched Off: <code>PUT tool-settings</code> with <code>cms</code> in <code>offModules</code> is a 400. <code>McpProducts.RequiredId</code> must equal the module with <code>required: true</code>." },
-    "mod-forms": { ink: "server", title: "forms-- module", lede: "Umbraco Forms tools from @umbraco-forms/mcp 18.3.3.",
+    "mod-forms": { ink: "server", title: "forms-- module", lede: "Umbraco Forms tools from @umbraco-forms/mcp 18.3.4.",
       does: ["Loads when Forms is installed, enabled and on major 18.", "Carries <b>tool patches</b> for package bugs: <code>query-analytics-*</code> default a missing <code>startDate</code> to 1,095 days before the end date; <code>update-form</code> keeps the saved form's values for keys the caller left out.", "Needs the API user to have the <code>Umb.Section.Forms</code> section."],
       files: ["npm/src/modules/forms.ts", "npm/src/modules/forms-patches.ts", "src/Umbraco.Mcp/Detection/Detectors/FormsDetector.cs"],
       warn: "Remove a patch once the pinned package fixes the bug. The contract test checks every patched tool still exists." },
-    "mod-automate": { ink: "server", title: "automate-- module", lede: "Umbraco Automate tools from @umbraco-automate/mcp 18.6.4.",
+    "mod-automate": { ink: "server", title: "automate-- module", lede: "Umbraco Automate tools from @umbraco-automate/mcp 18.6.5.",
       does: ["Detected by the assembly <code>Umbraco.Automate.Core</code> and the API <code>automate-management</code>.", "Section: <code>Ua.Section.Automate</code>.", "Its <code>useWhen</code> text disambiguates words other products share, like \"workflow\"."],
       files: ["npm/src/modules/automate.ts", "src/Umbraco.Mcp/Detection/Detectors/AutomateDetector.cs"],
       warn: "In the demo site Automate only boots with <code>Umbraco:Automate:UseNamedConnectionString=umbracoDbDSN</code>." },
-    "mod-engage": { ink: "server", title: "engage-- module", lede: "Umbraco Engage tools from @umbraco-engage/mcp 18.3.0.",
+    "mod-engage": { ink: "server", title: "engage-- module", lede: "Umbraco Engage tools from @umbraco-engage/mcp 18.3.1.",
       does: ["Detected by <code>Umbraco.Engage.Web</code>: Engage 18's Core package has no assembly.", "Section: <code>Umb.Section.Engage</code>.", "18.3.0 added A/B test end, archive and unschedule tools; those need Engage 18.3.0 on the site."],
       files: ["npm/src/modules/engage.ts", "src/Umbraco.Mcp/Detection/Detectors/EngageDetector.cs"],
       warn: "Engage doesn't run on SQLite: the demo site uses SQL Server." },
@@ -1345,8 +1345,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       does: ["Starts with <code>access</code>: the API user's name and one line on what it can use.", "Then add-on status, Umbraco version check, and per module: detected, installed, enabled, loaded, level, tool count, size, issues.", "Notes for things that are on purpose: switched off, no section access, default-off groups, removed env vars, version mismatch, a failed catalogue report."],
       files: ["npm/src/core/health.ts", "plugins/umbrella/skills/health/SKILL.md"],
       warn: "Every product failure must be visible here. A failure that is only logged is a bug." },
-    toolkit: { ink: "contract", title: "The shared toolkit", lede: "@umbraco-cms/mcp-server-sdk 1.1.3: filters, version check, the API client provider.",
-      does: ["Pinned to exactly <code>1.1.3</code>, the version every product package pins, and forced onto them with <code>overrides</code>.", "Holds the one process-global API client provider that <code>client-context.ts</code> takes over.", "Provides <code>createCollectionConfigLoader</code> and <code>shouldIncludeTool</code>, which Umbrella runs per module."],
+    toolkit: { ink: "contract", title: "The shared toolkit", lede: "@umbraco-cms/mcp-server-sdk 1.2.0: filters, version check, the API client provider.",
+      does: ["Pinned to exactly <code>1.2.0</code>, the version every product package pins, and forced onto them with <code>overrides</code>.", "Holds the one process-global API client provider that <code>client-context.ts</code> takes over.", "Provides <code>createCollectionConfigLoader</code> and <code>shouldIncludeTool</code>, which Umbrella runs per module."],
       files: ["npm/package.json", "npm/src/core/client-context.ts", "npm/src/core/sdk-instance.ts"],
       warn: "npm only applies <code>overrides</code> in the root project. Under <code>npx</code>, single-copy relies on the product packages agreeing; <code>pack-check.sh</code> checks it and <code>checkSingleSdk</code> skips a product with its own copy." },
     site: { ink: "site", title: "The Umbraco site", lede: "An Umbraco 18 site with the add-on installed. Anywhere it runs: locally, on Umbraco Cloud, on your own servers.",
