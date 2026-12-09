@@ -1,6 +1,6 @@
 {
   "name": "umbrella-mcp",
-  "version": "18.1.5",
+  "version": "18.1.6",
   "description": "One MCP server for your Umbraco site: loads the tools for the Umbraco products the site has installed.",
   "keywords": [
     "umbraco",
@@ -38,12 +38,12 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@umbraco-automate/mcp": "18.6.4",
-    "@umbraco-cms/mcp-dev": "18.3.0",
-    "@umbraco-cms/mcp-server-sdk": "1.1.3",
-    "@umbraco-engage/mcp": "18.3.0",
-    "@umbraco-forms/mcp": "18.3.3",
-    "zod": "^4.4.3"
+    "@umbraco-automate/mcp": "18.6.5",
+    "@umbraco-cms/mcp-dev": "18.3.2",
+    "@umbraco-cms/mcp-server-sdk": "1.2.0",
+    "@umbraco-engage/mcp": "18.3.1",
+    "@umbraco-forms/mcp": "18.3.4",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "@umbraco-cms/mcp-server-sdk": "$@umbraco-cms/mcp-server-sdk"
