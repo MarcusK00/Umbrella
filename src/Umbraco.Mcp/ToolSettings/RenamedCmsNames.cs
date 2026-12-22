@@ -1,3 +1,5 @@
+using Umbraco.Mcp.Detection;
+
 namespace Umbraco.Mcp.ToolSettings;
 
 /// <summary>
@@ -26,6 +28,30 @@ internal static class RenamedCmsNames
     public static IReadOnlyList<string>? Collections(IReadOnlyList<string>? names) => Translate(names, CollectionNames);
 
     public static IReadOnlyList<string>? Tools(IReadOnlyList<string>? names) => Translate(names, ToolNames);
+
+    /// <summary>
+    /// Leaves the replaced CMS groups out of a catalogue an older MCP server reported. Their tools don't work on Umbraco
+    /// 19, and as their names are translated in the settings, the dashboard would show them as on whatever is saved.
+    /// </summary>
+    public static McpToolCatalogue WithoutReplacedGroups(McpToolCatalogue catalogue)
+    {
+        if (!catalogue.Modules.TryGetValue(McpProducts.RequiredId, out McpModuleCatalogue? cms)
+            || cms?.Collections?.Any(c => CollectionNames.ContainsKey(c.Name)) is not true)
+        {
+            return catalogue;
+        }
+
+        return catalogue with
+        {
+            Modules = new Dictionary<string, McpModuleCatalogue>(catalogue.Modules, StringComparer.Ordinal)
+            {
+                [McpProducts.RequiredId] = cms with
+                {
+                    Collections = cms.Collections.Where(c => !CollectionNames.ContainsKey(c.Name)).ToList(),
+                },
+            },
+        };
+    }
 
     private static List<string>? Translate(IReadOnlyList<string>? names, Dictionary<string, string?> renamed) =>
         names?

@@ -354,4 +354,34 @@ public class KeyValueMcpToolSettingsStoreTests
 
         Assert.That(store.GetDisabledCollections()["cms"], Is.EqualTo(new[] { "document" }));
     }
+
+    [Test]
+    public void Catalogues_reported_before_Umbraco_19_no_longer_list_the_replaced_cms_groups()
+    {
+        const string stale =
+            "{\"umbrellaVersion\":\"18.1.6\",\"modules\":{"
+            + "\"cms\":{\"reportedAt\":\"2026-12-01T00:00:00Z\",\"collections\":[{\"name\":\"document\",\"toolCount\":30},{\"name\":\"indexer\",\"toolCount\":3},{\"name\":\"searcher\",\"toolCount\":2}]},"
+            + "\"forms\":{\"reportedAt\":\"2026-12-01T00:00:00Z\",\"collections\":[{\"name\":\"indexer\",\"toolCount\":1}]}}}";
+        var values = new FakeKeyValueService();
+        values.Values[KeyValueMcpToolSettingsStore.CatalogueKey] = stale;
+        values.Values[KeyValueMcpToolSettingsStore.UserCatalogueKeyPrefix + UserA.ToString("D")] = stale;
+        KeyValueMcpToolSettingsStore store = Store(values);
+
+        foreach (McpToolCatalogue catalogue in new[] { store.GetCatalogue(), store.GetUserCatalogue(UserA)!, store.GetAllUserCatalogues()[UserA] })
+        {
+            Assert.That(catalogue.UmbrellaVersion, Is.EqualTo("18.1.6"));
+            Assert.That(catalogue.Modules["cms"].Collections.Select(c => c.Name), Is.EqualTo(new[] { "document" }));
+            Assert.That(catalogue.Modules["forms"].Collections.Select(c => c.Name), Is.EqualTo(new[] { "indexer" }));
+        }
+    }
+
+    [Test]
+    public void A_stored_catalogue_with_the_search_group_keeps_it()
+    {
+        var values = new FakeKeyValueService();
+        values.Values[KeyValueMcpToolSettingsStore.CatalogueKey] =
+            "{\"umbrellaVersion\":\"19.0.0\",\"modules\":{\"cms\":{\"reportedAt\":\"2026-12-22T00:00:00Z\",\"collections\":[{\"name\":\"search\",\"toolCount\":4}]}}}";
+
+        Assert.That(Store(values).GetCatalogue().Modules["cms"].Collections.Single().Name, Is.EqualTo("search"));
+    }
 }
