@@ -27,4 +27,4 @@ Tool settings in the Umbrella dashboard (Off, Read-only, No deletes) are guardra
 
 ## Supported versions
 
-Only the latest release of both packages gets fixes.
+The latest release for each supported Umbraco version gets fixes: Umbrella 19.x, 18.x and 17.x, for both packages.
