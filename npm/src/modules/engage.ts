@@ -5,7 +5,7 @@ export const engageModule: McpProductModule = {
   displayName: "Umbraco Engage",
   toolPrefix: "engage--",
   packageName: "@umbraco-engage/mcp",
-  expectedMajor: "18",
+  expectedMajor: "19",
   description: "Umbraco Engage: personalisation, A/B tests and visitor analytics.",
   useWhen: [
     "A/B tests, their projects and variants",

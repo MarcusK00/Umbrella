@@ -1,51 +1,11 @@
 import { z } from "zod";
 import {
-  ANALYTICS_MAX_RANGE_DAYS,
-  analyticsStartDatePatch,
-  defaultAnalyticsStartDate,
   formsToolPatches,
   keepSavedFormValues,
   updateFormKeepsSavedValuesPatch,
 } from "../forms-patches.js";
 
 const echo = async (args: Record<string, unknown>) => args;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-describe("analytics start date", () => {
-  it("defaults to the longest range the API accepts, ending at the end date or now", () => {
-    expect(defaultAnalyticsStartDate("2026-11-18T00:00:00Z")).toBe(new Date(Date.parse("2026-11-18T00:00:00Z") - ANALYTICS_MAX_RANGE_DAYS * DAY_MS).toISOString());
-    const now = new Date("2026-11-18T12:00:00Z");
-    expect(defaultAnalyticsStartDate(undefined, now)).toBe(new Date(now.getTime() - 1095 * DAY_MS).toISOString());
-  });
-
-  it("gives up on an unreadable end date", () => {
-    expect(defaultAnalyticsStartDate("not a date")).toBeNull();
-  });
-
-  it("fills a missing start date and leaves a given one alone", async () => {
-    const handler = analyticsStartDatePatch.handler!(echo, { createApiClient: () => null, inputKeys: [] });
-    const filled = (await handler({ endDate: "2026-11-18T00:00:00Z" })) as Record<string, unknown>;
-    expect(Date.parse("2026-11-18T00:00:00Z") - Date.parse(filled.startDate as string)).toBe(1095 * DAY_MS);
-    expect(await handler({ startDate: "2026-01-01T00:00:00Z" })).toEqual({ startDate: "2026-01-01T00:00:00Z" });
-    expect(await handler({ endDate: "nope" })).toEqual({ endDate: "nope" });
-  });
-
-  it("rewrites the start date description that promised all history", () => {
-    const shape = analyticsStartDatePatch.inputSchema!({
-      startDate: z.string().optional().describe("Start of the date range. Omit to include all history."),
-      endDate: z.string().optional(),
-    });
-    expect((shape.startDate as z.ZodType).description).toBe(
-      "Start of the date range. Omit for the 1,095 days before the end date, the longest range the API accepts.",
-    );
-  });
-
-  it("covers every analytics query tool", () => {
-    for (const name of ["overview", "submissions", "submissions-hourly", "workflows", "origins", "origins-overview"]) {
-      expect(formsToolPatches[`query-analytics-${name}`]).toBe(analyticsStartDatePatch);
-    }
-  });
-});
 
 describe("update-form keeps saved values", () => {
   const saved = {

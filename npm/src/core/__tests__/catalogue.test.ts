@@ -3,7 +3,7 @@ import { buildCatalogue, reportCatalogue, shortDescription, type CataloguePayloa
 import type { LoadedModule, McpProductModule } from "../module-contract.js";
 
 const mod = (id: string): McpProductModule => ({
-  id, displayName: id, toolPrefix: `${id}--`, packageName: `@x/${id}`, expectedMajor: "18", description: `${id} description`, useWhen: [`${id} requests`],
+  id, displayName: id, toolPrefix: `${id}--`, packageName: `@x/${id}`, expectedMajor: "19", description: `${id} description`, useWhen: [`${id} requests`],
   load: async () => { throw new Error("unused"); },
 });
 

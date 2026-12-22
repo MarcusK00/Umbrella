@@ -1,44 +1,5 @@
 import { CAPTURE_RAW_HTTP_RESPONSE } from "@umbraco-cms/mcp-server-sdk";
-import type { ZodType } from "zod";
 import type { ToolPatch } from "../core/tool-patches.js";
-
-/** The longest date range the Forms analytics API accepts ("Date range must not exceed 1095 days."). */
-export const ANALYTICS_MAX_RANGE_DAYS = 1095;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * The start date to send when the caller gave none: the longest range the API accepts, ending at `endDate`
- * (or now). Returns null for an unreadable `endDate`, so the call goes through unchanged and the API reports it.
- */
-export function defaultAnalyticsStartDate(endDate: unknown, now: Date = new Date()): string | null {
-  const end = typeof endDate === "string" ? new Date(endDate) : now;
-  if (Number.isNaN(end.getTime())) return null;
-  return new Date(end.getTime() - ANALYTICS_MAX_RANGE_DAYS * DAY_MS).toISOString();
-}
-
-const START_DATE_DEFAULT_TEXT =
-  `Omit for the ${ANALYTICS_MAX_RANGE_DAYS.toLocaleString("en-US")} days before the end date, the longest range the API accepts.`;
-
-/**
- * The analytics tools send 0001-01-01 when `startDate` is omitted ("Omit to include all history"), and the API refuses
- * any range over 1,095 days, so every call without a start date fails. Default it to the longest range the API takes.
- */
-export const analyticsStartDatePatch: ToolPatch = {
-  inputSchema: (shape) => {
-    const field = shape.startDate as ZodType | undefined;
-    if (!field) return shape;
-    const current = field.description ?? "";
-    const description = current.includes("Omit to include all history.")
-      ? current.replace("Omit to include all history.", START_DATE_DEFAULT_TEXT)
-      : `${current} ${START_DATE_DEFAULT_TEXT}`.trim();
-    return { ...shape, startDate: field.describe(description) };
-  },
-  handler: (original) => (args, extra) => {
-    if (args.startDate !== undefined) return original(args, extra);
-    const startDate = defaultAnalyticsStartDate(args.endDate);
-    return original(startDate ? { ...args, startDate } : args, extra);
-  },
-};
 
 /** Top-level form keys never copied from the saved form: the caller's own values, or ones the server sets on save. */
 const NOT_KEPT = new Set(["id", "pages", "concurrencyToken", "updated", "updatedBy", "updatedByName"]);
@@ -85,16 +46,6 @@ export const updateFormKeepsSavedValuesPatch: ToolPatch = {
   },
 };
 
-const ANALYTICS_TOOLS = [
-  "query-analytics-overview",
-  "query-analytics-submissions",
-  "query-analytics-submissions-hourly",
-  "query-analytics-workflows",
-  "query-analytics-origins",
-  "query-analytics-origins-overview",
-];
-
 export const formsToolPatches: Readonly<Record<string, ToolPatch>> = {
-  ...Object.fromEntries(ANALYTICS_TOOLS.map((name) => [name, analyticsStartDatePatch])),
   "update-form": updateFormKeepsSavedValuesPatch,
 };
