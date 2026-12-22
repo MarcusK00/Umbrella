@@ -300,4 +300,58 @@ public class KeyValueMcpToolSettingsStoreTests
 
         Assert.That(Store(values).GetUserOverrides(UserA)["cms"].DisabledTools, Is.Empty);
     }
+
+    [TestCase("[\"indexer\"]")]
+    [TestCase("[\"searcher\"]")]
+    [TestCase("[\"indexer\",\"searcher\",\"search\"]")]
+    public void Old_cms_search_groups_read_as_search(string stored)
+    {
+        var values = new FakeKeyValueService();
+        values.Values[KeyValueMcpToolSettingsStore.SettingsKey] = "{\"cms\":" + stored + ",\"forms\":[\"indexer\"]}";
+
+        var disabled = Store(values).GetDisabledCollections();
+
+        Assert.That(disabled["cms"], Is.EqualTo(new[] { "search" }));
+        Assert.That(disabled["forms"], Is.EqualTo(new[] { "indexer" }));
+    }
+
+    [Test]
+    public void Old_cms_search_tools_read_as_their_new_names()
+    {
+        var values = new FakeKeyValueService();
+        values.Values[KeyValueMcpToolSettingsStore.DisabledToolsKey] =
+            "{\"cms\":[\"get-indexer\",\"get-indexer-by-index-name\",\"post-indexer-by-index-name-rebuild\",\"get-searcher\",\"get-searcher-by-searcher-name-query\",\"delete-document\"]}";
+
+        Assert.That(Store(values).GetDisabledTools()["cms"], Is.EqualTo(new[]
+            { "get-search-indexes", "get-search-index", "rebuild-search-index", "search-indexed-content", "delete-document" }));
+    }
+
+    [Test]
+    public void Old_cms_names_in_a_users_own_settings_read_as_the_new_ones()
+    {
+        var user = Guid.NewGuid();
+        var values = new FakeKeyValueService();
+        values.Values[KeyValueMcpToolSettingsStore.UserOverridesKeyPrefix + user.ToString("D")] =
+            "{\"cms\":{\"disabledCollections\":[\"searcher\"],\"level\":\"full\",\"disabledTools\":[\"get-indexer\"]}}";
+
+        McpProductOverride cms = Store(values).GetUserOverrides(user)["cms"];
+
+        Assert.That(cms.DisabledCollections, Is.EqualTo(new[] { "search" }));
+        Assert.That(cms.DisabledTools, Is.EqualTo(new[] { "get-search-indexes" }));
+    }
+
+    [Test]
+    public void Search_stays_on_once_an_administrator_switched_it_back_on()
+    {
+        var values = new FakeKeyValueService();
+        values.Values[KeyValueMcpToolSettingsStore.SettingsKey] = "{\"cms\":[\"indexer\",\"document\"]}";
+        var store = Store(values);
+
+        store.SetDisabledCollections(new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["cms"] = store.GetDisabledCollections()["cms"].Where(n => n != "search").ToList(),
+        });
+
+        Assert.That(store.GetDisabledCollections()["cms"], Is.EqualTo(new[] { "document" }));
+    }
 }
