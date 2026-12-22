@@ -3,12 +3,12 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 #if DEBUG
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
-// The v18 line's own overrides, for example a separate database, so a checkout that switches between the v17 and v18
+// The v19 line's own overrides, for example a separate database, so a checkout that switches between the lines'
 // branches never runs one major's migrations on the other's data (docs/development.md).
-builder.Configuration.AddJsonFile("appsettings.Local.v18.json", optional: true, reloadOnChange: true);
+builder.Configuration.AddJsonFile("appsettings.Local.v19.json", optional: true, reloadOnChange: true);
 
-// appsettings.Local.json is shared by both lines. If it names the database and nothing overrides it here, the v18 site
-// would migrate the v17 line's database, which Umbraco 17 can't open afterwards. Stop before Umbraco touches it.
+// appsettings.Local.json is shared by all lines. If it names the database and nothing overrides it here, the v19 site
+// would migrate an older line's database, which that line's Umbraco can't open afterwards. Stop before Umbraco touches it.
 string? sharedDsn = new ConfigurationBuilder()
     .SetBasePath(builder.Environment.ContentRootPath)
     .AddJsonFile("appsettings.Local.json", optional: true)
@@ -17,9 +17,9 @@ string? sharedDsn = new ConfigurationBuilder()
 if (!string.IsNullOrEmpty(sharedDsn) && builder.Configuration.GetConnectionString("umbracoDbDSN") == sharedDsn)
 {
     throw new InvalidOperationException(
-        "appsettings.Local.json sets ConnectionStrings:umbracoDbDSN, which the v17 line uses too. Put this line's own " +
-        "connection string in demo-site/appsettings.Local.v18.json (docs/development.md) so the Umbraco 18 site doesn't " +
-        "migrate the Umbraco 17 database.");
+        "appsettings.Local.json sets ConnectionStrings:umbracoDbDSN, which the v17 and v18 lines use too. Put this line's own " +
+        "connection string in demo-site/appsettings.Local.v19.json (docs/development.md) so the Umbraco 19 site doesn't " +
+        "migrate an older Umbraco's database.");
 }
 #endif
 
