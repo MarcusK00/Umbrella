@@ -1,7 +1,7 @@
 const MANAGEMENT_BASE = "/umbraco/management/api/v1/";
 
 /**
- * Calls Umbraco's Management API as the signed-in backoffice user. `path` is the part after
+ * Calls Umbraco's Management API as the signed-in backoffice user, by its cookie. `path` is the part after
  * `/umbraco/management/api/v1/`, for example "user/current". Returns the parsed JSON, `{ location }` for a 201 (the
  * created item's address), or null for any other empty response. Throws with the problem's detail, else its title,
  * else a sentence for a bare 401/403, else "HTTP <status>".
@@ -14,10 +14,7 @@ export async function managementRequest(auth, method, path, body) {
   const response = await fetch(`${config.base}${MANAGEMENT_BASE}${path}`, {
     method,
     credentials: config.credentials,
-    headers: {
-      Authorization: `Bearer ${await config.token()}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
+    headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
