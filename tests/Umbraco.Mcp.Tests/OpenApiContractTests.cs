@@ -6,7 +6,7 @@ using Umbraco.Mcp.Api;
 namespace Umbraco.Mcp.Tests;
 
 /// <summary>
-/// Umbraco 18 builds the Management API document with Microsoft.AspNetCore.OpenApi, and its
+/// Umbraco 18 and later build the Management API document with Microsoft.AspNetCore.OpenApi, and its
 /// BackOfficeSecurityRequirementsTransformer adds the 401 and 403 responses to every backoffice operation. An action that
 /// declares either itself makes the transformer throw ("same key has already been added"), and the whole document,
 /// including the backoffice's API docs page, fails with a 500.

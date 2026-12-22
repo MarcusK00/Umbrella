@@ -4,7 +4,7 @@
 
 Install Umbrella in your site, then connect Claude Code, Codex, Antigravity, VS Code, Cursor or Claude Desktop with the config the backoffice gives you. The AI gets tools for exactly the Umbraco products your site has: Umbraco CMS always, plus Umbraco Forms, Automate and Engage when they are installed. No product installed, no tools for it, so the AI isn't buried in tools it can't use.
 
-![Umbrella, an Umbraco community add-on: one AI connection for your whole Umbraco site. Umbraco 17 · CMS, Forms, Automate and Engage](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-cover.png)
+![Umbrella, an Umbraco community add-on: one AI connection for your whole Umbraco site. Umbraco 19 · CMS, Forms, Automate and Engage](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/umbrella-cover.png)
 
 > "Create a contact form with name, email and message fields."
 > "Add a news article under the News page and save it as a draft."
@@ -21,7 +21,7 @@ Install Umbrella in your site, then connect Claude Code, Codex, Antigravity, VS 
 
 ## How it works
 
-![Animation: an AI tool starts umbrella-mcp, which asks the Umbraco site which products are installed, loads CMS, Forms and Automate but not Engage, which isn't installed, and hands their prefixed tools back to the AI tool](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-animation.svg)
+![Animation: an AI tool starts umbrella-mcp, which asks the Umbraco site which products are installed, loads CMS, Forms and Automate but not Engage, which isn't installed, and hands their prefixed tools back to the AI tool](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/umbrella-animation.svg)
 
 Umbrella has two parts, released together with the same version number:
 
@@ -34,30 +34,30 @@ The server signs in as an Umbraco API user, asks the site which products it has,
 
 ## Multiple API users, each with its own access
 
-![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks get-mcp-health what it can use. A table then shows each agent's access per product.](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-agents.svg)
+![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks get-mcp-health what it can use. A table then shows each agent's access per product.](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/umbrella-agents.svg)
 
 Each person, or each AI agent (up to you how you want to use it), connects as its own API user and gets its own access per product. A content agent can list forms but never gets a tool to delete pages; an ops agent can run automations while Forms stays off for it. `get-mcp-health` tells each agent what it can use.
 
 ### Overview Tab
-![Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/1%20Overview.png)
+![Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/1%20Overview.png)
 
-![An API user's Actions menu on the Overview: Edit permissions, Info, New secret, Disable API user and Forget connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/2%20User%20Actions.png)
+![An API user's Actions menu on the Overview: Edit permissions, Info, New secret, Disable API user and Forget connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/2%20User%20Actions.png)
 
 From here you can see the supported Umbraco products (that has an mcp connection) that is installed, API users connected, and the default permissions. Here it's also possible to create new API users.
 
 ### Tool Permissions Tab
-![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/3%20Defaults.png)
+![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/3%20Defaults.png)
 
 Here you can toggle both the default tool permissions, but you can also go into an individual user and configurer their tool permissions.
 
 ### Individual API Users
-![One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/4%20User%20Perm.png)
+![One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/4%20User%20Perm.png)
 
 Here you can click customise and it will open an advanced tool group permission box
 
-![Custom permissions for one API user: its own access level per product and how many of the product's tools it gets](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/5%20Custom%20Perm.png)
+![Custom permissions for one API user: its own access level per product and how many of the product's tools it gets](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/5%20Custom%20Perm.png)
 
-![Advanced permissions for one API user: switch tool groups and single tools on or off, with Destructive and Read-only badges and the tools the access level filters out](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/6%20Advanced%20perm.png)
+![Advanced permissions for one API user: switch tool groups and single tools on or off, with Destructive and Read-only badges and the tools the access level filters out](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/6%20Advanced%20perm.png)
 
 ## Get started
 

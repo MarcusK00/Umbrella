@@ -1,10 +1,10 @@
 # Umbrella for Umbraco
 
-Connects your AI coding tool to an Umbraco 18 site through [`umbrella-mcp`](https://www.npmjs.com/package/umbrella-mcp): Umbraco CMS tools always, plus Umbraco Forms, Automate and Engage when the site has them installed.
+Connects your AI coding tool to an Umbraco 19 site through [`umbrella-mcp`](https://www.npmjs.com/package/umbrella-mcp): Umbraco CMS tools always, plus Umbraco Forms, Automate and Engage when the site has them installed.
 
 ## Prerequisites
 
-- Umbraco 18 with [`Umbraco.Community.Umbrella`](https://www.nuget.org/packages/Umbraco.Community.Umbrella) installed
+- Umbraco 19 with [`Umbraco.Community.Umbrella`](https://www.nuget.org/packages/Umbraco.Community.Umbrella) installed
 - An API user created in **Settings → Umbrella → Overview → New connection** (or **Users → Create → API user**)
 - Node.js 22.23.4+ (24.22.1+ on Node 24, 26.12.1+ on Node 26)
 
@@ -21,4 +21,4 @@ Connects your AI coding tool to an Umbraco 18 site through [`umbrella-mcp`](http
 
 - **`health`** (`/umbrella:health` in Claude Code, `/health` in Antigravity, `$health` in Codex): calls `get-mcp-health` on the `umbraco` MCP server and explains what loaded and how to fix any issue.
 
-See the [full Umbrella documentation](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md) for setup, permissions and troubleshooting.
+See the [full Umbrella documentation](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md) for setup, permissions and troubleshooting.

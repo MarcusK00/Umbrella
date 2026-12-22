@@ -4,9 +4,9 @@
 
 ## What CI checks
 
-`.github/workflows/ci.yml` runs on every PR to `v18/dev` or `v18/main` and on every push to `v18/main`. The same checks apply to both branches, so a PR from `v18/dev` to `v18/main` should hold no surprises.
+`.github/workflows/ci.yml` runs on every PR to `v19/dev` or `v19/main` and on every push to `v19/main`. The same checks apply to both branches, so a PR from `v19/dev` to `v19/main` should hold no surprises.
 
-A push to `v18/main` with a version that npm or NuGet doesn't have yet also runs `.github/workflows/release.yml`, which runs these checks again and then publishes both packages ([releasing.md](releasing.md)). Merging a version bump into `v18/main` is a release.
+A push to `v19/main` with a version that npm or NuGet doesn't have yet also runs `.github/workflows/release.yml`, which runs these checks again and then publishes both packages ([releasing.md](releasing.md)). Merging a version bump into `v19/main` is a release.
 
 ## Release lines
 

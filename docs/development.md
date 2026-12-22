@@ -4,7 +4,7 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
 
 ## Prerequisites
 
-- **.NET 10 SDK** (the add-on and the demo site target `net10.0`).
+- **.NET 11 SDK** (the add-on and the demo site target `net11.0`).
 - **Node.js 22.23.4 or later** (24.22.1+ on Node 24, 26.12.1+ on Node 26; `engines` in `npm/package.json`). An older Node only gets an `EBADENGINE` warning from npm.
 - **bash** for the scripts in `scripts/`. On Windows, use Git Bash.
 
@@ -19,7 +19,7 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
    npm run build
    ```
 
-2. **Start the demo site** (Umbraco 18 with Forms, Automate and Engage, referencing the add-on project):
+2. **Start the demo site** (Umbraco 19 with Forms, Automate and Engage, referencing the add-on project):
 
    ```bash
    dotnet run --project demo-site --launch-profile Umbraco.Web.UI
@@ -27,27 +27,27 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
 
    It runs on https://localhost:44399 (and http://localhost:9399). The first start installs Umbraco unattended, with the admin `admin@test.com` / `SecurePass1234` (`demo-site/appsettings.Development.json`).
 
-   **SQL Server is required.** Umbraco Engage does not run on SQLite: with the SQLite default in `demo-site/appsettings.Development.json` the site fails to boot with "Umbraco Engage does not support SQLite!" (Engage 18.3.0). Run SQL Server locally, for example in Docker (pick your own `sa` password):
+   **SQL Server is required.** Umbraco Engage does not run on SQLite: with the SQLite default in `demo-site/appsettings.Development.json` the site fails to boot with "Umbraco Engage does not support SQLite!" (seen with Engage 18.3.0). Run SQL Server locally, for example in Docker (pick your own `sa` password):
 
    ```bash
    docker run -d --name umbrella-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<your sa password>' -p 14330:1433 mcr.microsoft.com/mssql/server:2022-latest
    ```
 
-   Then put the connection string in the gitignored `demo-site/appsettings.Local.v18.json`:
+   Then put the connection string in the gitignored `demo-site/appsettings.Local.v19.json`:
 
    ```json
    {
      "ConnectionStrings": {
-       "umbracoDbDSN": "Server=localhost,14330;Database=UmbracoUmbrellaV18Db;User Id=sa;Password=<your sa password>;TrustServerCertificate=True",
+       "umbracoDbDSN": "Server=localhost,14330;Database=UmbracoUmbrellaV19Db;User Id=sa;Password=<your sa password>;TrustServerCertificate=True",
        "umbracoDbDSN_ProviderName": "Microsoft.Data.SqlClient"
      },
      "Umbraco": { "CMS": { "Global": { "InstallMissingDatabase": true } } }
    }
    ```
 
-   `InstallMissingDatabase` lets the unattended install create the empty database (the login needs `CREATE DATABASE`; `sa` has it). Without it, create `UmbracoUmbrellaV18Db` yourself before the first start ([Unattended installs](https://docs.umbraco.com/umbraco-cms/get-started/installation/unattended-install)).
+   `InstallMissingDatabase` lets the unattended install create the empty database (the login needs `CREATE DATABASE`; `sa` has it). Without it, create `UmbracoUmbrellaV19Db` yourself before the first start ([Unattended installs](https://docs.umbraco.com/umbraco-cms/get-started/installation/unattended-install)).
 
-   **One database per major.** The v17 and v18 lines each need their own database: Umbraco migrates a database to the version that opens it, and an upgraded database won't open on the older major. The v17 line reads its connection string from the gitignored `appsettings.Local.json`; this line also loads `demo-site/appsettings.Local.v18.json`, after `appsettings.Local.json`, so its database wins. An environment variable does not work for this: `appsettings.Local.json` is added after environment variables and wins. The v18 site refuses to start while its connection string is still the one from `appsettings.Local.json`.
+   **One database per major.** Each line (v17, v18 and v19) needs its own database: Umbraco migrates a database to the version that opens it, and an upgraded database won't open on the older major. The v17 line reads its connection string from the gitignored `appsettings.Local.json`; this line also loads `demo-site/appsettings.Local.v19.json`, after `appsettings.Local.json`, so its database wins. An environment variable does not work for this: `appsettings.Local.json` is added after environment variables and wins. The v19 site refuses to start while its connection string is still the one from `appsettings.Local.json`.
 
 3. **Create the API user.** With the site running:
 
