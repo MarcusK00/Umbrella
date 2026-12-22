@@ -50,13 +50,15 @@ Without the add-on, the server still starts, with CMS tools only. Details for co
 
 You need Umbraco 18, and Node.js 22.23.4 or later (24.22.1 or later on Node 24, 26.12.1 or later on Node 26) on the machine that runs your AI tool.
 
-On Umbraco 17, use Umbrella 17.x instead: follow the [Umbraco 17 documentation](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md), and add `--version` with the newest 17.x version from [the NuGet version list](https://www.nuget.org/packages/Umbraco.Community.Umbrella#versions-body-tab), because `dotnet add package` without it installs the newest version, which needs Umbraco 18.
+On Umbraco 17 or 19, use Umbrella 17.x or 19.x instead: follow the [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md) or [Umbraco 19](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md) documentation.
 
 1. **Install the add-on** in your site and restart it:
 
    ```bash
-   dotnet add package Umbraco.Community.Umbrella
+   dotnet add package Umbraco.Community.Umbrella --version "18.*"
    ```
+
+   `--version "18.*"` is needed because NuGet otherwise installs the newest version, which needs a newer Umbraco.
 
 2. **Create the connection.** In the backoffice, open Settings → **Umbrella** → **Overview** and click **New connection** in **Connections**. Each person, or each AI agent, that uses an AI tool with the site gets an API user of their own (see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)), and the panel creates it in three steps:
    - **Details:** a name for the person or agent. The client id is suggested from it (`umbraco-back-office-<name>`).
@@ -116,7 +118,7 @@ Every tab on the Overview is a variant of this config:
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@18.1.6"],
+      "args": ["-y", "umbrella-mcp@18.1.7"],
       "env": {
         "UMBRACO_BASE_URL": "https://your-site",
         "UMBRACO_CLIENT_ID": "umbraco-back-office-mcp",
