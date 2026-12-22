@@ -1,12 +1,12 @@
-# Checks every PR to v18/dev and v18/main must pass before it is safe to merge. See docs/merging.md.
-# release.yml also calls this workflow before it publishes; releases only happen from v18/main.
+# Checks every PR to v19/dev and v19/main must pass before it is safe to merge. See docs/merging.md.
+# release.yml also calls this workflow before it publishes; releases only happen from v19/main.
 name: CI
 
 on:
   pull_request:
-    branches: [v18/dev, v18/main]
+    branches: [v19/dev, v19/main]
   push:
-    branches: [v18/main]
+    branches: [v19/main]
   workflow_call:
 
 concurrency:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Test (add-on, tests and demo site build)
         run: dotnet test Umbraco.Mcp.slnx
 
@@ -88,7 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Lints .github/workflows (syntax, expressions, job dependencies, and shellcheck on run: scripts), so a broken
-      # release.yml shows up on the PR instead of on the merge into v18/main.
+      # release.yml shows up on the PR instead of on the merge into v19/main.
       - name: actionlint
         uses: docker://rhysd/actionlint:1.7.7
         with:
