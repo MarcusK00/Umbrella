@@ -48,6 +48,6 @@ Every tool group is on until the dashboard saves a list for that product (the de
 
 Requires Node.js 22.23.4 or later (24.22.1 or later on Node 24, 26.12.1 or later on Node 26) and Umbraco 19. The add-on this server pairs with, including setup and configuration: https://www.nuget.org/packages/Umbraco.Community.Umbrella
 
-On another Umbraco version, use the umbrella-mcp version that matches the site's add-on: the add-on's Umbrella dashboard shows the exact `npx` line. Documentation: [Umbraco 19](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md), [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md).
+On another Umbraco version, use the umbrella-mcp version that matches the site's add-on: the add-on's Umbrella dashboard shows the exact `npx` line. Documentation: [Umbraco 18](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md), [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md).
 
 Bugs, ideas and questions: https://github.com/MarcusK00/Umbrella/issues
