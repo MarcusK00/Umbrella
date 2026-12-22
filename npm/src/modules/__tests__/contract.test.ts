@@ -18,7 +18,7 @@ describe.each(modules.map((m) => [m.id, m] as const))("module %s", (_id, module)
     expect(module.id).toMatch(/^[a-z][a-z0-9-]*$/);
     expect(module.toolPrefix).toBe(`${module.id}--`);
     expect(module.packageName).toMatch(/^@[a-z0-9-]+\/[a-z0-9-]+$/);
-    expect(module.expectedMajor).toBe("18");
+    expect(module.expectedMajor).toBe("19");
   });
 
   it("has routing text: description starts with the display name, useWhen is non-empty", () => {

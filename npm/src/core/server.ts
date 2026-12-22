@@ -30,7 +30,7 @@ import {
   type RegistrationContext,
 } from "./tool-registrar.js";
 
-const EXPECTED_UMBRACO_MAJOR = "18";
+const EXPECTED_UMBRACO_MAJOR = "19";
 
 function requireEnv(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name]?.trim();
