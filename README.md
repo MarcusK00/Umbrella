@@ -16,7 +16,7 @@ The site only needs the NuGet package, but installing it doesn't connect your AI
 **Using Claude Code, Codex or Antigravity?** Install the plugin ([Claude Code](#claude-code-plugin), [Codex](#codex-plugin) or [Antigravity](#antigravity-plugin)) instead of editing a config file. For Claude Code, there is nothing to download by hand:
 
 ```bash
-claude plugin marketplace add MarcusK00/Umbrella#v18/main
+claude plugin marketplace add MarcusK00/Umbrella#v19/main
 claude plugin install umbrella@umbrella --config base_url=https://your-site --config client_id=umbraco-back-office-mcp
 ```
 
@@ -48,9 +48,9 @@ Without the add-on, the server still starts, with CMS tools only. Details for co
 
 ## Get started
 
-You need Umbraco 18, and Node.js 22.23.4 or later (24.22.1 or later on Node 24, 26.12.1 or later on Node 26) on the machine that runs your AI tool.
+You need Umbraco 19, and Node.js 22.23.4 or later (24.22.1 or later on Node 24, 26.12.1 or later on Node 26) on the machine that runs your AI tool.
 
-On Umbraco 17, use Umbrella 17.x instead: follow the [Umbraco 17 documentation](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md), and add `--version` with the newest 17.x version from [the NuGet version list](https://www.nuget.org/packages/Umbraco.Community.Umbrella#versions-body-tab), because `dotnet add package` without it installs the newest version, which needs Umbraco 18.
+On Umbraco 17 or 18, use Umbrella 17.x or 18.x instead: follow the [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md) or [Umbraco 18](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md) documentation. Moving a site to Umbraco 19? See [Upgrade from Umbraco 18](#upgrade-from-umbraco-18).
 
 1. **Install the add-on** in your site and restart it:
 
@@ -116,7 +116,7 @@ Every tab on the Overview is a variant of this config:
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@18.1.6"],
+      "args": ["-y", "umbrella-mcp@19.0.0"],
       "env": {
         "UMBRACO_BASE_URL": "https://your-site",
         "UMBRACO_CLIENT_ID": "umbraco-back-office-mcp",
@@ -138,14 +138,14 @@ In Claude Code (the terminal, the VS Code and JetBrains extensions, and the Desk
 1. **Install the plugin.** Claude Code fetches it from GitHub, so there is nothing to download by hand. The Overview's **Claude Code (plugin)** option shows these two commands with your site and client id filled in:
 
    ```bash
-   claude plugin marketplace add MarcusK00/Umbrella#v18/main
+   claude plugin marketplace add MarcusK00/Umbrella#v19/main
    ```
 
    ```bash
    claude plugin install umbrella@umbrella --config base_url=https://your-site --config client_id=umbraco-back-office-mcp
    ```
 
-   Inside Claude Code, `/plugin marketplace add MarcusK00/Umbrella#v18/main` and then `/plugin install umbrella@umbrella` do the same and ask for each value.
+   Inside Claude Code, `/plugin marketplace add MarcusK00/Umbrella#v19/main` and then `/plugin install umbrella@umbrella` do the same and ask for each value.
 
 2. **Add the secret.** In Claude Code, run `/plugin configure umbrella@umbrella`. It asks for the client secret and hides it as you type. The same command changes the other values later. After a **New secret** on the Overview, run it again with the new one.
 
@@ -161,7 +161,7 @@ The plugin also adds `/umbrella:health`, which calls `get-mcp-health` and explai
 | `tls_reject_unauthorized` | `1` (the default) checks the site's HTTPS certificate. `0` turns the checks off for this MCP server: only for a site on your own machine with the ASP.NET Core development certificate. The Overview's command sets it for a `localhost` site |
 
 - **Updates:** Claude Code doesn't update plugins from this marketplace on its own unless you turn auto-update on (`/plugin` → Marketplaces). After upgrading the add-on, run `claude plugin marketplace update umbrella` and `claude plugin update umbrella@umbrella`, then restart Claude Code.
-- **Version:** the marketplace follows `v18/main`, so it installs the latest 18.x release. If your site runs an older add-on, the Overview and `get-mcp-health` note that the versions differ. To install a specific release instead, add the marketplace from its release tag, for example `MarcusK00/Umbrella#v<version>`.
+- **Version:** the marketplace follows `v19/main`, so it installs the latest 19.x release. If your site runs an older add-on, the Overview and `get-mcp-health` note that the versions differ. To install a specific release instead, add the marketplace from its release tag, for example `MarcusK00/Umbrella#v<version>`.
 - **One site per install:** the plugin keeps one set of values. For a second site, use the `claude mcp add` command from the Overview.
 - **Claude Code only:** Claude Desktop's chat, Cursor and VS Code's own MCP settings don't load Claude Code plugins. Use their configs from the Overview; Codex and Antigravity have their own plugin setups below.
 
@@ -172,7 +172,7 @@ This repository is also a Codex plugin marketplace (`.agents/plugins/marketplace
 1. **Install the plugin.** The Overview's **Codex (plugin)** option shows these commands with your site and client id filled in:
 
    ```bash
-   codex plugin marketplace add MarcusK00/Umbrella#v18/main
+   codex plugin marketplace add MarcusK00/Umbrella#v19/main
    codex plugin add umbrella@umbrella
    ```
 
@@ -195,7 +195,7 @@ This repository is also a Codex plugin marketplace (`.agents/plugins/marketplace
 1. **Install the plugin.** The Overview's **Antigravity (plugin)** option shows the install command and the values to enter:
 
    ```bash
-   agy plugin install https://github.com/MarcusK00/Umbrella/tree/v18/main/plugins/umbrella
+   agy plugin install https://github.com/MarcusK00/Umbrella/tree/v19/main/plugins/umbrella
    ```
 
    From a local checkout of this repository, `agy plugin install ./plugins/umbrella` installs the same bundle.
@@ -338,25 +338,45 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 | With the Codex plugin, `umbraco` doesn't start or exits with a missing variable | `UMBRACO_BASE_URL`, `UMBRACO_CLIENT_ID` or `UMBRACO_CLIENT_SECRET` isn't exported in Codex's launch environment | Export them in your shell profile (`NODE_TLS_REJECT_UNAUTHORIZED=0` for localhost too), then restart Codex |
 | With the Antigravity plugin, `umbrella` stays disabled or doesn't start | Required variables aren't filled in yet, or `NODE_TLS_REJECT_UNAUTHORIZED` isn't set | Enable `umbrella` in **Customizations → Installed** (or `/plugin`) and fill in all four variables (`1`, or `0` for localhost) |
 | The server exits with `its HTTPS certificate was not accepted`, or other TLS errors such as `self-signed certificate` | Node does not trust the site's certificate. The config from the Overview only turns checks off for `localhost` | Trust the certificate with `NODE_EXTRA_CA_CERTS=<path to the .pem>`, or for a local development host only, add `NODE_TLS_REJECT_UNAUTHORIZED=0` to `env` |
-| Only `cms--` tools are listed | The add-on is not installed or not reachable, or a product is not installed, not enabled, or not on major version 18 | `get-mcp-health` gives the reason per product. "MCP products" in the backoffice shows what the site detected |
+| Only `cms--` tools are listed | The add-on is not installed or not reachable, or a product is not installed, not enabled, or not on major version 19 | `get-mcp-health` gives the reason per product. "MCP products" in the backoffice shows what the site detected |
 | One product's tools are missing although it is installed | It is switched **Off** in Settings → Umbrella → Tool Permissions, in the defaults or for this API user | `get-mcp-health` notes "Switched off in the backoffice". Set its access to another step and reconnect |
 | A product's tools are missing, and `get-mcp-health` says the user groups don't grant its section | The API user's groups don't grant that product's section, so the MCP server leaves it out | If the user should have it, grant the section to one of its groups and reconnect. The "MCP API user" check names the section |
 | "MCP client setup", the dashboard or `get-mcp-health` says the versions differ | Your AI tool's config still pins the `umbrella-mcp` of an earlier add-on | Set `umbrella-mcp@<add-on version>` in the config |
 | Tool Permissions shows "No tool groups reported yet" | No MCP server has started against this site yet | Start it once from your AI tool, then reload the dashboard. If it stays empty, `get-mcp-health` notes why the tool groups could not be reported |
 | Dashboard changes have no effect | The server reads the settings when it starts | Reconnect the MCP server |
+| After the upgrade to Umbraco 19, a document blueprint tool is refused | Blueprints moved to the Library section. Umbraco gives groups that had Settings access to it on upgrade; other groups need the section and a blueprint start node | Grant them to one of the API user's groups |
+| On Umbraco 19, saving a document or element is refused when it changes values shared between languages | User groups have a new permission, "Allow editing shared content", and new groups start without it | Grant it to one of the API user's groups |
+| After the upgrade to Umbraco 19, the site doesn't start and the log mentions `HMACSecretKey` | .NET 11 refuses a badly formed `Umbraco:CMS:Imaging:HMACSecretKey` | Replace it with a valid Base64 key. Keys Umbraco generated itself are fine |
+
+## Upgrade from Umbraco 18
+
+1. **Back up the database**, then upgrade the site to Umbraco 19 and `Umbraco.Community.Umbrella` to 19.x together. Umbrella 18.x doesn't install on Umbraco 19. Your tool permissions, API users and connections are kept.
+2. **Change the server version** in every AI tool's config from 18.x to the add-on's version, for example `umbrella-mcp@19.0.0`. The Overview shows which API users still use an older one.
+3. **Plugin users** switch from the Umbraco 18 plugin to this one:
+   - **Claude Code:** remove the old marketplace first, as it can't be replaced in place. This also removes the plugin and its saved client secret, so have the secret ready, or make a new one with **Actions** → **New secret**.
+
+     ```bash
+     claude plugin marketplace remove umbrella
+     ```
+
+     Then follow [Claude Code plugin](#claude-code-plugin) again.
+   - **Codex:** remove the `umbrella` marketplace and plugin, then follow [Codex plugin](#codex-plugin) again. The exported variables stay the same.
+   - **Antigravity:** run the install command under [Antigravity plugin](#antigravity-plugin), and check that the four values are still filled in.
+4. **Restart the AI tool** and ask it to call `get-mcp-health`.
+5. **Check Tool Permissions.** Tool groups that are new in 19 are on by default, such as Engage's `start-page`. The CMS groups `indexer` and `searcher` are now one group, `search`: if you had switched off either of them, `search` is off, and tools you had switched off one by one stay off under their new names.
 
 ## Compatibility
 
 | Component | Version |
 |---|---|
-| Umbraco CMS | 18.x (.NET 10) |
+| Umbraco CMS | 19.x (.NET 11) |
 | Node.js | 22.23.4+, 24.22.1+ or 26.12.1+ |
-| Umbraco Forms, Umbraco Automate, Umbraco Engage | 18.x |
+| Umbraco Forms, Umbraco Automate, Umbraco Engage | 19.x |
 | `@umbraco-cms/mcp-server-sdk` | 1.2.0 (one copy shared by all products) |
-| `@umbraco-cms/mcp-dev` | 18.3.2 |
-| `@umbraco-forms/mcp` | 18.3.4 |
-| `@umbraco-automate/mcp` | 18.6.5 |
-| `@umbraco-engage/mcp` | 18.3.1 |
+| `@umbraco-cms/mcp-dev` | 19.0.0 |
+| `@umbraco-forms/mcp` | 19.0.0 |
+| `@umbraco-automate/mcp` | 19.0.0 |
+| `@umbraco-engage/mcp` | 19.0.0 |
 
 ## Known limitations
 

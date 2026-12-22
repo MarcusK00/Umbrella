@@ -26,10 +26,10 @@ internal static class McpClientSnippets
     /// <c>.agents/plugins/marketplace.json</c>), on the released branch, so it never offers a version the registries
     /// don't have yet.
     /// </summary>
-    internal const string PluginMarketplaceSource = "MarcusK00/Umbrella#v18/main";
+    internal const string PluginMarketplaceSource = "MarcusK00/Umbrella#v19/main";
 
     /// <summary>The Antigravity plugin subfolder URL on the released branch.</summary>
-    internal const string AntigravityPluginSource = "https://github.com/MarcusK00/Umbrella/tree/v18/main/plugins/umbrella";
+    internal const string AntigravityPluginSource = "https://github.com/MarcusK00/Umbrella/tree/v19/main/plugins/umbrella";
 
     /// <summary>The <c>name</c> in <c>.claude-plugin/marketplace.json</c> and <c>.agents/plugins/marketplace.json</c>.</summary>
     internal const string PluginMarketplace = "umbrella";

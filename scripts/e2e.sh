@@ -6,6 +6,10 @@ cd "$(dirname "$0")/../npm"
 set -a; source .env; set +a
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# MCP Inspector v2 CLI against the local build. The Inspector does not pass this shell's environment on to a stdio
+# server, so the server reads .env itself; everything after -- is the Inspector's own options. --format json prints one
+# {"result": ...} object, and a tool that answers isError (or does not exist) exits 5.
+inspect() { npx -y @modelcontextprotocol/inspector@2 --cli node --env-file=.env dist/index.js -- --format json "$@"; }
 
 echo "1. Capabilities endpoint"
 TOKEN=$(curl -sk -X POST "$UMBRACO_BASE_URL/umbraco/management/api/v1/security/back-office/token" \
@@ -24,7 +28,7 @@ for prefix in "cms--" "forms--" "automate--" "engage--"; do
 done
 grep -qx "get-mcp-health" <<<"$TOOLS" || fail "get-mcp-health missing"
 echo "   $(echo "$TOOLS" | wc -l | tr -d ' ') tools"
-LIST=$(npx -y @modelcontextprotocol/inspector@1 --cli node dist/index.js --method tools/list)
+LIST=$(inspect --method tools/list) || fail "tools/list through the Inspector failed"
 grep -q '\[Umbraco Forms\]' <<<"$LIST" || fail "tool descriptions are not product-prefixed"
 
 echo "3. Backoffice tool settings"
@@ -114,8 +118,7 @@ echo "   overview has the add-on version; client-setup has 6 client snippets for
 
 echo "4. Smoke calls"
 call() {
-  npx -y @modelcontextprotocol/inspector@1 --cli node dist/index.js --method tools/call --tool-name "$1" \
-    || fail "$1 call failed"
+  inspect --method tools/call --tool-name "$1" || fail "$1 call failed"
 }
 for tool in get-mcp-health forms--list-forms automate--list-automations; do
   OUT=$(call "$tool")
@@ -124,7 +127,7 @@ for tool in get-mcp-health forms--list-forms automate--list-automations; do
     get-mcp-health)
       # The report is returned as structuredContent; check forms, automate and engage are loaded.
       node -e "
-        const r = JSON.parse(require('fs').readFileSync(0, 'utf8')).structuredContent;
+        const r = JSON.parse(require('fs').readFileSync(0, 'utf8')).result.structuredContent;
         for (const id of ['forms', 'automate', 'engage']) {
           const p = r.products.find((x) => x.id === id);
           if (!p || p.loaded !== true) { console.error('product not loaded: ' + id); process.exit(1); }

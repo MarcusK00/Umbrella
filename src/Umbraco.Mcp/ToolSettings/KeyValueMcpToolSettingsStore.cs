@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Umbraco.Cms.Core.Services;
+using Umbraco.Mcp.Detection;
 
 namespace Umbraco.Mcp.ToolSettings;
 
@@ -23,13 +24,13 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>> GetDisabledCollections() =>
-        Read<Dictionary<string, IReadOnlyList<string>>>(SettingsKey) ?? new Dictionary<string, IReadOnlyList<string>>();
+        ReadNames(SettingsKey, RenamedCmsNames.Collections);
 
     public void SetDisabledCollections(IReadOnlyDictionary<string, IReadOnlyList<string>> disabled) =>
         keyValues.SetValue(SettingsKey, JsonSerializer.Serialize(disabled, Json));
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>> GetDisabledTools() =>
-        Read<Dictionary<string, IReadOnlyList<string>>>(DisabledToolsKey) ?? new Dictionary<string, IReadOnlyList<string>>();
+        ReadNames(DisabledToolsKey, RenamedCmsNames.Tools);
 
     public void SetDisabledTools(IReadOnlyDictionary<string, IReadOnlyList<string>> disabled) =>
         keyValues.SetValue(DisabledToolsKey, JsonSerializer.Serialize(disabled, Json));
@@ -49,7 +50,7 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
     public void SetOffModules(IReadOnlyList<string> moduleIds) =>
         keyValues.SetValue(OffKey, JsonSerializer.Serialize(moduleIds, Json));
 
-    public McpToolCatalogue GetCatalogue() => Read<McpToolCatalogue>(CatalogueKey) is { Modules: not null } c ? c : McpToolCatalogue.Empty;
+    public McpToolCatalogue GetCatalogue() => ReadCatalogue(CatalogueKey) ?? McpToolCatalogue.Empty;
 
     public void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at) => Merge(report, at, null);
 
@@ -102,8 +103,7 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
         return result;
     }
 
-    public McpToolCatalogue? GetUserCatalogue(Guid userKey) =>
-        Read<McpToolCatalogue>(UserCatalogueKeyPrefix + userKey.ToString("D")) is { Modules: not null } c ? c : null;
+    public McpToolCatalogue? GetUserCatalogue(Guid userKey) => ReadCatalogue(UserCatalogueKeyPrefix + userKey.ToString("D"));
 
     public void SetUserCatalogue(Guid userKey, McpCatalogueReport report, DateTimeOffset at)
     {
@@ -143,12 +143,33 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
         {
             if (value is not null && McpToolLevel.IsValid(value.Level))
             {
-                result[productId] = value with { DisabledCollections = value.DisabledCollections ?? [], DisabledTools = value.DisabledTools ?? [] };
+                bool cms = productId == McpProducts.RequiredId;
+                result[productId] = value with
+                {
+                    DisabledCollections = (cms ? RenamedCmsNames.Collections(value.DisabledCollections) : value.DisabledCollections) ?? [],
+                    DisabledTools = (cms ? RenamedCmsNames.Tools(value.DisabledTools) : value.DisabledTools) ?? [],
+                };
             }
         }
 
         return result;
     }
+
+    /// <summary>Switched-off names per product, with the CMS names from before Umbraco 19 translated.</summary>
+    private Dictionary<string, IReadOnlyList<string>> ReadNames(
+        string key, Func<IReadOnlyList<string>?, IReadOnlyList<string>?> translateCms)
+    {
+        Dictionary<string, IReadOnlyList<string>> names = Read<Dictionary<string, IReadOnlyList<string>>>(key) ?? [];
+        if (names.TryGetValue(McpProducts.RequiredId, out IReadOnlyList<string>? cms) && translateCms(cms) is { } translated)
+        {
+            names[McpProducts.RequiredId] = translated;
+        }
+
+        return names;
+    }
+
+    private McpToolCatalogue? ReadCatalogue(string key) =>
+        Read<McpToolCatalogue>(key) is { Modules: not null } c ? RenamedCmsNames.WithoutReplacedGroups(c) : null;
 
     private T? Read<T>(string key)
         where T : class

@@ -5,7 +5,7 @@ export const cmsModule: McpProductModule = {
   displayName: "Umbraco CMS",
   toolPrefix: "cms--",
   packageName: "@umbraco-cms/mcp-dev",
-  expectedMajor: "18",
+  expectedMajor: "19",
   required: true,
   description: "Umbraco CMS: the site's content, structure, media, members and settings.",
   useWhen: [

@@ -1,11 +1,11 @@
-# Publishes umbrella-mcp (npm) and Umbraco.Community.Umbrella (NuGet) when v18/main has a version that is not on the
+# Publishes umbrella-mcp (npm) and Umbraco.Community.Umbrella (NuGet) when v19/main has a version that is not on the
 # registries yet. Both publish without stored keys (trusted publishing); the one-time setup is in docs/releasing.md.
 # The npm and NuGet trusted publisher settings name this file, so renaming it breaks publishing.
 name: Release
 
 on:
   push:
-    branches: [v18/main]
+    branches: [v19/main]
   workflow_dispatch: # retry from the Actions tab, for example after setting up trusted publishing
 
 concurrency:
@@ -18,7 +18,7 @@ permissions:
 jobs:
   version:
     name: version
-    if: github.ref == 'refs/heads/v18/main'
+    if: github.ref == 'refs/heads/v19/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
@@ -33,7 +33,10 @@ jobs:
           npm_version=$(node -p 'require("./npm/package.json").version')
           nuget_version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Umbraco.Mcp/Umbraco.Mcp.csproj)
           [ "$npm_version" = "$nuget_version" ] || { echo "::error::npm/package.json is $npm_version, Umbraco.Mcp.csproj is $nuget_version"; exit 1; }
-          # The pre-release label is the npm dist-tag (18.1.0-beta.1 -> beta), as in docs/releasing.md; stable -> latest.
+          # Another line's version must not be published from here: it would take npm's latest tag.
+          [ "${npm_version%%.*}" = 19 ] || { echo "::error::$npm_version is not a 19.x version"; exit 1; }
+          # The pre-release label is the npm dist-tag (19.1.0-beta.1 -> beta), as in docs/releasing.md. Stable versions go
+          # under latest: this is the newest line. v18/main publishes under sts-18 and v17/main under lts-17.
           label=$(sed -n 's/^[0-9.]*-\([a-z]*\).*/\1/p' <<<"$npm_version")
           echo "version=$npm_version" >> "$GITHUB_OUTPUT"
           echo "npm-tag=${label:-latest}" >> "$GITHUB_OUTPUT"
@@ -105,7 +108,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Pack
         run: dotnet pack src/Umbraco.Mcp/Umbraco.Mcp.csproj -c Release -o artifacts
       - name: NuGet login
@@ -135,6 +138,12 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "v$VERSION exists"; exit 0; fi
+          # Stable versions of this line are "Latest" on GitHub, as on npm. The notes start from the previous release of
+          # this line, or from the last 18.x for the first one, not from whichever release is newest.
           flags=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes)
-          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' | grep -vxF "v$VERSION" | sort -V || true)
+          previous=$(grep -E '^v19\.' <<<"$tags" | tail -n 1 || true)
+          if [ -z "$previous" ]; then previous=$(grep -E '^v18\.' <<<"$tags" | tail -n 1 || true); fi
+          if [ -n "$previous" ]; then flags+=(--notes-start-tag "$previous"); fi
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); else flags+=(--latest); fi
           gh release create "v$VERSION" "${flags[@]}"

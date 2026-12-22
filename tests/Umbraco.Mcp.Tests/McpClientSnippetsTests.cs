@@ -39,7 +39,7 @@ public class McpClientSnippetsTests
     public void Codex_plugin_commands_add_the_marketplace_install_and_export_settings()
     {
         const string expected =
-            "codex plugin marketplace add MarcusK00/Umbrella#v18/main\n" +
+            "codex plugin marketplace add MarcusK00/Umbrella#v19/main\n" +
             "codex plugin add umbrella@umbrella\n" +
             "export UMBRACO_BASE_URL=https://localhost:44399\n" +
             "export UMBRACO_CLIENT_ID=umbraco-back-office-mcp\n" +
@@ -55,7 +55,7 @@ public class McpClientSnippetsTests
     public void Antigravity_plugin_command_installs_from_github_and_lists_settings()
     {
         const string expected =
-            "agy plugin install https://github.com/MarcusK00/Umbrella/tree/v18/main/plugins/umbrella\n" +
+            "agy plugin install https://github.com/MarcusK00/Umbrella/tree/v19/main/plugins/umbrella\n" +
             "# Enable the plugin in Customizations → Installed (or /plugin) and enter:\n" +
             "# UMBRACO_BASE_URL=https://localhost:44399\n" +
             "# UMBRACO_CLIENT_ID=umbraco-back-office-mcp\n" +
@@ -71,7 +71,7 @@ public class McpClientSnippetsTests
     public void Plugin_commands_add_the_marketplace_and_install_with_the_site_and_client_id()
     {
         const string expected =
-            "claude plugin marketplace add MarcusK00/Umbrella#v18/main\n" +
+            "claude plugin marketplace add MarcusK00/Umbrella#v19/main\n" +
             "claude plugin install umbrella@umbrella --config base_url=https://localhost:44399 --config client_id=umbraco-back-office-mcp --config tls_reject_unauthorized=0";
         string remote = Get("claude-code-plugin", Remote).Content;
 

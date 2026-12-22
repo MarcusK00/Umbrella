@@ -1,7 +1,7 @@
 const API_BASE = "/umbraco/management/api/v1/mcp/";
 
 /**
- * Calls the add-on's management API as the signed-in backoffice user.
+ * Calls the add-on's management API as the signed-in backoffice user, by its cookie.
  * `path` is the part after `/umbraco/management/api/v1/mcp/`, for example "overview".
  * Returns the parsed JSON, or null for 204. Throws with the problem's detail, or "HTTP <status>".
  */
@@ -10,10 +10,7 @@ export async function request(auth, method, path, body) {
   const response = await fetch(`${config.base}${API_BASE}${path}`, {
     method,
     credentials: config.credentials,
-    headers: {
-      Authorization: `Bearer ${await config.token()}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
+    headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {

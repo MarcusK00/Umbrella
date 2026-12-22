@@ -11,7 +11,7 @@
     {
       "name": "umbrella",
       "source": "./plugins/umbrella",
-      "description": "Connects Claude Code to an Umbraco 18 site through the umbrella-mcp server. Asks for the site address, the API user's client id and its client secret when you install it."
+      "description": "Connects Claude Code to an Umbraco 19 site through the umbrella-mcp server. Asks for the site address, the API user's client id and its client secret when you install it."
     }
   ]
 }
