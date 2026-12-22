@@ -50,7 +50,7 @@ export function installedPackageVersion(
 
 /**
  * Returns an issue message when the installed product package is for another Umbraco major than this server
- * (for example a checkout whose node_modules still holds the v18 packages), else null. Such a package's tools
+ * (for example a checkout whose node_modules still holds another line's packages), else null. Such a package's tools
  * describe another API version, so calls fail in ways that look like product bugs. An unreadable version passes.
  */
 export function checkPackageMajor(
