@@ -1,8 +1,8 @@
 {
   "name": "umbrella",
   "displayName": "Umbrella for Umbraco",
-  "version": "18.1.7",
-  "description": "Connects Claude Code to an Umbraco 18 site through the umbrella-mcp server: the CMS tools, plus Forms, Automate and Engage when the site has them.",
+  "version": "19.0.0",
+  "description": "Connects Claude Code to an Umbraco 19 site through the umbrella-mcp server: the CMS tools, plus Forms, Automate and Engage when the site has them.",
   "author": {
     "name": "MarcusK00",
     "url": "https://github.com/MarcusK00"
