@@ -50,7 +50,7 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
     public void SetOffModules(IReadOnlyList<string> moduleIds) =>
         keyValues.SetValue(OffKey, JsonSerializer.Serialize(moduleIds, Json));
 
-    public McpToolCatalogue GetCatalogue() => Read<McpToolCatalogue>(CatalogueKey) is { Modules: not null } c ? c : McpToolCatalogue.Empty;
+    public McpToolCatalogue GetCatalogue() => ReadCatalogue(CatalogueKey) ?? McpToolCatalogue.Empty;
 
     public void MergeCatalogue(McpCatalogueReport report, DateTimeOffset at) => Merge(report, at, null);
 
@@ -103,8 +103,7 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
         return result;
     }
 
-    public McpToolCatalogue? GetUserCatalogue(Guid userKey) =>
-        Read<McpToolCatalogue>(UserCatalogueKeyPrefix + userKey.ToString("D")) is { Modules: not null } c ? c : null;
+    public McpToolCatalogue? GetUserCatalogue(Guid userKey) => ReadCatalogue(UserCatalogueKeyPrefix + userKey.ToString("D"));
 
     public void SetUserCatalogue(Guid userKey, McpCatalogueReport report, DateTimeOffset at)
     {
@@ -168,6 +167,9 @@ public sealed class KeyValueMcpToolSettingsStore(IKeyValueService keyValues, ILo
 
         return names;
     }
+
+    private McpToolCatalogue? ReadCatalogue(string key) =>
+        Read<McpToolCatalogue>(key) is { Modules: not null } c ? RenamedCmsNames.WithoutReplacedGroups(c) : null;
 
     private T? Read<T>(string key)
         where T : class
