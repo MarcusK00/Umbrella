@@ -34,7 +34,7 @@ jobs:
           nuget_version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Umbraco.Mcp/Umbraco.Mcp.csproj)
           [ "$npm_version" = "$nuget_version" ] || { echo "::error::npm/package.json is $npm_version, Umbraco.Mcp.csproj is $nuget_version"; exit 1; }
           # The pre-release label is the npm dist-tag (17.0.0-alpha.8 -> alpha), as in docs/releasing.md. Stable versions of
-          # this line go under lts-<major> (17.0.2 -> lts-17): latest belongs to the newest line, Umbraco 18 on v18/main.
+          # this line go under lts-<major> (17.0.2 -> lts-17): latest belongs to the newest line, Umbraco 19 on v19/main.
           label=$(sed -n 's/^[0-9.]*-\([a-z]*\).*/\1/p' <<<"$npm_version")
           major=${npm_version%%.*}
           echo "version=$npm_version" >> "$GITHUB_OUTPUT"
@@ -137,7 +137,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "v$VERSION exists"; exit 0; fi
-          # "Latest" on GitHub belongs to the newest line (Umbraco 18, v18/main), as npm's latest tag does. The notes start
+          # "Latest" on GitHub belongs to the newest line (Umbraco 19, v19/main), as npm's latest tag does. The notes start
           # from the previous release of this line, not from whichever release is newest.
           flags=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest=false)
           previous=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v17\.' | grep -vxF "v$VERSION" | sort -V | tail -n 1 || true)

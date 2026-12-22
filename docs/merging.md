@@ -8,6 +8,18 @@
 
 A push to `v17/main` with a version that npm or NuGet doesn't have yet also runs `.github/workflows/release.yml`, which runs these checks again and then publishes both packages ([releasing.md](releasing.md)). Merging a version bump into `v17/main` is a release.
 
+## Release lines
+
+Each supported Umbraco major has its own branches, and all three lines get product updates and fixes:
+
+| Umbraco | Branches | Umbrella | npm tag |
+|---|---|---|---|
+| 19 | `v19/dev`, `v19/main` | 19.x | `latest` |
+| 18 | `v18/dev`, `v18/main` | 18.x | `sts-18` |
+| 17 | `v17/dev`, `v17/main` | 17.x | `lts-17` |
+
+Each branch carries its own copy of the workflows, so the checks and releases above apply per line. A change that several lines need lands on the oldest of them first and is then cherry-picked to each newer line, with one PR per line. Never merge a newer line into an older one.
+
 | Check | Runs | Does not cover |
 |---|---|---|
 | `dotnet` | `dotnet test Umbraco.Mcp.slnx`, which also builds the demo site | Running the site |
@@ -40,7 +52,7 @@ docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.7   # the w
 
 ## Branch protection
 
-Set once, by hand, in GitHub → Settings → Branches (or Rules → Rulesets) for both `v17/dev` and `v17/main`:
+Set once, by hand, in GitHub → Settings → Branches (or Rules → Rulesets) for the `dev` and `main` branch of every line (`v17/*`, `v18/*` and `v19/*`):
 
 - Require a pull request before merging.
 - Require status checks to pass: `dotnet`, `npm`, `guards`, `workflows`. They only appear in the picker after the workflow has run once.
