@@ -98,6 +98,13 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
             .FirstOrDefault());
     }
 
+    public RewindChange? GetChange(Guid sessionId, Guid changeId) =>
+        Read(scope => scope.Database
+            .Fetch<RewindChangeDto>(Changes(scope)
+                .Where<RewindChangeDto>(x => x.Id == changeId && x.SessionId == sessionId))
+            .Select(ToChange)
+            .FirstOrDefault());
+
     public IReadOnlyList<RewindChange> GetChanges(Guid sessionId) =>
         Read(scope => scope.Database
             .Fetch<RewindChangeDto>(Changes(scope)

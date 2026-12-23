@@ -22,7 +22,10 @@ public class McpSessionsControllerTests
     private const string Secret = "the-snapshot-only-value";
 
     private static readonly DateTime Start = new(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc);
-    private static readonly McpApiUserInfo Claude = new(Guid.NewGuid(), "Claude", UserState.Active, ["claude-mcp"]);
+    private const int ClaudeId = 42;
+
+    private static readonly McpApiUserInfo Claude =
+        new(Guid.NewGuid(), "Claude", UserState.Active, ["claude-mcp"], Id: ClaudeId);
 
     private sealed class FakeUndo : IRewindUndoService
     {
@@ -325,18 +328,38 @@ public class McpSessionsControllerTests
             Is.EqualTo(((DateTime?)Start.AddHours(1), "Admin", "The item could not be read.")));
     }
 
-    [Test]
-    public async Task Session_details_mark_a_by_that_is_the_sessions_own_API_user()
+    // The writer's id decides where the status has one; only a name is stored for who edited in between.
+    [TestCase(RewindBlock.EditedSince, "Claude", ClaudeId, true)]
+    [TestCase(RewindBlock.EditedSince, "Claude", 7, false)]
+    [TestCase(RewindBlock.EditedSince, "Claude renamed", ClaudeId, true)]
+    [TestCase(RewindBlock.HoldsOthersItems, "Claude", ClaudeId, true)]
+    [TestCase(RewindBlock.HoldsOthersItems, "Claude", 7, false)]
+    [TestCase(RewindBlock.HoldsOthersItems, "Claude", null, true)]
+    [TestCase(RewindBlock.HoldsOthersItems, "Anna", null, false)]
+    [TestCase(RewindBlock.EditedInBetween, "Claude", null, true)]
+    [TestCase(RewindBlock.EditedInBetween, "Anna", null, false)]
+    [TestCase(RewindBlock.AlreadyUndone, "Claude", null, false)]
+    [TestCase(RewindBlock.None, null, null, false)]
+    public async Task Session_details_mark_a_by_that_is_the_sessions_own_API_user(
+        RewindBlock block,
+        string? by,
+        int? byUserId,
+        bool expected)
     {
-        _undo.Statuses =
-        [
-            new RewindStatus(Change(), RewindBlock.EditedSince, "Claude", RewindLive.None),
-            new RewindStatus(Change(), RewindBlock.None, null, RewindLive.None),
-        ];
+        _undo.Statuses = [new RewindStatus(Change(), block, by, RewindLive.None, ByUserId: byUserId)];
 
         McpSessionDetails details = Value<McpSessionDetails>(await Controller().GetSession(_session));
 
-        Assert.That(details.Changes.Select(change => change.ByIsSession), Is.EqualTo(new[] { true, false }));
+        Assert.That(details.Changes.Single().ByIsSession, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Compare_asks_for_the_one_change()
+    {
+        RewindChange change = Edited();
+
+        Assert.That(Status(await Controller().Compare(_session, change.Id)), Is.EqualTo(200));
+        Assert.That(_repository.ChangeLists, Is.Zero);
     }
 
     [Test]
@@ -362,7 +385,7 @@ public class McpSessionsControllerTests
         Assert.That(comparison.Name, Is.EqualTo("Page now"));
         Assert.That(
             comparison.Differences,
-            Is.EqualTo(new[] { new RewindDifference("draft", "title", null, null, "old", "new", false) }));
+            Is.EqualTo(new[] { new RewindDifference("draft", "title", true, null, null, "old", "new", false) }));
     }
 
     [Test]

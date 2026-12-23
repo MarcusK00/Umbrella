@@ -24,6 +24,9 @@ public interface IRewindRepository
     /// <summary>The session's change for this item, or null.</summary>
     RewindChange? FindChange(Guid sessionId, RewindItemType type, Guid itemKey);
 
+    /// <summary>The change with this id, or null when the session doesn't have it.</summary>
+    RewindChange? GetChange(Guid sessionId, Guid changeId);
+
     /// <summary>The session's changes, oldest first.</summary>
     IReadOnlyList<RewindChange> GetChanges(Guid sessionId);
 

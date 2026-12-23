@@ -52,7 +52,7 @@ public sealed class RewindCallerProvider(
             catch (Exception ex)
             {
                 // Somebody may be there, so this isn't background work.
-                logger.LogWarning(ex, "Rewind could not read the calling user.");
+                logger.LogWarning("Rewind could not read the calling user. {Failure}", RewindLog.Describe(ex));
                 return true;
             }
         }
@@ -76,7 +76,9 @@ public sealed class RewindCallerProvider(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Rewind could not tell who is calling. The change is not recorded.");
+            logger.LogWarning(
+                "Rewind could not tell who is calling. The change is not recorded. {Failure}",
+                RewindLog.Describe(ex));
             return null;
         }
     }
@@ -91,7 +93,9 @@ public sealed class RewindCallerProvider(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Rewind could not tell who wrote an item. The change is not recorded.");
+            logger.LogWarning(
+                "Rewind could not tell who wrote an item. The change is not recorded. {Failure}",
+                RewindLog.Describe(ex));
             return null;
         }
     }

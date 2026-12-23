@@ -20,9 +20,16 @@ public sealed record RewindOutcome(
 
 /// <summary>
 /// Whether an entry can be undone now, and what that would do to the live site. An <paramref name="Error"/> means the
-/// item couldn't be looked at.
+/// item couldn't be looked at. <paramref name="ByUserId"/> is who <paramref name="By"/> names, where that was read from
+/// an item and not kept as a name alone.
 /// </summary>
-public sealed record RewindStatus(RewindChange Change, RewindBlock Block, string? By, RewindLive Live, string? Error = null);
+public sealed record RewindStatus(
+    RewindChange Change,
+    RewindBlock Block,
+    string? By,
+    RewindLive Live,
+    string? Error = null,
+    int? ByUserId = null);
 
 /// <summary>What an undo did, entry by entry.</summary>
 public sealed record RewindUndoResult(
@@ -71,9 +78,9 @@ public sealed class RewindUndoService(
         }
 
         IReadOnlyList<RewindChange> changes = repository.GetChanges(sessionId);
-        // The items as they are, and as the steps looked at so far would leave them.
-        var stored = new RewindView(content, logger);
-        var ahead = new RewindView(content, logger);
+        // The items as they are, and as the steps looked at so far would leave them. Nothing is written here.
+        var stored = new RewindView(content, logger, Items(changes));
+        var ahead = new RewindView(content, logger, Items(changes));
         var done = new HashSet<Guid>();
         var others = new RewindOthers(ahead, changes, done, new Dictionary<(RewindItemType, Guid), DateTime>());
         IReadOnlyDictionary<Guid, RewindCurrent> current = ReadAll(ahead, changes);
@@ -95,8 +102,9 @@ public sealed class RewindUndoService(
 
                 var known = current.ContainsKey(change.ItemKey);
                 RewindCurrent? item = known ? ahead.Get(change.ItemType, change.ItemKey) : null;
-                (RewindBlock block, string? by) = Check(change, item, ahead, others, force: false);
-                statuses[change.Id] = new RewindStatus(change, block, by, Live(change, block, current, stored));
+                (RewindBlock block, string? by, int? byUserId) = Check(change, item, ahead, others, force: false);
+                statuses[change.Id] =
+                    new RewindStatus(change, block, by, Live(change, block, current, stored), ByUserId: byUserId);
                 if (block == RewindBlock.ParentGone)
                 {
                     continue;
@@ -220,7 +228,8 @@ public sealed class RewindUndoService(
         {
             using (IRewindItemScope scope = content.Lock(change.ItemType))
             {
-                var view = new RewindView(content, logger);
+                // Only for what is read before this attempt writes.
+                var view = new RewindView(content, logger, Items(run.Session));
                 RewindCurrent? current = view.Get(change.ItemType, change.ItemKey);
                 if (view.Errors.TryGetValue((change.ItemType, change.ItemKey), out var unreadable))
                 {
@@ -228,7 +237,7 @@ public sealed class RewindUndoService(
                 }
 
                 var others = new RewindOthers(view, run.Session, run.Undone, run.UpdatedBefore);
-                (RewindBlock block, string? by) = Check(change, current, view, others, run.Force);
+                (RewindBlock block, string? by, _) = Check(change, current, view, others, run.Force);
                 if (block != RewindBlock.None || current is null)
                 {
                     scope.Complete();
@@ -259,6 +268,8 @@ public sealed class RewindUndoService(
                     Remember(run, view, change, current);
                 }
 
+                // From here on things are written, so what the view has read no longer holds.
+                view.Retire();
                 string? error = null;
                 if (write && created)
                 {
@@ -302,7 +313,9 @@ public sealed class RewindUndoService(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not undo the change to {Type} {Key}.", change.ItemType, change.ItemKey);
+            logger.LogError(
+                "Rewind could not undo the change to {Type} {Key}. {Failure}",
+                change.ItemType, change.ItemKey, RewindLog.Describe(ex));
             if (completed && (!wrote || Landed(change, left)))
             {
                 run.Undone.Add(change.Id);
@@ -311,11 +324,11 @@ public sealed class RewindUndoService(
                     change.Name,
                     RewindBlock.None,
                     null,
-                    $"The item was undone, but then this failed: {ex.Message}",
+                    $"The item was undone, but then something failed ({ex.GetType().Name}).",
                     skipped);
             }
 
-            return Failed(change, ex.Message);
+            return Failed(change, $"The item could not be undone ({ex.GetType().Name}).");
         }
     }
 
@@ -344,15 +357,19 @@ public sealed class RewindUndoService(
         }
     }
 
+    // The items whose whole state is compared; a view reads the others without their published template.
+    private static IEnumerable<(RewindItemType, Guid)> Items(IEnumerable<RewindChange> changes) =>
+        changes.Select(change => (change.ItemType, change.ItemKey));
+
     // The planner's answer for one item.
-    private static (RewindBlock Block, string? By) Check(
+    private static (RewindBlock Block, string? By, int? ByUserId) Check(
         RewindChange change,
         RewindCurrent? current,
         RewindView view,
         RewindOthers others,
         bool force)
     {
-        (bool holds, string? holder) = others.Held(change, current);
+        (bool holds, string? holder, int? holderId) = others.Held(change, current);
         var parentAvailable = current is null || ParentAvailable(change, current, view);
         var inBin = current is not null && change.What.HasFlag(RewindWhat.Created) && others.InBin(change, current);
         RewindBlock block = RewindUndoPlanner.Check(change, current, holds, parentAvailable, inBin);
@@ -368,16 +385,16 @@ public sealed class RewindUndoService(
                 inBin);
         }
 
-        var by = block switch
+        (string? by, int? byUserId) = block switch
         {
-            RewindBlock.AlreadyUndone => change.UndoneBy,
-            RewindBlock.EditedSince => current?.WriterName,
-            RewindBlock.EditedInBetween => change.EditedInBetweenBy,
-            RewindBlock.HoldsOthersItems => holder,
-            _ => null,
+            RewindBlock.AlreadyUndone => (change.UndoneBy, null),
+            RewindBlock.EditedSince => (current?.WriterName, current?.WriterId),
+            RewindBlock.EditedInBetween => (change.EditedInBetweenBy, null),
+            RewindBlock.HoldsOthersItems => (holder, holderId),
+            _ => ((string?)null, (int?)null),
         };
 
-        return (block, by);
+        return (block, by, byUserId);
     }
 
     private static bool ParentAvailable(RewindChange change, RewindCurrent current, RewindView view)

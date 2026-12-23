@@ -101,16 +101,16 @@ public sealed class McpSessionsController(
             return NotFound();
         }
 
-        var name = (await apiUsers.GetAsync(session.UserKey))?.Name;
+        McpApiUserInfo? user = await apiUsers.GetAsync(session.UserKey);
         return Ok(new McpSessionDetails(
             session.Id,
             session.UserKey,
-            name ?? DeletedUser,
+            user?.Name ?? DeletedUser,
             session.ClientName,
             session.FirstChange,
             session.LastChange,
             session.Incomplete,
-            statuses.Select(status => McpSessionChange.From(status, name)).ToList()));
+            statuses.Select(status => McpSessionChange.From(status, user)).ToList()));
     }
 
     /// <summary>
@@ -129,8 +129,7 @@ public sealed class McpSessionsController(
             return StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        if (!repository.IsReady
-            || repository.GetChanges(id).FirstOrDefault(change => change.Id == changeId) is not { } found)
+        if (!repository.IsReady || repository.GetChange(id, changeId) is not { } found)
         {
             return NotFound();
         }

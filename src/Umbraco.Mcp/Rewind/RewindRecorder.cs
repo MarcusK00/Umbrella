@@ -127,7 +127,9 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not record a change to {Type}. The save goes on.", type);
+            logger.LogError(
+                "Rewind could not record a change to {Type}. The save goes on. {Failure}",
+                type, RewindLog.Describe(ex));
         }
     }
 
@@ -166,7 +168,7 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not record a background publish.");
+            logger.LogError("Rewind could not record a background publish. {Failure}", RewindLog.Describe(ex));
         }
     }
 
@@ -189,7 +191,7 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not record a change to {Type}.", type);
+            logger.LogError("Rewind could not record a change to {Type}. {Failure}", type, RewindLog.Describe(ex));
         }
     }
 
@@ -218,7 +220,9 @@ public sealed class RewindRecorder(
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Rewind could not forget the deleted {Type} {Key}.", type, key);
+                    logger.LogError(
+                        "Rewind could not forget the deleted {Type} {Key}. {Failure}",
+                        type, key, RewindLog.Describe(ex));
                 }
             }
 
@@ -244,7 +248,7 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not record a delete of {Type}.", type);
+            logger.LogError("Rewind could not record a delete of {Type}. {Failure}", type, RewindLog.Describe(ex));
         }
     }
 
@@ -275,7 +279,7 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not close session {Session}.", sessionId);
+            logger.LogError("Rewind could not close session {Session}. {Failure}", sessionId, RewindLog.Describe(ex));
             return false;
         }
     }
@@ -308,7 +312,9 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not mark {Type} {Key} as undone.", type, itemKey);
+            logger.LogError(
+                "Rewind could not mark {Type} {Key} as undone. {Failure}",
+                type, itemKey, RewindLog.Describe(ex));
             return false;
         }
     }
@@ -322,7 +328,9 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not read {Type} before a save. The save goes on.", type);
+            logger.LogError(
+                "Rewind could not read {Type} before a save. The save goes on. {Failure}",
+                type, RewindLog.Describe(ex));
         }
 
         foreach (Guid key in keys)
@@ -422,7 +430,7 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not record a save.");
+            logger.LogError("Rewind could not record a save. {Failure}", RewindLog.Describe(ex));
         }
     }
 
@@ -435,7 +443,9 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not tell whether {Type} {Key} was written.", type, key);
+            logger.LogError(
+                "Rewind could not tell whether {Type} {Key} was written. {Failure}",
+                type, key, RewindLog.Describe(ex));
             return true;
         }
     }
@@ -461,7 +471,7 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not drop a save that was rolled back.");
+            logger.LogError("Rewind could not drop a save that was rolled back. {Failure}", RewindLog.Describe(ex));
         }
     }
 
@@ -506,7 +516,9 @@ public sealed class RewindRecorder(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Rewind could not read {Type} after a save.", type.Key);
+                logger.LogError(
+                    "Rewind could not read {Type} after a save. {Failure}",
+                    type.Key, RewindLog.Describe(ex));
                 incomplete = true;
             }
         }
@@ -562,7 +574,9 @@ public sealed class RewindRecorder(
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Rewind could not update the change to {Type} {Key}.", item.Type, item.Key);
+                    logger.LogError(
+                        "Rewind could not update the change to {Type} {Key}. {Failure}",
+                        item.Type, item.Key, RewindLog.Describe(ex));
                 }
             }
         }
@@ -647,7 +661,9 @@ public sealed class RewindRecorder(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Rewind could not store a change to {Type} {Key}.", item.Type, item.Key);
+                logger.LogError(
+                    "Rewind could not store a change to {Type} {Key}. {Failure}",
+                    item.Type, item.Key, RewindLog.Describe(ex));
                 incomplete = true;
             }
         }
@@ -663,7 +679,9 @@ public sealed class RewindRecorder(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not mark session {Session} as incomplete.", session.Id);
+            logger.LogError(
+                "Rewind could not mark session {Session} as incomplete. {Failure}",
+                session.Id, RewindLog.Describe(ex));
         }
     }
 

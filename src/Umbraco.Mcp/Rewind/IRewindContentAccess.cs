@@ -39,9 +39,14 @@ public interface IRewindContentAccess
 {
     /// <summary>
     /// The stored items with these keys, by key; a key without an item is left out. It only reads, so it can be called
-    /// while a save is still running, when it gives the items as they were before the save.
+    /// while a save is still running, when it gives the items as they were before the save. Without
+    /// <paramref name="publishedTemplate"/> the published template isn't looked up and is left empty: such a state must
+    /// not be compared as a whole.
     /// </summary>
-    IReadOnlyDictionary<Guid, RewindCurrent> Read(RewindItemType type, IReadOnlyCollection<Guid> keys);
+    IReadOnlyDictionary<Guid, RewindCurrent> Read(
+        RewindItemType type,
+        IReadOnlyCollection<Guid> keys,
+        bool publishedTemplate = true);
 
     /// <summary>
     /// Opens a transaction that holds the write lock of the type's tree, so nobody else saves between what is read and

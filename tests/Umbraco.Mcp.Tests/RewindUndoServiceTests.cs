@@ -108,6 +108,77 @@ public partial class RewindUndoServiceTests
         return change;
     }
 
+    [Test]
+    public async Task The_status_carries_the_id_of_the_writer_it_names()
+    {
+        var change = Edited();
+        _content.Items[(Document, change.ItemKey)] = new RewindCurrent(State("Anna's"), "Page", 7, "Anna", 1);
+
+        RewindStatus status = (await _service.GetStatusAsync(SessionId))!.Single();
+
+        Assert.That((status.Block, status.By, status.ByUserId), Is.EqualTo((RewindBlock.EditedSince, "Anna", (int?)7)));
+    }
+
+    // A second writer between two attempts: every attempt reads for itself.
+    [Test]
+    public async Task What_somebody_writes_while_the_undo_runs_is_seen()
+    {
+        var first = Edited();
+        var second = Edited();
+        _content.OnWrite = key =>
+        {
+            Guid other = key == first.ItemKey ? second.ItemKey : first.ItemKey;
+            _content.Items[(Document, other)] = _content.Items[(Document, other)] with
+            {
+                State = State("Anna's"),
+                WriterName = "Anna",
+            };
+            _content.OnWrite = null;
+        };
+
+        RewindUndoResult result = (await Undo())!;
+
+        Assert.That(result.Undone, Has.Count.EqualTo(1));
+        Assert.That((result.Skipped.Single().Block, result.Skipped.Single().By), Is.EqualTo((RewindBlock.EditedSince, "Anna")));
+    }
+
+    [Test]
+    public async Task A_session_under_the_same_pages_reads_each_of_them_once_per_view()
+    {
+        Guid top = Put(State("old", "old"));
+        Guid middle = Put(State("old", "old", parent: top));
+        for (var i = 0; i < 20; i++)
+        {
+            Guid key = Put(State("new", "new", parent: middle));
+            Changed(key, State("old", "old", parent: middle), State("new", "new", parent: middle));
+        }
+
+        var statuses = await _service.GetStatusAsync(SessionId);
+
+        Assert.That(statuses!.Select(s => s.Block), Is.All.EqualTo(RewindBlock.None));
+        // One view for the items as they are and one for them as the steps would leave them.
+        Assert.That(_content.ReadKeys.Count(read => read.Key == top), Is.InRange(1, 2));
+        Assert.That(_content.ReadKeys.Count(read => read.Key == middle), Is.InRange(1, 2));
+        Assert.That(_content.ParentChecks, Has.Count.LessThanOrEqualTo(2));
+    }
+
+    // Unpublishing looks at everything below, where only the items the session changed are compared.
+    [Test]
+    public async Task Pages_the_session_didnt_change_are_read_without_their_published_template()
+    {
+        Guid page = Put(State("new", "new"));
+        Changed(page, State("new"), State("new", "new"), RewindWhat.Published);
+        Guid changed = Put(State("new", "new", parent: page) with { PublishedTemplateId = 3 });
+        Changed(changed, null, State("new", "new", parent: page) with { PublishedTemplateId = 3 });
+        Guid untouched = Put(State("x", "x", parent: page) with { PublishedTemplateId = 3 });
+
+        var statuses = await _service.GetStatusAsync(SessionId);
+
+        Assert.That(statuses!.Select(s => s.Block), Is.All.EqualTo(RewindBlock.None));
+        Assert.That(_content.ReadKeys.Where(read => read.Key == untouched).Select(read => read.Template), Is.Not.Empty.And.All.False);
+        Assert.That(_content.ReadKeys.Where(read => read.Key == changed).Select(read => read.Template), Is.Not.Empty.And.All.True);
+    }
+
     private RewindChange Edited(string from = "old", string to = "new")
     {
         Guid key = Put(State(to));
@@ -416,7 +487,7 @@ public partial class RewindUndoServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.Failed.Single().Error, Is.EqualTo("Parent does not exist or is trashed."));
+            Assert.That(result.Failed.Single().Error, Is.EqualTo("The item could not be undone (InvalidOperationException)."));
             Assert.That(Ids(result.Undone), Is.EqualTo(new[] { other.Id }));
             Assert.That(_content.OpenScopes, Is.Zero);
         });

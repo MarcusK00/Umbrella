@@ -41,11 +41,18 @@ public class RewindDifferencesTests
     private static IReadOnlyList<RewindDifference> Between(RewindState before, RewindState now) =>
         RewindDifferences.Between(before, now, id => $"template {id}", key => $"parent {key}");
 
+    // What isn't a property, and what is.
     private static RewindDifference Draft(string field, string? before, string? now, string? culture = null) =>
-        new("draft", field, culture, null, before, now, false);
+        new("draft", field, false, culture, null, before, now, false);
 
     private static RewindDifference Published(string field, string? before, string? now, string? culture = null) =>
-        new("published", field, culture, null, before, now, false);
+        new("published", field, false, culture, null, before, now, false);
+
+    private static RewindDifference DraftValue(string alias, string? before, string? now, string? culture = null) =>
+        new("draft", alias, true, culture, null, before, now, false);
+
+    private static RewindDifference PublishedValue(string alias, string? before, string? now, string? culture = null) =>
+        new("published", alias, true, culture, null, before, now, false);
 
     [Test]
     public void The_same_state_has_no_differences()
@@ -97,10 +104,10 @@ public class RewindDifferencesTests
 
         Assert.That(Between(before, now), Is.EqualTo(new[]
         {
-            Draft("added", null, "new here"),
-            Draft("gone", "was here", null),
-            Draft("title", "Hi", "Hello", "en-US"),
-            new RewindDifference("draft", "title", "en-US", "vip", "Hi, you", "Hello, you", false),
+            DraftValue("added", null, "new here"),
+            DraftValue("gone", "was here", null),
+            DraftValue("title", "Hi", "Hello", "en-US"),
+            new RewindDifference("draft", "title", true, "en-US", "vip", "Hi, you", "Hello, you", false),
         }));
     }
 
@@ -144,7 +151,7 @@ public class RewindDifferencesTests
         RewindState before = State(template: 1, values: Value("title", "a", "left over"));
         RewindState now = State(template: 1, values: Value("title", "b"));
 
-        Assert.That(Between(before, now), Is.EqualTo(new[] { Draft("title", "a", "b") }));
+        Assert.That(Between(before, now), Is.EqualTo(new[] { DraftValue("title", "a", "b") }));
     }
 
     [Test]
@@ -159,7 +166,7 @@ public class RewindDifferencesTests
             Published("published", "false", "true"),
             Published("name", null, "Page"),
             Published("template", null, "template 1"),
-            Published("title", null, "a"),
+            PublishedValue("title", null, "a"),
         }));
     }
 
@@ -179,7 +186,7 @@ public class RewindDifferencesTests
         {
             Published("published", "true", "false", "da-DK"),
             Published("name", "Side", null, "da-DK"),
-            Published("title", "Hej", null, "da-DK"),
+            PublishedValue("title", "Hej", null, "da-DK"),
         }));
     }
 
@@ -210,6 +217,19 @@ public class RewindDifferencesTests
         var start = new string('a', 20_000);
 
         Assert.That(Between(State(values: Value("text", start + "x")), State(values: Value("text", start + "y"))), Has.Count.EqualTo(1));
+    }
+
+    [TestCase("name")]
+    [TestCase("template")]
+    [TestCase("parent")]
+    [TestCase("published")]
+    public void A_property_with_the_alias_of_a_fixed_field_is_told_apart(string alias)
+    {
+        var differences = Between(
+            State("Old", values: Value(alias, "old value")),
+            State("New", values: Value(alias, "new value")));
+
+        Assert.That(differences, Is.EqualTo(new[] { Draft("name", "Old", "New"), DraftValue(alias, "old value", "new value") }));
     }
 
     [Test]

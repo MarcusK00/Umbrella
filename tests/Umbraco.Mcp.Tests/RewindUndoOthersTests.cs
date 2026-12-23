@@ -41,12 +41,15 @@ public partial class RewindUndoServiceTests
     public async Task Unpublishing_is_refused_when_someone_published_a_subpage_since()
     {
         var (page, change) = PublishedByTheSession();
-        Put(State(published: "theirs", parent: page), "Anna", publishedAt: Later, created: Later);
+        Guid theirs = Put(State(published: "theirs", parent: page), "Anna", publishedAt: Later, created: Later);
+        _content.Items[(Document, theirs)] = _content.Items[(Document, theirs)] with { WriterId = 9 };
+        var holder = (await Status())[change.Id].ByUserId;
 
         var (status, skipped) = await Both(change);
 
         Assert.Multiple(() =>
         {
+            Assert.That(holder, Is.EqualTo(9));
             Assert.That(status, Is.EqualTo(RewindBlock.HoldsOthersItems));
             Assert.That(skipped?.Block, Is.EqualTo(RewindBlock.HoldsOthersItems));
             Assert.That(skipped?.By, Is.EqualTo("Anna"));
@@ -213,7 +216,7 @@ public partial class RewindUndoServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Undone, Is.Empty);
-            Assert.That(result.Failed.Single().Error, Does.Contain("commit failed"));
+            Assert.That(result.Failed.Single().Error, Is.EqualTo("The item could not be undone (InvalidOperationException)."));
             Assert.That(Entry(change).UndoneAt, Is.Null);
         });
     }
@@ -229,7 +232,9 @@ public partial class RewindUndoServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(Ids(result.Undone), Is.EqualTo(new[] { change.Id }));
-            Assert.That(result.Undone.Single().Error, Does.Contain("after commit failed"));
+            Assert.That(
+                result.Undone.Single().Error,
+                Is.EqualTo("The item was undone, but then something failed (InvalidOperationException)."));
             Assert.That(Entry(change).UndoneAt, Is.Not.Null);
         });
     }
@@ -309,10 +314,10 @@ public partial class RewindUndoServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(status[broken.Id].Error, Does.Contain("Broken value."));
+            Assert.That(status[broken.Id].Error, Is.EqualTo("The item could not be read (InvalidOperationException)."));
             Assert.That(status[fine.Id].Block, Is.EqualTo(RewindBlock.None));
             Assert.That(result.Failed.Single().ChangeId, Is.EqualTo(broken.Id));
-            Assert.That(result.Failed.Single().Error, Does.Contain("Broken value."));
+            Assert.That(result.Failed.Single().Error, Is.EqualTo("The item could not be read (InvalidOperationException)."));
             Assert.That(Ids(result.Undone), Is.EqualTo(new[] { fine.Id }));
         });
     }

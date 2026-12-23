@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Security.Claims;
+using Microsoft.Extensions.Logging;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security;
@@ -282,7 +283,18 @@ internal sealed class FakeRewindRepository : IRewindRepository
     public RewindChange? FindChange(Guid sessionId, RewindItemType type, Guid itemKey) =>
         Changes.Values.FirstOrDefault(c => c.SessionId == sessionId && c.ItemType == type && c.ItemKey == itemKey);
 
-    public IReadOnlyList<RewindChange> GetChanges(Guid sessionId) =>
+    public int ChangeLists { get; private set; }
+
+    public RewindChange? GetChange(Guid sessionId, Guid changeId) =>
+        Changes.GetValueOrDefault(changeId) is { } change && change.SessionId == sessionId ? change : null;
+
+    public IReadOnlyList<RewindChange> GetChanges(Guid sessionId)
+    {
+        ChangeLists++;
+        return ListChanges(sessionId);
+    }
+
+    private IReadOnlyList<RewindChange> ListChanges(Guid sessionId) =>
         Changes.Values.Where(c => c.SessionId == sessionId).OrderBy(c => c.FirstAt).ThenBy(c => c.Id).ToList();
 
     public void SaveChange(RewindChange change)
@@ -354,9 +366,20 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
 
     public int Reads { get; private set; }
 
-    public IReadOnlyDictionary<Guid, RewindCurrent> Read(RewindItemType type, IReadOnlyCollection<Guid> keys)
+    /// <summary>Every item asked for, and whether with its published template.</summary>
+    public List<(Guid Key, bool Template)> ReadKeys { get; } = [];
+
+    public List<Guid> DescendantReads { get; } = [];
+
+    public List<Guid?> ParentChecks { get; } = [];
+
+    public IReadOnlyDictionary<Guid, RewindCurrent> Read(
+        RewindItemType type,
+        IReadOnlyCollection<Guid> keys,
+        bool publishedTemplate = true)
     {
         Reads++;
+        ReadKeys.AddRange(keys.Select(key => (key, publishedTemplate)));
         if (Throws is not null)
         {
             throw Throws;
@@ -369,7 +392,12 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
 
         return keys
             .Where(key => Items.ContainsKey((type, key)))
-            .ToDictionary(key => key, key => Items[(type, key)]);
+            .ToDictionary(
+                key => key,
+                // Without it, as when the database isn't asked for it.
+                key => publishedTemplate
+                    ? Items[(type, key)]
+                    : Items[(type, key)] with { State = Items[(type, key)].State with { PublishedTemplateId = null } });
     }
 
     // What undo writes. A scope that isn't completed takes back what was written inside it, as Umbraco's does.
@@ -406,6 +434,7 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
 
     public IReadOnlyList<Guid> DescendantKeys(RewindItemType type, Guid key)
     {
+        DescendantReads.Add(key);
         var found = new List<Guid>();
         var parents = new Queue<Guid>([key]);
         while (parents.TryDequeue(out Guid parent))
@@ -420,8 +449,12 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
         return found;
     }
 
-    public bool ParentAvailable(RewindItemType type, Guid? parentKey) =>
-        parentKey is null || (Items.TryGetValue((type, parentKey.Value), out RewindCurrent? parent) && !parent.State.Trashed);
+    public bool ParentAvailable(RewindItemType type, Guid? parentKey)
+    {
+        ParentChecks.Add(parentKey);
+        return parentKey is null
+            || (Items.TryGetValue((type, parentKey.Value), out RewindCurrent? parent) && !parent.State.Trashed);
+    }
 
     public async Task<RewindRestored> RestoreAsync(
         RewindItemType type,
@@ -580,6 +613,26 @@ internal sealed class FakeRewindPermissions : IRewindPermissions
         RewindStage stage) =>
         Task.FromResult(!Denied.Contains(change.ItemKey)
             && !(stage == RewindStage.AfterPlacing && DeniedAfterPlacing.Contains(change.ItemKey)));
+}
+
+/// <summary>Keeps what was logged, the exception included, as a log file would.</summary>
+internal sealed class CapturingLogger<T> : ILogger<T>
+{
+    public List<string> Lines { get; } = [];
+
+    public string All => string.Join("\n", Lines);
+
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(
+        LogLevel logLevel,
+        EventId eventId,
+        TState state,
+        Exception? exception,
+        Func<TState, Exception?, string> formatter) => Lines.Add($"{formatter(state, exception)} {exception}");
 }
 
 internal sealed class FakeRewindNames : IRewindNames

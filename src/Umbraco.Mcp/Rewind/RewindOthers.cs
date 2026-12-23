@@ -14,7 +14,7 @@ internal sealed class RewindOthers(
     private readonly ILookup<(RewindItemType Type, Guid Key), RewindChange> _entries =
         session.ToLookup(change => (change.ItemType, change.ItemKey));
 
-    private static readonly (bool Holds, string? By) Nothing = (false, null);
+    private static readonly (bool Holds, string? By, int? ById) Nothing = (false, null, null);
 
     /// <summary>
     /// Whether a created item needs no write: it lies in the bin, or under an item the session created that does. Under
@@ -42,8 +42,11 @@ internal sealed class RewindOthers(
         return false;
     }
 
-    /// <summary>Whether undoing the entry is in the way of someone else, and who.</summary>
-    public (bool Holds, string? By) Held(RewindChange change, RewindCurrent? current)
+    /// <summary>
+    /// Whether undoing the entry is in the way of someone else, and who: by name, and by id when that is who wrote an
+    /// item last.
+    /// </summary>
+    public (bool Holds, string? By, int? ById) Held(RewindChange change, RewindCurrent? current)
     {
         if (current is null || !RewindUndoPlanner.Supported(change.ItemType))
         {
@@ -71,7 +74,7 @@ internal sealed class RewindOthers(
 
     // Moving an item into the bin takes everything under it along. That is fine for what the session created, and, for an
     // item the session took out of the bin, for what came out with it.
-    private (bool Holds, string? By) GoesToBin(RewindChange change, bool created)
+    private (bool Holds, string? By, int? ById) GoesToBin(RewindChange change, bool created)
     {
         IReadOnlyList<Guid> below = view.Descendants(change.ItemType, change.ItemKey);
         if (below.Count == 0)
@@ -85,7 +88,7 @@ internal sealed class RewindOthers(
         {
             if (!items.TryGetValue(key, out RewindCurrent? item))
             {
-                return (true, null);
+                return (true, null, null);
             }
 
             RewindChange? entry = Entry(change.ItemType, key);
@@ -104,12 +107,16 @@ internal sealed class RewindOthers(
 
             if (!ours)
             {
-                return (true, entry?.EditedInBetweenBy ?? item.WriterName);
+                return Holder(entry, item);
             }
         }
 
         return Nothing;
     }
+
+    // Who stands in the way with this item: whoever edited it in between, else whoever wrote it last.
+    private static (bool Holds, string? By, int? ById) Holder(RewindChange? entry, RewindCurrent item) =>
+        entry?.EditedInBetweenBy is { } name ? (true, name, null) : (true, item.WriterName, item.WriterId);
 
     // Whether an entry the session didn't create was under the item when that came out of the bin, and not put there since.
     private static bool CameOut(RewindChange entry, RewindCurrent item, DateTime at, HashSet<Guid> subtree) =>
@@ -120,7 +127,7 @@ internal sealed class RewindOthers(
 
     // Unpublishing an item, or a language of it, or moving it to where fewer can see it, takes what is published under it
     // offline too. What was published there before the session's first change only came online through the session.
-    private (bool Holds, string? By) GoesOffline(RewindChange change, RewindCurrent current, RewindState target)
+    private (bool Holds, string? By, int? ById) GoesOffline(RewindChange change, RewindCurrent current, RewindState target)
     {
         RewindState now = current.State;
         if (now.Trashed || change.ItemType == RewindItemType.Media)
@@ -153,7 +160,7 @@ internal sealed class RewindOthers(
         {
             if (!items.TryGetValue(key, out RewindCurrent? item))
             {
-                return (true, null);
+                return (true, null, null);
             }
 
             foreach (string language in RewindUndoPlanner.PublishedLanguages(item.State))
@@ -166,7 +173,7 @@ internal sealed class RewindOthers(
                 var since = !item.PublishedAt.TryGetValue(language, out DateTime at) || at > change.FirstAt;
                 if (since && !PublishedByTheSession(change, key, item, language))
                 {
-                    return (true, Entry(change.ItemType, key)?.EditedInBetweenBy ?? item.WriterName);
+                    return Holder(Entry(change.ItemType, key), item);
                 }
             }
         }

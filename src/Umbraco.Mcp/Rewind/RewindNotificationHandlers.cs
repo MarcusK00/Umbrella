@@ -206,7 +206,7 @@ public sealed class RewindNotificationHandlers(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Rewind could not follow a change.");
+            logger.LogError("Rewind could not follow a change. {Failure}", RewindLog.Describe(ex));
         }
     }
 }

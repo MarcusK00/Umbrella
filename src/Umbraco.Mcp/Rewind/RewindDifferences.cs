@@ -2,12 +2,13 @@ namespace Umbraco.Mcp.Rewind;
 
 /// <summary>
 /// One field that differs between a snapshot and the item now. <paramref name="Part"/> is "draft" or "published".
-/// <paramref name="Field"/> is a property alias, or "name", "template", "parent" or "published" for what isn't a
-/// property. A value that is null is empty or not there. <paramref name="Truncated"/> says a value was cut.
+/// <paramref name="Field"/> is a property alias when <paramref name="IsProperty"/>, else "name", "template", "parent" or
+/// "published": a property can have one of those aliases too. A value that is null is empty or not there. <paramref name="Truncated"/> says a value was cut.
 /// </summary>
 public sealed record RewindDifference(
     string Part,
     string Field,
+    bool IsProperty,
     string? Culture,
     string? Segment,
     string? Before,
@@ -38,11 +39,19 @@ internal static class RewindDifferences
     {
         var differences = new List<RewindDifference>();
 
-        void Add(string part, string field, string? was, string? @is, string? culture = null, string? segment = null)
+        void Add(
+            string part,
+            string field,
+            string? was,
+            string? @is,
+            string? culture = null,
+            string? segment = null,
+            bool isProperty = false)
         {
             (string? first, bool cutFirst) = Cut(was);
             (string? second, bool cutSecond) = Cut(@is);
-            differences.Add(new RewindDifference(part, field, culture, segment, first, second, cutFirst || cutSecond));
+            differences.Add(
+                new RewindDifference(part, field, isProperty, culture, segment, first, second, cutFirst || cutSecond));
         }
 
         void Names(
@@ -107,7 +116,7 @@ internal static class RewindDifferences
                 if (Compared(first, old) != Compared(second, current))
                 {
                     RewindValue named = (second ?? first)!;
-                    Add(part, named.Alias, old, current, named.Culture, named.Segment);
+                    Add(part, named.Alias, old, current, named.Culture, named.Segment, isProperty: true);
                 }
             }
         }

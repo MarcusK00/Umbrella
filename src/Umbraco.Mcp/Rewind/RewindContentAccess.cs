@@ -23,7 +23,10 @@ public sealed class RewindContentAccess(
     ICoreScopeProvider scopes,
     RewindRestorer restorer) : IRewindContentAccess
 {
-    public IReadOnlyDictionary<Guid, RewindCurrent> Read(RewindItemType type, IReadOnlyCollection<Guid> keys)
+    public IReadOnlyDictionary<Guid, RewindCurrent> Read(
+        RewindItemType type,
+        IReadOnlyCollection<Guid> keys,
+        bool publishedTemplate = true)
     {
         IEnumerable<IContentBase> items = type switch
         {
@@ -46,7 +49,7 @@ public sealed class RewindContentAccess(
                 RewindState.From(
                     item,
                     ParentKey(type, item.ParentId, ids.GetKeyForId),
-                    PublishedTemplate(item, documents.GetVersion)),
+                    publishedTemplate ? PublishedTemplate(item, documents.GetVersion) : null),
                 item.Name ?? string.Empty,
                 item.WriterId,
                 writer,

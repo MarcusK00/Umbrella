@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Umbraco.Mcp.ApiUser;
 using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Api;
@@ -53,7 +54,7 @@ public sealed record McpSessionChange(
     string? UndoneBy,
     string? Error)
 {
-    internal static McpSessionChange From(RewindStatus status, string? sessionUserName)
+    internal static McpSessionChange From(RewindStatus status, McpApiUserInfo? sessionUser)
     {
         RewindChange change = status.Change;
 
@@ -70,12 +71,23 @@ public sealed record McpSessionChange(
             McpSessionText.CamelCase(status.Block),
             RewindUndoPlanner.CanForce(status.Block),
             status.By,
-            status.By is not null && status.By == sessionUserName,
+            IsSessionUser(status, sessionUser),
             McpSessionText.CamelCase(status.Live),
             change.UndoneAt,
             change.UndoneBy,
             status.Error);
     }
+
+    // Not for who undid it, which an API user can't.
+    private static bool IsSessionUser(RewindStatus status, McpApiUserInfo? user) =>
+        status.By is not null && user is not null && status.Block switch
+        {
+            RewindBlock.EditedSince or RewindBlock.HoldsOthersItems when status.ByUserId is { } writer => writer == user.Id,
+            // Only a name is stored for who edited in between, also when that is who holds an item, so names are
+            // compared: a person with the API user's name passes for it.
+            RewindBlock.EditedInBetween or RewindBlock.HoldsOthersItems => status.By == user.Name,
+            _ => false,
+        };
 }
 
 /// <summary>The snapshot of an item set against the item now, field by field.</summary>

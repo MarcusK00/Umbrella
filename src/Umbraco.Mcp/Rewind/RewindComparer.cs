@@ -38,7 +38,9 @@ public sealed class RewindComparer(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Rewind could not read {Type} {Key} to compare it.", type, change.ItemKey);
+            logger.LogWarning(
+                "Rewind could not read {Type} {Key} to compare it. {Failure}",
+                type, change.ItemKey, RewindLog.Describe(ex));
             return RewindComparison.NotFound;
         }
 
