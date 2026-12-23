@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createPermissiveCodegenUser } from "@umbraco-cms/mcp-server-sdk";
 import { isDestructive } from "../../core/destructive.js";
-import { availableRecipes, RECIPE_INSTRUCTIONS } from "../../core/recipes.js";
+import { availableRecipes } from "../../core/recipes.js";
 import { buildRoutingInstructions } from "../../core/routing.js";
 import { modules } from "../index.js";
 import { modulesSkippedInCi } from "./skipped-modules.js";
@@ -96,7 +96,7 @@ describe("module set", () => {
   });
 
   it("keeps the routing instructions for all modules under 2,200 characters", () => {
-    expect(buildRoutingInstructions(modules, [RECIPE_INSTRUCTIONS]).length).toBeLessThan(2200);
+    expect(buildRoutingInstructions(modules).length).toBeLessThan(2200);
   });
 
   (skipped.size ? it.skip : it)("can offer every recipe with the full product tool set", async () => {
@@ -107,7 +107,7 @@ describe("module set", () => {
         for (const tool of collection.tools(user)) registered.set(`${module.toolPrefix}${tool.name}`, module.id);
       }
     }
-    expect(availableRecipes(registered)).toHaveLength(11);
+    expect(availableRecipes(registered)).toHaveLength(21);
   });
 
   it("produces unique prefixed tool names across all modules", async () => {

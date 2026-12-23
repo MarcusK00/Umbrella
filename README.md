@@ -308,9 +308,16 @@ When each developer has their own API user, the tool settings can differ per use
 
 ## Recipes
 
-Ask your AI to build a landing page, add a signup form, or handle a visual mark. The server points it to `get-recipe`, which provides a short workflow and checks for common mistakes. You can also ask it to list the recipes first.
+Ask your AI to build a landing page or turn a hardcoded section into editable content. The server points it to `get-recipe`. Ask for a list to see which of the 21 recipes fit your connected API user's tools.
 
-The book covers pages, forms and follow-ups, blocks, page types, translation, bulk edits, moving or retiring pages, broken pages, approval flows, A/B tests and Marking. Recipes depend on the tools available to the connected API user. Marking guidance is for sites where Marking is enabled. Some checks need a browser, a site preview, or a test submission.
+- **Build and edit** pages, forms, blocks, page types, translations, bulk edits, moves and retirements. Make existing sections editable or reusable.
+- **Design** from a screenshot, match another section, polish a design or fix a responsive layout.
+- **Connect and check** a user journey, approval flow or A/B test. Assess impact, diagnose a broken page and verify the result.
+- **Understand the site and handle a visual mark** when using Marking.
+
+Recipes work together. For example, `get-recipe` with `{"name":"build-from-screenshot","also":["make-a-block","form-on-a-page"]}` combines impact assessment, design matching, block creation, form setup and verification. The server removes duplicates and leaves out optional steps whose tools are unavailable. The AI decides which steps apply to your request.
+
+Before the first mark, the server asks the AI to open `handle-a-mark` once. This includes `understand-site`, which you can also request on its own. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
 
 ## Health checks
 
