@@ -36,7 +36,8 @@ public sealed record McpSessionDetails(
 
 /// <summary>
 /// What a session did to one item, and whether that can be undone now. <paramref name="ByIsSession"/> says
-/// <paramref name="By"/> is the session's own API user, not somebody else. It never holds the item's content.
+/// <paramref name="By"/> is the session's own API user, not somebody else. It never holds the item's content:
+/// <paramref name="StateHash"/> is only a hash of it, to send back with a forced undo.
 /// </summary>
 public sealed record McpSessionChange(
     Guid Id,
@@ -52,7 +53,8 @@ public sealed record McpSessionChange(
     string Live,
     DateTime? UndoneAt,
     string? UndoneBy,
-    string? Error)
+    string? Error,
+    string? StateHash = null)
 {
     internal static McpSessionChange From(RewindStatus status, McpApiUserInfo? sessionUser)
     {
@@ -71,23 +73,13 @@ public sealed record McpSessionChange(
             McpSessionText.CamelCase(status.Block),
             RewindUndoPlanner.CanForce(status.Block),
             status.By,
-            IsSessionUser(status, sessionUser),
+            McpSessionText.IsSessionUser(status.Block, status.By, status.ByUserId, sessionUser),
             McpSessionText.CamelCase(status.Live),
             change.UndoneAt,
             change.UndoneBy,
-            status.Error);
+            status.Error,
+            status.StateHash);
     }
-
-    // Not for who undid it, which an API user can't.
-    private static bool IsSessionUser(RewindStatus status, McpApiUserInfo? user) =>
-        status.By is not null && user is not null && status.Block switch
-        {
-            RewindBlock.EditedSince or RewindBlock.HoldsOthersItems when status.ByUserId is { } writer => writer == user.Id,
-            // Only a name is stored for who edited in between, also when that is who holds an item, so names are
-            // compared: a person with the API user's name passes for it.
-            RewindBlock.EditedInBetween or RewindBlock.HoldsOthersItems => status.By == user.Name,
-            _ => false,
-        };
 }
 
 /// <summary>The snapshot of an item set against the item now, field by field.</summary>
@@ -95,9 +87,10 @@ public sealed record McpComparison(string Name, IReadOnlyList<RewindDifference> 
 
 /// <summary>
 /// What to undo: the changes with these ids, or the whole session without any. <paramref name="Force"/> undoes past other
-/// people's edits, and takes exactly one id.
+/// people's edits, and takes exactly one id. With the change's <paramref name="StateHash"/> from the session's details, a
+/// forced undo skips an item that was written since.
 /// </summary>
-public sealed record McpUndoRequest(IReadOnlyList<Guid>? ChangeIds = null, bool Force = false);
+public sealed record McpUndoRequest(IReadOnlyList<Guid>? ChangeIds = null, bool Force = false, string? StateHash = null);
 
 /// <summary><see cref="RewindUndoResult"/> as the dashboard reads it.</summary>
 public sealed record McpUndoResult(
@@ -105,10 +98,13 @@ public sealed record McpUndoResult(
     IReadOnlyList<McpUndoOutcome> Skipped,
     IReadOnlyList<McpUndoOutcome> Failed)
 {
-    internal static McpUndoResult From(RewindUndoResult result) => new(
-        result.Undone.Select(McpUndoOutcome.From).ToList(),
-        result.Skipped.Select(McpUndoOutcome.From).ToList(),
-        result.Failed.Select(McpUndoOutcome.From).ToList());
+    internal static McpUndoResult From(RewindUndoResult result, McpApiUserInfo? sessionUser)
+    {
+        List<McpUndoOutcome> All(IReadOnlyList<RewindOutcome> outcomes) =>
+            outcomes.Select(outcome => McpUndoOutcome.From(outcome, sessionUser)).ToList();
+
+        return new McpUndoResult(All(result.Undone), All(result.Skipped), All(result.Failed));
+    }
 }
 
 /// <summary><see cref="RewindOutcome"/> as the dashboard reads it.</summary>
@@ -118,15 +114,17 @@ public sealed record McpUndoOutcome(
     string Block,
     string? By,
     string? Error,
-    IReadOnlyList<string> SkippedProperties)
+    IReadOnlyList<string> SkippedProperties,
+    bool ByIsSession = false)
 {
-    internal static McpUndoOutcome From(RewindOutcome outcome) => new(
+    internal static McpUndoOutcome From(RewindOutcome outcome, McpApiUserInfo? sessionUser) => new(
         outcome.ChangeId,
         outcome.Name,
         McpSessionText.CamelCase(outcome.Block),
         outcome.By,
         outcome.Error,
-        outcome.SkippedProperties);
+        outcome.SkippedProperties,
+        McpSessionText.IsSessionUser(outcome.Block, outcome.By, outcome.ByUserId, sessionUser));
 }
 
 internal static class McpSessionText
@@ -134,4 +132,17 @@ internal static class McpSessionText
     // Written here, not left to the serializer, so an enum is the same word wherever it is sent.
     public static string CamelCase<TEnum>(TEnum value)
         where TEnum : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
+
+    /// <summary>
+    /// Whether <paramref name="by"/> is the session's own API user. Not for who undid it, which an API user can't.
+    /// </summary>
+    public static bool IsSessionUser(RewindBlock block, string? by, int? byUserId, McpApiUserInfo? user) =>
+        by is not null && user is not null && block switch
+        {
+            RewindBlock.EditedSince or RewindBlock.HoldsOthersItems when byUserId is { } writer => writer == user.Id,
+            // Only a name is stored for who edited in between, also when that is who holds an item, so names are
+            // compared: a person with the API user's name passes for it.
+            RewindBlock.EditedInBetween or RewindBlock.HoldsOthersItems => by == user.Name,
+            _ => false,
+        };
 }

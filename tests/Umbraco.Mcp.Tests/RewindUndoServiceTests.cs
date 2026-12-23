@@ -197,6 +197,9 @@ public partial class RewindUndoServiceTests
             changes.Length == 0 ? null : changes.Select(change => change.Id).ToList(),
             force);
 
+    private Task<RewindUndoResult?> Forced(RewindChange change, string? stateHash) =>
+        _service.UndoAsync(new ClaimsPrincipal(), _admin, SessionId, [change.Id], force: true, stateHash);
+
     private async Task<IReadOnlyDictionary<Guid, RewindStatus>> Status() =>
         (await _service.GetStatusAsync(SessionId))!.ToDictionary(status => status.Change.Id);
 
@@ -246,6 +249,105 @@ public partial class RewindUndoServiceTests
             Assert.That(Ids(result.Undone), Is.EqualTo(new[] { change.Id }));
             Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("old"));
         });
+    }
+
+    [Test]
+    public async Task The_status_gives_a_hash_of_the_item_only_where_undo_can_be_forced()
+    {
+        var untouched = Edited();
+        var edited = Edited();
+        SomebodyEdits(edited);
+
+        var status = await Status();
+
+        Assert.That(status[untouched.Id].StateHash, Is.Null);
+        Assert.That(status[edited.Id].StateHash, Is.EqualTo(Stored(edited).Fingerprint()));
+    }
+
+    [Test]
+    public async Task A_forced_undo_with_the_hash_of_the_item_as_it_is_undoes_it()
+    {
+        var change = Edited();
+        SomebodyEdits(change);
+
+        RewindUndoResult result = (await Forced(change, (await Status())[change.Id].StateHash))!;
+
+        Assert.That(Ids(result.Undone), Is.EqualTo(new[] { change.Id }));
+        Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("old"));
+    }
+
+    [Test]
+    public async Task What_somebody_writes_between_the_status_and_a_forced_undo_stays()
+    {
+        var change = Edited();
+        SomebodyEdits(change);
+        var seen = (await Status())[change.Id].StateHash;
+        Put(State("Bob's"), "Bob", change.ItemKey);
+
+        RewindUndoResult result = (await Forced(change, seen))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Undone, Is.Empty);
+            Assert.That((result.Skipped.Single().Block, result.Skipped.Single().By), Is.EqualTo((RewindBlock.EditedSince, "Bob")));
+            Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("Bob's"));
+            Assert.That(_content.Writes, Is.Empty);
+        });
+    }
+
+    // Compared with what is read under the item's lock, not with what was read before it.
+    [Test]
+    public async Task What_somebody_writes_just_before_the_item_is_locked_stays_too()
+    {
+        var change = Edited();
+        SomebodyEdits(change);
+        var seen = (await Status())[change.Id].StateHash;
+        _content.OnLock = () => Put(State("Bob's"), "Bob", change.ItemKey);
+
+        RewindUndoResult result = (await Forced(change, seen))!;
+
+        Assert.That(result.Skipped.Single().By, Is.EqualTo("Bob"));
+        Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("Bob's"));
+    }
+
+    // The block of an edit between the session's own changes comes first, and it must not let a later edit be lost.
+    [Test]
+    public async Task A_later_edit_is_kept_also_where_somebody_edited_during_the_session()
+    {
+        var change = Edited() with { EditedInBetweenBy = "Anna" };
+        _repository.Changes[change.Id] = change;
+        var seen = (await Status())[change.Id].StateHash;
+        Put(State("Bob's"), "Bob", change.ItemKey);
+
+        RewindUndoResult result = (await Forced(change, seen))!;
+
+        Assert.That(result.Skipped.Single().Block, Is.EqualTo(RewindBlock.EditedInBetween));
+        Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("Bob's"));
+    }
+
+    // Back as the session left it: nobody's work is in the way any more.
+    [Test]
+    public async Task A_forced_undo_goes_ahead_when_the_later_edit_was_taken_back()
+    {
+        var change = Edited();
+        SomebodyEdits(change);
+        var seen = (await Status())[change.Id].StateHash;
+        Put(State("new"), "Anna", change.ItemKey);
+
+        RewindUndoResult result = (await Forced(change, seen))!;
+
+        Assert.That(Ids(result.Undone), Is.EqualTo(new[] { change.Id }));
+    }
+
+    [Test]
+    public async Task An_outcome_carries_the_id_of_the_writer_it_names()
+    {
+        var change = Edited();
+        _content.Items[(Document, change.ItemKey)] = new RewindCurrent(State("Anna's"), "Page", 7, "Anna", 1);
+
+        RewindUndoResult result = (await Undo())!;
+
+        Assert.That(result.Skipped.Single().ByUserId, Is.EqualTo(7));
     }
 
     [Test]

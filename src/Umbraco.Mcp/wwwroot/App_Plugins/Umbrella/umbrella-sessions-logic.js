@@ -2,7 +2,8 @@
  * The words and rules of the Sessions tab. No imports, so plain `node` can load and check it.
  *
  * A change is an entry of `GET mcp/sessions/{id}`, a result the answer of `POST mcp/sessions/{id}/undo`.
- * `by` can name the session's own API user (`byIsSession`), which is never presented as a person.
+ * `by` can name the session's own API user (`byIsSession`, on changes and on outcomes), which is never presented as a
+ * person.
  */
 
 const TYPE_LABELS = {
@@ -54,7 +55,7 @@ export function whatText(change) {
 
 /**
  * Why the change can't be undone as it is, or "" when it can. An `error` (the item couldn't be looked at) wins.
- * Also takes an outcome of an undo, with `byIsSession` from the change it is about.
+ * Also takes an outcome of an undo.
  */
 export function blockText(change) {
   if (change.error) return change.error;
@@ -87,6 +88,14 @@ export const canUndo = (change) => !isUndone(change) && !change.error && change.
 /** Whether "Undo anyway" is offered. */
 export const canForceUndo = (change) => !isUndone(change) && !change.error && change.canForce === true;
 
+/** What undoing the item does to the live site, for its row; "" when nothing, or when it can't be undone at all. */
+export function liveText(change) {
+  if (!canUndo(change) && !canForceUndo(change)) return "";
+  if (change.live === "goesOffline") return "Undo takes it offline";
+  if (change.live === "goesLive") return "Undo puts it live again";
+  return "";
+}
+
 /** Whether there can be anything to compare: there is no snapshot of a created or a deleted item. */
 export const canCompare = (change) =>
   ["document", "element", "media"].includes(change.itemType) &&
@@ -94,22 +103,22 @@ export const canCompare = (change) =>
   change.block !== "deleted" &&
   change.block !== "tooLarge";
 
-/** The ids to send for "Undo session": all that is not undone yet, so the result says why each one stayed. */
-export const sessionUndoIds = (changes) => changes.filter((c) => !isUndone(c)).map((c) => c.id);
-
 /**
  * What "Undo session" would do: the names it undoes and skips (with why), and the names that go live or offline.
- * Changes that are undone already are left out.
+ * `ids` are the changes to send, only the ones listed as undone, and `left` the skipped changes themselves, for the
+ * result. Changes that are undone already are left out.
  */
 export function undoSummary(changes) {
-  const summary = { undo: [], skip: [], goesLive: [], goesOffline: [] };
+  const summary = { ids: [], left: [], undo: [], skip: [], goesLive: [], goesOffline: [] };
   for (const change of changes) {
     if (isUndone(change)) continue;
     const name = itemName(change);
     if (!canUndo(change)) {
       summary.skip.push({ name, reason: blockText(change) });
+      summary.left.push(change);
       continue;
     }
+    summary.ids.push(change.id);
     summary.undo.push(name);
     if (change.live === "goesLive") summary.goesLive.push(name);
     if (change.live === "goesOffline") summary.goesOffline.push(name);
@@ -135,15 +144,12 @@ export function resultText(result) {
 
 /**
  * What an undo result has to say beyond the count: each item that was skipped or failed with why, and each undone item
- * that was not put back in full or had an error afterwards. `changes` are the session's changes from before the undo.
+ * that was not put back in full or had an error afterwards.
  */
-export function resultDetails(result, changes = []) {
-  const byId = new Map(changes.map((c) => [c.id, c]));
+export function resultDetails(result) {
   const line = (outcome, reason) => ({ name: itemName(outcome), reason });
   return {
-    skipped: (result?.skipped ?? []).map((o) =>
-      line(o, blockText({ ...o, byIsSession: byId.get(o.changeId)?.byIsSession }) || "Skipped"),
-    ),
+    skipped: (result?.skipped ?? []).map((o) => line(o, blockText(o) || "Skipped")),
     failed: (result?.failed ?? []).map((o) => line(o, o.error || "Failed")),
     notes: (result?.undone ?? [])
       .filter((o) => o.error || o.skippedProperties?.length)

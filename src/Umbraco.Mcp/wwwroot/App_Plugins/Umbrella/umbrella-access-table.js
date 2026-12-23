@@ -149,7 +149,6 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
         ${button("sessions", "Sessions", "icon-history")}
         ${button("info", "Info", "icon-info")}
       </div>
-      <span class="bar-divider" aria-hidden="true"></span>
       <div class="bar-group">
         ${toggle}
         ${button("forget", "Forget connection", "icon-trash", { disabled: this.busy, color: "danger" })}
@@ -440,8 +439,11 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: var(--uui-size-space-3);
-        padding: var(--uui-size-space-3) 0 var(--uui-size-space-4);
+        row-gap: var(--uui-size-space-3);
+        column-gap: calc(2 * var(--uui-size-space-5));
+        /* The side padding holds focus outlines; what sticks out further is the divider of a wrapped group. */
+        padding: var(--uui-size-space-3) 4px var(--uui-size-space-4);
+        overflow-x: clip;
       }
       /* The buttons stretch to fill the row: the everyday group takes three shares, the account group two. */
       .bar-group {
@@ -451,17 +453,21 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
         flex: 3 1 0;
         min-width: max-content;
       }
-      .bar-group + .bar-divider + .bar-group {
+      /* The divider hangs in the gap before the second group; on a line of its own it is outside the bar. */
+      .bar-group + .bar-group {
+        position: relative;
         flex-grow: 2;
+      }
+      .bar-group + .bar-group::before {
+        content: "";
+        position: absolute;
+        inset-block: var(--uui-size-space-1);
+        left: calc(-1 * var(--uui-size-space-5));
+        width: 1px;
+        background: var(--uui-color-border);
       }
       .bar-group uui-button {
         flex: 1 1 0;
-      }
-      .bar-divider {
-        align-self: stretch;
-        width: 1px;
-        margin: var(--uui-size-space-1) var(--uui-size-space-2);
-        background: var(--uui-color-border);
       }
       .row-bar uui-button {
         margin: 0;

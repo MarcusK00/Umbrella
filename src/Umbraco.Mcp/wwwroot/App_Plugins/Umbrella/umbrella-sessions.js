@@ -15,10 +15,10 @@ import {
   forceText,
   isUndone,
   itemName,
+  liveText,
   rangeText,
   resultDetails,
   resultText,
-  sessionUndoIds,
   undoSummary,
   whatText,
 } from "./umbrella-sessions-logic.js";
@@ -49,8 +49,8 @@ const nameList = (heading, names) =>
 
 /**
  * Settings → Umbrella → Sessions: what each AI session changed, with compare and undo. A paged list with one session
- * open at a time. The result of an undo stays at the bottom until it is closed or the next undo starts; rows only show
- * as undone once the site says so.
+ * open at a time. A confirmation is built from the session as loaded right before it. The result of an undo stays at the
+ * bottom until it is closed or the next undo starts; rows only show as undone once the site says so.
  */
 export class UmbrellaSessionsElement extends UmbLitElement {
   static properties = {
@@ -66,6 +66,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     _shown: { state: true },
     _busy: { state: true },
     _result: { state: true },
+    _announcement: { state: true },
   };
 
   #auth;
@@ -86,9 +87,11 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     this._details = null;
     this._detailsError = null;
     this._shown = CHANGES_PER_STEP;
-    // "session", the id of the change being undone, or null.
+    // While a confirmation is prepared or an undo runs: { sessionId, changeId }, changeId null for the whole session.
     this._busy = null;
     this._result = null;
+    // What the live region says.
+    this._announcement = "";
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx) return;
       this.#auth = ctx;
@@ -189,6 +192,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     this._userKey = key;
     this._page = 1;
     this.#close();
+    // The other filter's rows, or its empty text, would be wrong for this one.
+    this._data = null;
     this.#loadList();
   }
 
@@ -209,14 +214,59 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     }
   }
 
-  async #undoSession() {
-    const details = this._details;
+  #isBusy(sessionId, changeId) {
+    return this._busy !== null && this._busy.sessionId === sessionId && this._busy.changeId === changeId;
+  }
+
+  async #focus(selector) {
+    await this.updateComplete;
+    this.shadowRoot?.querySelector(selector)?.focus();
+  }
+
+  /**
+   * Asks before an undo of the whole session (`changeId` null) or of one change past somebody else's edit. The session is
+   * loaded again first, so the question names what is true now; without that, or when there is nothing left to ask
+   * about, no dialog opens.
+   */
+  async #confirmUndo(changeId) {
+    if (this._busy || !this._details) return;
+    const { id } = this._details;
+    const about = `${sessionTitle(this._details)}, ${sessionRange(this._details)}`;
+    const button = changeId ? `[data-anyway="${changeId}"]` : ".undo-session";
+    this._busy = { sessionId: id, changeId };
+    this._result = null;
+    this._announcement = "Checking…";
+    let details = null;
+    try {
+      const seq = ++this.#detailsSeq;
+      const fresh = await request(this.#auth, "GET", `sessions/${encodeURIComponent(id)}`);
+      // Another session was opened meanwhile.
+      if (seq === this.#detailsSeq) details = this._details = fresh;
+    } catch (error) {
+      this._busy = null;
+      this._result = { about, title: "Nothing was undone", error: `Could not check the session: ${error.message}` };
+      this._announcement = `Nothing was undone. ${this._result.error}`;
+      await this.#focus(".result");
+      return;
+    }
+    this._busy = null;
+    this._announcement = "";
+    if (!details) return;
+    await (changeId ? this.#askAnyway(details, changeId, button) : this.#askSession(details, button));
+  }
+
+  async #askSession(details, button) {
     const summary = undoSummary(details.changes);
-    const count = summary.undo.length;
+    const count = summary.ids.length;
+    if (count === 0) {
+      this._announcement = "Nothing here can be undone any more.";
+      await this.#focus('.session-toggle[aria-expanded="true"]');
+      return;
+    }
     try {
       await umbConfirmModal(this, {
         headline: `Undo ${count} ${count === 1 ? "change" : "changes"}?`,
-        content: html`<div style="max-height: 50vh; overflow: auto" tabindex="0">
+        content: html`<div role="region" aria-label="What will be undone" style="max-height: 50vh; overflow: auto" tabindex="0">
           ${nameList("Goes live again", summary.goesLive)} ${nameList("Goes offline", summary.goesOffline)}
           ${summary.goesLive.length || summary.goesOffline.length
             ? nothing
@@ -230,13 +280,20 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         color: "danger",
       });
     } catch {
+      await this.#focus(button);
       return;
     }
-    await this.#undo("session", details, { changeIds: sessionUndoIds(details.changes) });
+    // Only what the dialog listed as undone; what it listed as skipped is part of the result.
+    await this.#undo(null, details, { changeIds: summary.ids }, summary.left);
   }
 
-  async #undoAnyway(change) {
-    const details = this._details;
+  async #askAnyway(details, changeId, button) {
+    const change = details.changes.find((c) => c.id === changeId);
+    if (!change || !canForceUndo(change)) {
+      this._announcement = `${change ? itemName(change) : "The item"} has changed. Nothing was undone.`;
+      await this.#focus(`li[data-change="${changeId}"]`);
+      return;
+    }
     try {
       await umbConfirmModal(this, {
         headline: "Undo anyway",
@@ -247,28 +304,50 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         color: "danger",
       });
     } catch {
+      await this.#focus(button);
       return;
     }
-    await this.#undo(change.id, details, { changeIds: [change.id], force: true });
+    // With the state the dialog was about, so that a later edit is skipped, not overwritten.
+    await this.#undo(changeId, details, { changeIds: [changeId], force: true, stateHash: change.stateHash });
   }
 
-  async #undo(busy, details, body) {
+  /** `left` are changes the confirmation listed as skipped: not sent, but part of what the result says. */
+  async #undo(changeId, details, body, left = []) {
     if (this._busy) return;
-    this._busy = busy;
+    this._busy = { sessionId: details.id, changeId };
     this._result = null;
+    this._announcement = "Undoing…";
     const about = `${sessionTitle(details)}, ${sessionRange(details)}`;
     try {
-      const result = await request(this.#auth, "POST", `sessions/${encodeURIComponent(details.id)}/undo`, body);
-      this._result = { about, result, ...resultDetails(result, details.changes) };
+      const answer = await request(this.#auth, "POST", `sessions/${encodeURIComponent(details.id)}/undo`, body);
+      const result = { ...answer, skipped: [...left, ...answer.skipped] };
+      this._result = { about, title: resultText(result), undone: answer.undone.length, ...resultDetails(result) };
+      this._announcement = this._result.title;
     } catch (error) {
-      this._result = { about, error: error.message };
+      this._result = {
+        about,
+        title: "The undo failed. Some changes may have been undone.",
+        error: error.message,
+        reload: true,
+      };
+      this._announcement = this._result.title;
     }
     // Rows show as undone only from what the site says now.
     await Promise.all([this.#loadList(), this._open ? this.#loadDetails() : null]);
     this._busy = null;
-    await this.updateComplete;
     // The button that was pressed is gone or disabled; keep the keyboard's place at the answer.
+    await this.updateComplete;
     this.shadowRoot?.querySelector(".result")?.focus({ preventScroll: true });
+  }
+
+  async #showMore() {
+    const first = this._shown;
+    this._shown += CHANGES_PER_STEP;
+    await this.updateComplete;
+    // The button is gone with the last step: go on from the first row it added.
+    if (this._details && this._shown >= this._details.changes.length) {
+      this.shadowRoot?.querySelectorAll("li.change")[first]?.focus();
+    }
   }
 
   async #closeResult() {
@@ -296,8 +375,13 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     const undone = isUndone(change);
     const reason = undone ? "" : blockText(change);
     const name = itemName(change);
-    const busy = this._busy !== null;
-    return html`<li class="change ${undone ? "is-undone" : ""}">
+    const waiting = this.#isBusy(this._details.id, change.id);
+    // The pressed button isn't disabled while it waits, which would drop the keyboard's focus.
+    const busy = this._busy !== null && !waiting;
+    const live = liveText(change);
+    // aria-describedby stays on the host and doesn't reach the button inside, so the label says it too.
+    const effect = live ? `. ${live}` : "";
+    return html`<li class="change ${undone ? "is-undone" : ""}" data-change=${change.id} tabindex="-1">
       <umb-icon class="change-icon ${reason ? "is-blocked" : ""}" name=${changeIcon(change)} aria-hidden="true"></umb-icon>
       <div class="change-text">
         <div><strong class="change-name">${name}</strong> <span class="muted">${whatText(change)}</span></div>
@@ -305,6 +389,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
           ? html`<div class="muted small">Undone by ${change.undoneBy || "somebody"}, ${formatDate(change.undoneAt)}</div>`
           : nothing}
         ${reason ? html`<div class="reason small">${reason}</div>` : nothing}
+        ${live ? html`<div class="live small" id="live-${change.id}">${live}</div>` : nothing}
       </div>
       <div class="change-actions">
         ${canCompare(change)
@@ -314,9 +399,10 @@ export class UmbrellaSessionsElement extends UmbLitElement {
           ? html`<uui-button
               look="outline"
               compact
-              label="Undo ${name}"
+              label="Undo ${name}${effect}"
+              aria-describedby=${live ? `live-${change.id}` : nothing}
               ?disabled=${busy}
-              state=${this._busy === change.id ? "waiting" : nothing}
+              state=${waiting ? "waiting" : nothing}
               @click=${() => this.#undo(change.id, this._details, { changeIds: [change.id] })}
               >Undo</uui-button
             >`
@@ -326,10 +412,12 @@ export class UmbrellaSessionsElement extends UmbLitElement {
               look="outline"
               color="danger"
               compact
-              label="Undo ${name} anyway"
+              data-anyway=${change.id}
+              label="Undo anyway: ${name}${effect}"
+              aria-describedby=${live ? `live-${change.id}` : nothing}
               ?disabled=${busy}
-              state=${this._busy === change.id ? "waiting" : nothing}
-              @click=${() => this.#undoAnyway(change)}
+              state=${waiting ? "waiting" : nothing}
+              @click=${() => this.#confirmUndo(change.id)}
               >Undo anyway</uui-button
             >`
           : nothing}
@@ -357,7 +445,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         ${repeat(changes.slice(0, this._shown), (c) => c.id, (c) => this.#renderChange(c))}
       </ul>
       ${left > 0
-        ? html`<uui-button class="more" look="placeholder" label="Show more (${left} left)" @click=${() => (this._shown += CHANGES_PER_STEP)}></uui-button>`
+        ? html`<uui-button class="more" look="placeholder" label="Show more (${left} left)" @click=${this.#showMore}></uui-button>`
         : nothing}
     </div>`;
   }
@@ -365,7 +453,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
   #renderSession(s) {
     const open = this._open === s.id;
     const details = open && this._details?.id === s.id ? this._details : null;
-    const undoable = details ? undoSummary(details.changes).undo.length : 0;
+    const undoable = details ? undoSummary(details.changes).ids.length : 0;
+    const waiting = this.#isBusy(s.id, null);
     return html`<li class="session ${open ? "is-open" : ""}">
       <div class="session-head">
         <button
@@ -385,11 +474,12 @@ export class UmbrellaSessionsElement extends UmbLitElement {
           ? html`<div class="session-actions">
               ${undoable === 0 ? html`<span class="muted small">Nothing here can be undone.</span>` : nothing}
               <uui-button
+                class="undo-session"
                 look="primary"
                 label="Undo session"
-                ?disabled=${undoable === 0 || this._busy !== null}
-                state=${this._busy === "session" ? "waiting" : nothing}
-                @click=${this.#undoSession}
+                ?disabled=${undoable === 0 || (this._busy !== null && !waiting)}
+                state=${waiting ? "waiting" : nothing}
+                @click=${() => this.#confirmUndo(null)}
               ></uui-button>
             </div>`
           : nothing}
@@ -446,12 +536,12 @@ export class UmbrellaSessionsElement extends UmbLitElement {
   #renderResult() {
     const r = this._result;
     if (!r) return nothing;
-    const clean = !r.error && r.result.undone.length > 0 && !r.skipped.length && !r.failed.length && !r.notes.length;
+    const clean = !r.error && r.undone > 0 && !r.skipped.length && !r.failed.length && !r.notes.length;
     return html`<section class="result ${clean ? "is-clean" : "is-warning"}" tabindex="-1" aria-label="Undo result">
       <div class="result-head">
         <umb-icon name=${clean ? "icon-check" : "icon-alert"} aria-hidden="true"></umb-icon>
-        <div class="result-title" role="status">
-          <h3>${r.error ? "The undo didn't answer" : resultText(r.result)}</h3>
+        <div class="result-title">
+          <h3>${r.title}</h3>
           <span class="muted small">${r.about}</span>
         </div>
         <uui-button look="secondary" compact label="Close result" @click=${this.#closeResult}>
@@ -459,7 +549,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         </uui-button>
       </div>
       ${r.error
-        ? html`<p>${r.error}. Some changes may have been undone; the list shows what is undone now.</p>`
+        ? html`<p>${r.error}</p>
+            ${r.reload ? html`<uui-button look="secondary" label="Reload" @click=${() => this.reload()}></uui-button>` : nothing}`
         : html`${this.#renderResultGroup("Skipped", r.skipped)} ${this.#renderResultGroup("Failed", r.failed)}
           ${this.#renderResultGroup("Undone, with notes", r.notes)}`}
     </section>`;
@@ -475,7 +566,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
             Covers the CMS only, not Forms, Automate or Engage. Changes are kept for ${this._data.retentionDays} days.
           </p>`
         : nothing}
-      ${this.#renderResult()}`;
+      ${this.#renderResult()}
+      <div class="announcer" role="status">${this._announcement}</div>`;
   }
 
   static styles = [
@@ -598,9 +690,15 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       .change + .change {
         border-top: 1px solid var(--uui-color-divider);
       }
+      /* Muted by colour, not opacity, and still over 4.5:1 in both themes; --uui-color-text-alt is as strong as text. */
       .change.is-undone .change-text,
+      .change.is-undone .change-text .muted,
       .change.is-undone .change-icon {
-        opacity: 0.6;
+        color: color-mix(in srgb, var(--uui-color-text) 65%, var(--uui-color-surface));
+      }
+      .change:focus-visible {
+        outline: 2px solid var(--uui-color-focus);
+        outline-offset: -2px;
       }
       .change-icon {
         flex: none;
@@ -632,6 +730,15 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       }
       .footnote {
         margin: 0;
+      }
+      /* For screen readers only, and always there, so that what appears in it is announced. */
+      .announcer {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       .result {
         position: sticky;

@@ -8,7 +8,8 @@ namespace Umbraco.Mcp.Rewind;
 /// <summary>
 /// What an undo did with one entry. A skipped entry has a <paramref name="Block"/> and a failed one an
 /// <paramref name="Error"/>; an undone one has an error only when something failed after the item was put back.
-/// <paramref name="By"/> names who is behind a block.
+/// <paramref name="By"/> names who is behind a block, and <paramref name="ByUserId"/> is who that is, where it was read
+/// from an item and not kept as a name alone.
 /// </summary>
 public sealed record RewindOutcome(
     Guid ChangeId,
@@ -16,12 +17,14 @@ public sealed record RewindOutcome(
     RewindBlock Block,
     string? By,
     string? Error,
-    IReadOnlyList<string> SkippedProperties);
+    IReadOnlyList<string> SkippedProperties,
+    int? ByUserId = null);
 
 /// <summary>
 /// Whether an entry can be undone now, and what that would do to the live site. An <paramref name="Error"/> means the
 /// item couldn't be looked at. <paramref name="ByUserId"/> is who <paramref name="By"/> names, where that was read from
-/// an item and not kept as a name alone.
+/// an item and not kept as a name alone. <paramref name="StateHash"/> stands for the item as it is now, and is only given
+/// where the block can be forced; it holds none of the item's content.
 /// </summary>
 public sealed record RewindStatus(
     RewindChange Change,
@@ -29,7 +32,8 @@ public sealed record RewindStatus(
     string? By,
     RewindLive Live,
     string? Error = null,
-    int? ByUserId = null);
+    int? ByUserId = null,
+    string? StateHash = null);
 
 /// <summary>What an undo did, entry by entry.</summary>
 public sealed record RewindUndoResult(
@@ -48,14 +52,16 @@ public interface IRewindUndoService
 
     /// <summary>
     /// Undoes the entries in <paramref name="changeIds"/>, or the whole session when null. <paramref name="force"/> undoes
-    /// past other people's edits, and only counts for exactly one entry. Null when there is no such session.
+    /// past other people's edits, and only counts for exactly one entry. With the status' <paramref name="stateHash"/>,
+    /// a forced undo skips an item that was written since that status. Null when there is no such session.
     /// </summary>
     Task<RewindUndoResult?> UndoAsync(
         ClaimsPrincipal principal,
         IUser admin,
         Guid sessionId,
         IReadOnlyCollection<Guid>? changeIds,
-        bool force);
+        bool force,
+        string? stateHash = null);
 }
 
 /// <summary>
@@ -103,8 +109,16 @@ public sealed class RewindUndoService(
                 var known = current.ContainsKey(change.ItemKey);
                 RewindCurrent? item = known ? ahead.Get(change.ItemType, change.ItemKey) : null;
                 (RewindBlock block, string? by, int? byUserId) = Check(change, item, ahead, others, force: false);
-                statuses[change.Id] =
-                    new RewindStatus(change, block, by, Live(change, block, current, stored), ByUserId: byUserId);
+                statuses[change.Id] = new RewindStatus(
+                    change,
+                    block,
+                    by,
+                    Live(change, block, current, stored),
+                    ByUserId: byUserId,
+                    // Of the item as it is stored, which is what a forced undo of this entry alone finds.
+                    StateHash: RewindUndoPlanner.CanForce(block)
+                        ? current.GetValueOrDefault(change.ItemKey)?.State.Fingerprint()
+                        : null);
                 if (block == RewindBlock.ParentGone)
                 {
                     continue;
@@ -129,7 +143,8 @@ public sealed class RewindUndoService(
         IUser admin,
         Guid sessionId,
         IReadOnlyCollection<Guid>? changeIds,
-        bool force)
+        bool force,
+        string? stateHash = null)
     {
         if (!repository.IsReady || repository.GetSession(sessionId) is null)
         {
@@ -139,6 +154,7 @@ public sealed class RewindUndoService(
         var run = new Run(principal, admin, sessionId, force && changeIds?.Count == 1)
         {
             Session = repository.GetChanges(sessionId),
+            StateHash = stateHash,
         };
         List<RewindChange> selected = run.Session
             .Where(change => changeIds is null || changeIds.Contains(change.Id))
@@ -237,11 +253,18 @@ public sealed class RewindUndoService(
                 }
 
                 var others = new RewindOthers(view, run.Session, run.Undone, run.UpdatedBefore);
-                (RewindBlock block, string? by, _) = Check(change, current, view, others, run.Force);
+                (RewindBlock block, string? by, int? byUserId) = Check(change, current, view, others, run.Force);
+                // Written since the caller looked: the force was for what they saw, so only what needs none goes ahead.
+                if (run.Force && block == RewindBlock.None && run.StateHash is { } seen
+                    && current is not null && current.State.Fingerprint() != seen)
+                {
+                    (block, by, byUserId) = Check(change, current, view, others, force: false);
+                }
+
                 if (block != RewindBlock.None || current is null)
                 {
                     scope.Complete();
-                    return Skipped(change, block, by);
+                    return Skipped(change, block, by, byUserId);
                 }
 
                 // A created item that is in the bin already needs no write.
@@ -500,8 +523,8 @@ public sealed class RewindUndoService(
             .SelectMany(type => view.Read(type.Key, type.Select(change => change.ItemKey).Distinct().ToArray()))
             .ToDictionary(item => item.Key, item => item.Value);
 
-    private static RewindOutcome Skipped(RewindChange change, RewindBlock block, string? by) =>
-        new(change.Id, change.Name, block, by, null, []);
+    private static RewindOutcome Skipped(RewindChange change, RewindBlock block, string? by, int? byUserId = null) =>
+        new(change.Id, change.Name, block, by, null, [], byUserId);
 
     private static RewindOutcome Failed(RewindChange change, string error) =>
         new(change.Id, change.Name, RewindBlock.None, null, error, []);
@@ -512,6 +535,9 @@ public sealed class RewindUndoService(
         public required IReadOnlyList<RewindChange> Session { get; set; }
 
         public bool Closed { get; set; }
+
+        /// <summary>For a forced undo: the item as the caller saw it, from <see cref="RewindStatus.StateHash"/>.</summary>
+        public string? StateHash { get; init; }
 
         /// <summary>The ids of the entries undone so far.</summary>
         public HashSet<Guid> Undone { get; } = [];

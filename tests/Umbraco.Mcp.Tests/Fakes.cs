@@ -426,8 +426,12 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
     /// <summary>Items that can't be read; a batch read with one of them in it fails.</summary>
     public HashSet<Guid> Unreadable { get; } = [];
 
+    /// <summary>Runs as an item's lock is taken, before anything is read under it.</summary>
+    public Action? OnLock { get; set; }
+
     public IRewindItemScope Lock(RewindItemType type)
     {
+        OnLock?.Invoke();
         OpenScopes++;
         return new Scope(this);
     }

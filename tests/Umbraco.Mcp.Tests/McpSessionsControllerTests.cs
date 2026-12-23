@@ -36,6 +36,8 @@ public class McpSessionsControllerTests
         public List<(Guid Session, IReadOnlyCollection<Guid>? ChangeIds, bool Force, ClaimsPrincipal Principal, IUser Admin)>
             Undos { get; } = [];
 
+        public List<string?> StateHashes { get; } = [];
+
         public Task<IReadOnlyList<RewindStatus>?> GetStatusAsync(Guid sessionId) => Task.FromResult(Statuses);
 
         public Task<RewindUndoResult?> UndoAsync(
@@ -43,8 +45,10 @@ public class McpSessionsControllerTests
             IUser admin,
             Guid sessionId,
             IReadOnlyCollection<Guid>? changeIds,
-            bool force)
+            bool force,
+            string? stateHash = null)
         {
+            StateHashes.Add(stateHash);
             Undos.Add((sessionId, changeIds, force, principal, admin));
             return Task.FromResult(Result);
         }
@@ -433,6 +437,44 @@ public class McpSessionsControllerTests
             Assert.That(Status(await controller.Compare(_session, unreadable.Id)), Is.EqualTo(404), "unreadable");
             Assert.That(Status(await controller.Compare(_session, listedOnly.Id)), Is.EqualTo(404), "listed only");
         });
+    }
+
+    [Test]
+    public async Task Session_details_pass_on_the_hash_of_a_forceable_change()
+    {
+        _undo.Statuses = [new RewindStatus(Change(), RewindBlock.EditedSince, "Anna", RewindLive.None, StateHash: "AB12")];
+
+        McpSessionDetails details = Value<McpSessionDetails>(await Controller().GetSession(_session));
+
+        Assert.That(details.Changes.Single().StateHash, Is.EqualTo("AB12"));
+    }
+
+    [Test]
+    public async Task The_hash_sent_with_a_forced_undo_reaches_the_service()
+    {
+        await Controller().Undo(_session, new McpUndoRequest([Guid.NewGuid()], Force: true, StateHash: "AB12"));
+
+        Assert.That(_undo.StateHashes.Single(), Is.EqualTo("AB12"));
+    }
+
+    // The same rule as in the details, so a result never shows the API user as a person.
+    [TestCase(RewindBlock.EditedSince, "Claude", ClaudeId, true)]
+    [TestCase(RewindBlock.EditedSince, "Claude", 7, false)]
+    [TestCase(RewindBlock.EditedInBetween, "Claude", null, true)]
+    [TestCase(RewindBlock.EditedInBetween, "Anna", null, false)]
+    [TestCase(RewindBlock.AlreadyUndone, "Claude", null, false)]
+    public async Task An_undo_outcome_marks_a_by_that_is_the_sessions_own_API_user(
+        RewindBlock block,
+        string by,
+        int? byUserId,
+        bool expected)
+    {
+        _undo.Result = new RewindUndoResult(
+            [], [new RewindOutcome(Guid.NewGuid(), "Home", block, by, null, [], byUserId)], []);
+
+        McpUndoResult body = Value<McpUndoResult>(await Controller().Undo(_session, new McpUndoRequest()));
+
+        Assert.That(body.Skipped.Single().ByIsSession, Is.EqualTo(expected));
     }
 
     [TestCase(0)]

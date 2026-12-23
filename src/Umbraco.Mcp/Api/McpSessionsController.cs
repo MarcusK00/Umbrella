@@ -165,8 +165,13 @@ public sealed class McpSessionsController(
             return BadRequest();
         }
 
-        return await undo.UndoAsync(User, admin, id, request.ChangeIds, request.Force) is { } result
-            ? Ok(McpUndoResult.From(result))
+        // Looked up first, so that nothing can fail between an undo and its answer.
+        McpApiUserInfo? user = repository.IsReady && repository.GetSession(id) is { } session
+            ? await apiUsers.GetAsync(session.UserKey)
+            : null;
+
+        return await undo.UndoAsync(User, admin, id, request.ChangeIds, request.Force, request.StateHash) is { } result
+            ? Ok(McpUndoResult.From(result, user))
             : NotFound();
     }
 }
