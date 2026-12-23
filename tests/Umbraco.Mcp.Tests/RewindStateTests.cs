@@ -1,0 +1,296 @@
+using NUnit.Framework;
+using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Strings;
+using Umbraco.Extensions;
+using Umbraco.Mcp.Rewind;
+
+namespace Umbraco.Mcp.Tests;
+
+[TestFixture]
+public class RewindStateTests
+{
+    private const string En = "en-US";
+    private const string Da = "da-DK";
+
+    private static readonly Guid Parent = new("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid OtherParent = new("22222222-2222-2222-2222-222222222222");
+    private static readonly IShortStringHelper Strings = new DefaultShortStringHelper(new DefaultShortStringHelperConfig());
+
+    private static Content Item(ContentVariation variation, params (string Alias, ValueStorageType Storage)[] properties)
+    {
+        var type = new ContentType(Strings, -1) { Alias = "page", Variations = variation };
+        foreach (var (alias, storage) in properties)
+        {
+            type.AddPropertyType(new PropertyType(Strings, "editor", storage, alias) { Variations = variation });
+        }
+
+        return new Content("Home", -1, type);
+    }
+
+    private static Content TextItem(params string[] aliases) =>
+        Item(ContentVariation.Nothing, aliases.Select(a => (a, ValueStorageType.Nvarchar)).ToArray());
+
+    /// <summary>Does to the model what publishing does, without the services Umbraco's publish needs.</summary>
+    private static void Publish(Content content, params string[] cultures)
+    {
+        foreach (var property in content.Properties)
+        {
+            property.PublishValues();
+        }
+
+        foreach (var culture in cultures)
+        {
+            content.SetPublishInfo(culture, content.GetCultureName(culture), DateTime.UtcNow);
+        }
+
+        content.Published = true;
+    }
+
+    private static RewindState State(IContentBase item) => RewindState.From(item, Parent);
+
+    [Test]
+    public void Json_round_trip_keeps_every_value_kind()
+    {
+        var content = Item(
+            ContentVariation.Nothing,
+            ("text", ValueStorageType.Ntext),
+            ("number", ValueStorageType.Integer),
+            ("price", ValueStorageType.Decimal),
+            ("when", ValueStorageType.Date),
+            ("cleared", ValueStorageType.Integer),
+            ("empty", ValueStorageType.Nvarchar));
+        content.SetValue("text", "æøå");
+        content.SetValue("number", 42);
+        content.SetValue("price", 1.5m);
+        content.SetValue("when", new DateTime(2026, 12, 23, 13, 14, 15, 123, DateTimeKind.Utc));
+        content.SetValue("cleared", 7);
+        Publish(content);
+        content.SetValue("cleared", null);
+
+        var state = State(content);
+        var back = RewindState.FromJson(state.ToJson());
+
+        Assert.That(back, Is.Not.Null);
+        Assert.That(back!.ToJson(), Is.EqualTo(state.ToJson()));
+        Assert.That(back.Values, Is.EqualTo(new[]
+        {
+            new RewindValue("cleared", null, null, "int", null, "7"),
+            new RewindValue("number", null, null, "int", "42", "42"),
+            new RewindValue("price", null, null, "decimal", "1.5", "1.5"),
+            new RewindValue("text", null, null, "string", "æøå", "æøå"),
+            new RewindValue("when", null, null, "date", "2026-12-23T13:14:15.1230000Z", "2026-12-23T13:14:15.1230000Z"),
+        }));
+    }
+
+    [Test]
+    public void Fingerprint_ignores_property_order()
+    {
+        var first = TextItem("a", "b");
+        var second = TextItem("b", "a");
+        foreach (var content in new[] { first, second })
+        {
+            content.SetValue("a", "1");
+            content.SetValue("b", "2");
+        }
+
+        Assert.That(State(second).Fingerprint(), Is.EqualTo(State(first).Fingerprint()));
+        Assert.That(State(second).ToJson(), Is.EqualTo(State(first).ToJson()));
+    }
+
+    [Test]
+    public void Fingerprint_ignores_the_order_of_cultures()
+    {
+        var first = Item(ContentVariation.Culture);
+        first.SetCultureName("Home", En);
+        first.SetCultureName("Hjem", Da);
+        var second = Item(ContentVariation.Culture);
+        second.SetCultureName("Hjem", Da);
+        second.SetCultureName("Home", En);
+
+        Assert.That(State(second).ToJson(), Is.EqualTo(State(first).ToJson()));
+    }
+
+    [Test]
+    public void Fingerprint_changes_when_a_value_changes()
+    {
+        var content = TextItem("a");
+        content.SetValue("a", "1");
+        var before = State(content).Fingerprint();
+
+        content.SetValue("a", "2");
+
+        Assert.That(before, Does.Match("^[0-9a-fA-F]{64}$"));
+        Assert.That(State(content).Fingerprint(), Is.Not.EqualTo(before));
+    }
+
+    [Test]
+    public void Fingerprint_ignores_the_trailing_zeros_the_database_gives_a_decimal()
+    {
+        var content = Item(ContentVariation.Nothing, ("price", ValueStorageType.Decimal));
+        content.SetValue("price", 1.5m);
+        var saved = State(content).Fingerprint();
+
+        content.SetValue("price", 1.500000m);
+
+        Assert.That(State(content).Fingerprint(), Is.EqualTo(saved));
+    }
+
+    [Test]
+    public void Fingerprint_ignores_sort_order()
+    {
+        var content = TextItem("a");
+        var before = State(content).Fingerprint();
+
+        content.SortOrder = 5;
+
+        Assert.That(State(content).Fingerprint(), Is.EqualTo(before));
+    }
+
+    [Test]
+    public void Fingerprint_ignores_being_in_the_bin_through_a_parent()
+    {
+        var state = State(TextItem("a"));
+
+        Assert.That((state with { Trashed = true }).Fingerprint(), Is.EqualTo(state.Fingerprint()));
+    }
+
+    [Test]
+    public void Fingerprint_changes_with_the_parent()
+    {
+        var content = TextItem("a");
+
+        Assert.That(
+            RewindState.From(content, OtherParent).Fingerprint(),
+            Is.Not.EqualTo(RewindState.From(content, Parent).Fingerprint()));
+    }
+
+    [Test]
+    public void Published_values_of_an_unpublished_item_are_left_out()
+    {
+        var content = TextItem("a");
+        content.SetValue("a", "1");
+        Publish(content);
+
+        content.Published = false;
+        var state = State(content);
+
+        Assert.That(state.Published, Is.False);
+        Assert.That(state.PublishedName, Is.Null);
+        Assert.That(state.Values, Is.EqualTo(new[] { new RewindValue("a", null, null, "string", "1", null) }));
+    }
+
+    [Test]
+    public void Published_values_of_an_unpublished_culture_are_left_out()
+    {
+        var content = Item(ContentVariation.Culture, ("a", ValueStorageType.Nvarchar));
+        content.SetCultureName("Home", En);
+        content.SetCultureName("Hjem", Da);
+        content.SetValue("a", "one", En);
+        content.SetValue("a", "en", Da);
+        Publish(content, En);
+
+        var state = State(content);
+
+        Assert.That(state.CultureNames, Is.EqualTo(new Dictionary<string, string> { [Da] = "Hjem", [En] = "Home" }));
+        Assert.That(state.PublishedCultureNames, Is.EqualTo(new Dictionary<string, string> { [En] = "Home" }));
+        Assert.That(state.Values, Is.EqualTo(new[]
+        {
+            new RewindValue("a", Da, null, "string", "en", null),
+            new RewindValue("a", En, null, "string", "one", "one"),
+        }));
+    }
+
+    [Test]
+    public void Media_has_no_published_part()
+    {
+        var type = new MediaType(Strings, -1) { Alias = "file" };
+        type.AddPropertyType(new PropertyType(Strings, "editor", ValueStorageType.Nvarchar, "a"));
+        var media = new Media("Logo", -1, type);
+        media.SetValue("a", "1");
+
+        var state = State(media);
+
+        Assert.That(state.Published, Is.False);
+        Assert.That(state.Edited, Is.False);
+        Assert.That(state.TemplateId, Is.Null);
+        Assert.That(state.Values, Is.EqualTo(new[] { new RewindValue("a", null, null, "string", "1", null) }));
+    }
+
+    private static readonly RewindState Draft = new(
+        "Home", new Dictionary<string, string>(), false, null, new Dictionary<string, string>(), true, 1, Parent, false,
+        [new RewindValue("a", null, null, "string", "1", null)]);
+
+    private static readonly RewindState Live = Draft with
+    {
+        Published = true,
+        PublishedName = "Home",
+        Edited = false,
+        Values = [new RewindValue("a", null, null, "string", "1", "1")],
+    };
+
+    private static readonly RewindState BothCultures = Live with
+    {
+        CultureNames = new Dictionary<string, string> { [En] = "Home", [Da] = "Hjem" },
+        PublishedCultureNames = new Dictionary<string, string> { [En] = "Home", [Da] = "Hjem" },
+    };
+
+    private static readonly RewindState OneCulture = BothCultures with
+    {
+        PublishedCultureNames = new Dictionary<string, string> { [En] = "Home" },
+    };
+
+    private static IEnumerable<TestCaseData> Comparisons()
+    {
+        static TestCaseData Case(string name, RewindState before, RewindState after, RewindWhat expected) =>
+            new TestCaseData(before, after, expected).SetArgDisplayNames(name);
+
+        var draftValue = new RewindValue("a", null, null, "string", "2", "1");
+        yield return Case("nothing", Live, Live with { }, RewindWhat.None);
+        yield return Case("only the edited flag", Live, Live with { Edited = true }, RewindWhat.None);
+        yield return Case("draft value", Live, Live with { Values = [draftValue] }, RewindWhat.Edited);
+        yield return Case("name", Draft, Draft with { Name = "Start" }, RewindWhat.Edited);
+        yield return Case("template", Draft, Draft with { TemplateId = 2 }, RewindWhat.Edited);
+        yield return Case("published value", Live with { Values = [draftValue] }, Live with { Values = [draftValue with { Published = "2" }] }, RewindWhat.Published);
+        yield return Case("culture published", OneCulture, BothCultures, RewindWhat.Published);
+        yield return Case("culture unpublished", BothCultures, OneCulture, RewindWhat.Published | RewindWhat.Unpublished);
+        yield return Case("published", Draft, Live, RewindWhat.Published);
+        yield return Case("unpublished", Live, Draft, RewindWhat.Unpublished);
+        yield return Case("other parent", Live, Live with { ParentKey = OtherParent }, RewindWhat.Moved);
+        yield return Case("into the bin", Draft, Draft with { ParentKey = OtherParent, Trashed = true }, RewindWhat.Trashed);
+        yield return Case("out of the bin", Draft with { ParentKey = OtherParent, Trashed = true }, Draft, RewindWhat.Moved);
+        yield return Case(
+            "draft and published value",
+            Live,
+            Live with { Values = [draftValue with { Published = "2" }] },
+            RewindWhat.Edited | RewindWhat.Published);
+    }
+
+    [TestCaseSource(nameof(Comparisons))]
+    public void Compare_reports_what_happened(RewindState before, RewindState after, RewindWhat expected)
+    {
+        Assert.That(RewindState.Compare(before, after), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Compare_ignores_the_case_of_cultures_and_aliases()
+    {
+        var after = BothCultures with
+        {
+            CultureNames = new Dictionary<string, string> { ["en-us"] = "Home", ["da-dk"] = "Hjem" },
+            PublishedCultureNames = new Dictionary<string, string> { ["en-us"] = "Home", ["da-dk"] = "Hjem" },
+            Values = [new RewindValue("A", null, null, "string", "1", "1")],
+        };
+
+        Assert.That(RewindState.Compare(BothCultures, after), Is.EqualTo(RewindWhat.None));
+    }
+
+    [TestCase("")]
+    [TestCase("not json")]
+    [TestCase("null")]
+    [TestCase("{}")]
+    [TestCase("[]")]
+    public void Unreadable_json_gives_null(string json)
+    {
+        Assert.That(RewindState.FromJson(json), Is.Null);
+    }
+}
