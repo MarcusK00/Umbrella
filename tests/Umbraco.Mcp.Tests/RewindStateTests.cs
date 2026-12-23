@@ -284,6 +284,52 @@ public class RewindStateTests
         Assert.That(RewindState.Compare(BothCultures, after), Is.EqualTo(RewindWhat.None));
     }
 
+    private static RewindState WithValue(string kind, string text, string? culture = null) =>
+        Live with { Values = [new RewindValue("a", culture, null, kind, text, text)] };
+
+    private static RewindState InCulture(string culture)
+    {
+        var names = new Dictionary<string, string> { [culture] = "Home" };
+        return WithValue("string", "1", culture) with { CultureNames = names, PublishedCultureNames = names };
+    }
+
+    /// <summary>A state as Umbraco's cache has it right after a save, and as it is read back from the database.</summary>
+    private static IEnumerable<TestCaseData> Reloads()
+    {
+        static TestCaseData Case(string name, RewindState saved, RewindState reloaded) =>
+            new TestCaseData(saved, reloaded).SetArgDisplayNames(name);
+
+        yield return Case("date", WithValue("date", "2026-12-23T13:14:15.1230000Z"), WithValue("date", "2026-12-23T13:14:15.1200000"));
+        yield return Case("date at half a second", WithValue("date", "2026-12-23T13:14:15.4990000Z"), WithValue("date", "2026-12-23T13:14:15.5000000"));
+        yield return Case("decimal", WithValue("decimal", "1.1234567"), WithValue("decimal", "1.123457"));
+        yield return Case("culture code", InCulture("en-us"), InCulture("en-US"));
+    }
+
+    [TestCaseSource(nameof(Reloads))]
+    public void Fingerprint_survives_a_database_reload(RewindState saved, RewindState reloaded)
+    {
+        Assert.That(reloaded.Fingerprint(), Is.EqualTo(saved.Fingerprint()));
+    }
+
+    [TestCaseSource(nameof(Reloads))]
+    public void Compare_ignores_what_the_database_rounds(RewindState saved, RewindState reloaded)
+    {
+        Assert.That(RewindState.Compare(saved, reloaded), Is.EqualTo(RewindWhat.None));
+        Assert.That(saved.DraftPartEquals(reloaded), Is.True);
+        Assert.That(saved.PublishedPartEquals(reloaded), Is.True);
+    }
+
+    [TestCase("date", "2026-12-23T13:14:15.0000000Z", "2026-12-23T13:15:15.0000000")]
+    [TestCase("decimal", "1.123", "1.124")]
+    public void A_real_change_still_counts(string kind, string before, string after)
+    {
+        var first = WithValue(kind, before);
+        var second = WithValue(kind, after);
+
+        Assert.That(second.Fingerprint(), Is.Not.EqualTo(first.Fingerprint()));
+        Assert.That(RewindState.Compare(first, second), Is.EqualTo(RewindWhat.Edited | RewindWhat.Published));
+    }
+
     [TestCase("")]
     [TestCase("not json")]
     [TestCase("null")]

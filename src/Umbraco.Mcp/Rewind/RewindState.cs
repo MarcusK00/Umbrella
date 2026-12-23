@@ -7,10 +7,11 @@ using Umbraco.Cms.Core.Models;
 namespace Umbraco.Mcp.Rewind;
 
 /// <summary>
-/// One content item as it was at one moment: what Rewind stores, compares and restores from. The same content always
-/// gives the same JSON, so <see cref="Fingerprint"/> tells whether an item has changed since it was recorded. Sort order
-/// is left out, as moving a sibling is not a change to the item. The dictionaries and lists are compared by reference
-/// when two records are compared with <c>==</c>; use <see cref="Compare"/> or <see cref="Fingerprint"/>.
+/// One content item as it was at one moment: what Rewind stores, compares and restores from. It keeps the exact values,
+/// so a restore loses nothing; <see cref="Fingerprint"/> and <see cref="Compare"/> read them as the database keeps them,
+/// so an item from Umbraco's cache and the same item read back later don't differ. Sort order is left out, as moving a
+/// sibling is not a change to the item. The dictionaries and lists are compared by reference when two records are
+/// compared with <c>==</c>; use <see cref="Compare"/> or <see cref="Fingerprint"/>.
 /// </summary>
 public sealed record RewindState(
     string? Name,
@@ -50,11 +51,7 @@ public sealed record RewindState(
                 value.Segment,
                 value.EditedValue,
                 IsLive(value.Culture) ? value.PublishedValue : null)))
-            .OfType<RewindValue>()
-            .OrderBy(value => value.Alias, StringComparer.Ordinal)
-            .ThenBy(value => value.Culture, StringComparer.Ordinal)
-            .ThenBy(value => value.Segment, StringComparer.Ordinal)
-            .ToArray();
+            .OfType<RewindValue>();
 
         return new RewindState(
             item.Name,
@@ -66,7 +63,7 @@ public sealed record RewindState(
             (item as IContent)?.TemplateId,
             parentKey,
             item.Trashed,
-            values);
+            Sorted(values));
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
@@ -85,11 +82,11 @@ public sealed record RewindState(
     }
 
     /// <summary>
-    /// SHA-256 over the JSON. <see cref="Trashed"/> is left out: whether an item is in the bin because of an ancestor
-    /// says nothing about the item itself, and being put there directly changes <see cref="ParentKey"/>.
+    /// SHA-256 over the comparable form. <see cref="Trashed"/> is left out: whether an item is in the bin because of an
+    /// ancestor says nothing about the item itself, and being put there directly changes <see cref="ParentKey"/>.
     /// </summary>
     public string Fingerprint() =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((this with { Trashed = false }).ToJson())));
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((Comparable() with { Trashed = false }).ToJson())));
 
     /// <summary>What happened between two states of one item. Creating and deleting have only one state, so never appear.</summary>
     public static RewindWhat Compare(RewindState before, RewindState after)
@@ -127,18 +124,81 @@ public sealed record RewindState(
     }
 
     /// <summary>Whether what visitors see is the same in both states.</summary>
-    public bool PublishedPartEquals(RewindState other) =>
-        Published == other.Published
-        && PublishedName == other.PublishedName
-        && SameNames(PublishedCultureNames, other.PublishedCultureNames)
-        && SameValues(Values, other.Values, value => value.Published);
+    public bool PublishedPartEquals(RewindState other)
+    {
+        var (first, second) = (Comparable(), other.Comparable());
+
+        return first.Published == second.Published
+            && first.PublishedName == second.PublishedName
+            && first.PublishedCultureNames.SequenceEqual(second.PublishedCultureNames)
+            && Side(first.Values, value => value.Published).SequenceEqual(Side(second.Values, value => value.Published));
+    }
 
     /// <summary>Whether what editors are working on is the same in both states.</summary>
-    public bool DraftPartEquals(RewindState other) =>
-        Name == other.Name
-        && TemplateId == other.TemplateId
-        && SameNames(CultureNames, other.CultureNames)
-        && SameValues(Values, other.Values, value => value.Draft);
+    public bool DraftPartEquals(RewindState other)
+    {
+        var (first, second) = (Comparable(), other.Comparable());
+
+        return first.Name == second.Name
+            && first.TemplateId == second.TemplateId
+            && first.CultureNames.SequenceEqual(second.CultureNames)
+            && Side(first.Values, value => value.Draft).SequenceEqual(Side(second.Values, value => value.Draft));
+    }
+
+    private static IEnumerable<(string, string?, string?, string, string)> Side(
+        IEnumerable<RewindValue> values,
+        Func<RewindValue, string?> side) =>
+        from value in values
+        let text = side(value)
+        where text is not null
+        select (value.Alias, value.Culture, value.Segment, value.Kind, text);
+
+    // The one form every comparison and the fingerprint read, so they can't disagree. It drops what a trip through the
+    // database changes: Umbraco ignores case in culture codes, aliases and segments and gives back its own casing, and
+    // dates and decimals are rounded by their columns.
+    private RewindState Comparable() => this with
+    {
+        CultureNames = Comparable(CultureNames),
+        PublishedCultureNames = Comparable(PublishedCultureNames),
+        Values = Sorted(Values.Select(value => value with
+        {
+            Alias = value.Alias.ToUpperInvariant(),
+            Culture = value.Culture?.ToUpperInvariant(),
+            Segment = value.Segment?.ToUpperInvariant(),
+            Draft = Comparable(value.Kind, value.Draft),
+            Published = Comparable(value.Kind, value.Published),
+        })),
+    };
+
+    private static SortedDictionary<string, string> Comparable(IReadOnlyDictionary<string, string> names) =>
+        new(names.ToDictionary(name => name.Key.ToUpperInvariant(), name => name.Value), StringComparer.Ordinal);
+
+    private static string? Comparable(string kind, string? text)
+    {
+        var invariant = CultureInfo.InvariantCulture;
+
+        if (kind == "date" && DateTime.TryParse(text, invariant, DateTimeStyles.RoundtripKind, out var date))
+        {
+            // Whole seconds. SQL Server first rounds to 1/300 s, which lifts anything from .498333 to .500, so the
+            // turning point has to sit there for a date to round the same way before and after.
+            var roundUpFrom = TimeSpan.TicksPerSecond / 2 + TimeSpan.TicksPerSecond / 600;
+            return ((date.Ticks + roundUpFrom) / TimeSpan.TicksPerSecond).ToString(invariant);
+        }
+
+        if (kind == "decimal" && decimal.TryParse(text, NumberStyles.Number, invariant, out var number))
+        {
+            return Math.Round(number, 6, MidpointRounding.AwayFromZero).ToString("0.######", invariant);
+        }
+
+        return text;
+    }
+
+    private static RewindValue[] Sorted(IEnumerable<RewindValue> values) =>
+        values
+            .OrderBy(value => value.Alias, StringComparer.Ordinal)
+            .ThenBy(value => value.Culture, StringComparer.Ordinal)
+            .ThenBy(value => value.Segment, StringComparer.Ordinal)
+            .ToArray();
 
     private static SortedDictionary<string, string> Names(IEnumerable<ContentCultureInfos>? infos)
     {
@@ -179,27 +239,4 @@ public sealed record RewindState(
         DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
         _ => Convert.ToString(value, CultureInfo.InvariantCulture),
     };
-
-    // Umbraco ignores case in culture codes, aliases and segments.
-    private static bool SameNames(IReadOnlyDictionary<string, string> first, IReadOnlyDictionary<string, string> second)
-    {
-        static IEnumerable<(string, string)> Entries(IReadOnlyDictionary<string, string> names) =>
-            names.Select(name => (name.Key.ToUpperInvariant(), name.Value));
-
-        return Entries(first).ToHashSet().SetEquals(Entries(second));
-    }
-
-    private static bool SameValues(
-        IReadOnlyList<RewindValue> first,
-        IReadOnlyList<RewindValue> second,
-        Func<RewindValue, string?> side)
-    {
-        IEnumerable<(string, string?, string?, string, string)> Entries(IReadOnlyList<RewindValue> values) =>
-            from value in values
-            let text = side(value)
-            where text is not null
-            select (value.Alias.ToUpperInvariant(), value.Culture?.ToUpperInvariant(), value.Segment?.ToUpperInvariant(), value.Kind, text);
-
-        return Entries(first).ToHashSet().SetEquals(Entries(second));
-    }
 }
