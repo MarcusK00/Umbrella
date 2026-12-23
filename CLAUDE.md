@@ -87,9 +87,10 @@ bash scripts/check-guards.sh            # repo guards CI runs on every PR; see d
 6. `selectModules()` loads a module if it is `required` (CMS), forced via `UMBRACO_MCP_MODULES`, or installed + enabled with a matching major, but never one the site switched off (`off`) or whose section the API user lacks (`noSectionAccess`); both are `get-mcp-health` notes, not issues.
 7. **Phase 1** loads the selected modules. A module whose package is missing (`checkPackageInstalled`) or has its own nested toolkit copy (`checkSingleSdk`) is skipped with an issue. A load failure becomes a health issue rather than a crash.
 8. Only then is the `McpServer` constructed. Its `instructions` are fixed at construction, so they must contain only the modules that actually loaded.
-9. **Phase 2** registers tools per module via `registerModuleTools`.
-10. When the add-on answered, `reportCatalogue` posts the catalogue (a failure becomes a `get-mcp-health` note).
-11. `get-mcp-health` is registered, then `useDraft202012ToolSchemas(server)`, which must come last.
+9. **Phase 2** applies each module's filters and collects the tools every module will offer (`offeredToolNames`), before any is registered, so descriptions only point at offered tools (see "Tool mentions").
+10. **Phase 3** registers tools per module via `registerModuleTools`.
+11. When the add-on answered, `reportCatalogue` posts the catalogue (a failure becomes a `get-mcp-health` note).
+12. `get-mcp-health` is registered, then `useDraft202012ToolSchemas(server)`, which must come last.
 
 Invariants:
 - **CMS:** it always loads, and a CMS registration failure or a `DuplicateToolNameError` stops startup.
@@ -127,7 +128,7 @@ This only works because product tool handlers call `getApiClient()` lazily insid
 - **Tool names:** every tool is registered as `<module.toolPrefix><tool.name>` (`cms--`, `forms--`, `automate--`, `engage--`). `get-mcp-health` is the only unprefixed tool.
 - **Descriptions:** every description becomes `[<displayName>] <original>` (`routing.ts` `describeTool`).
 - **Output schemas:** tools are registered with `getRegisteredOutputSchema(tool)`, not `tool.outputSchema`. From toolkit beta.48 (and in 1.x) `UMBRACO_DRY_RUN` turns dry-run on without `getServerConfig`, and a dry-run preview from a mutation tool would fail its `outputSchema`, so the toolkit leaves the schema out for those tools while dry-run is on.
-- **Tool mentions:** product descriptions name sibling tools without the prefix ("use list-forms first"), which clients can't find. `prefixToolReferences` rewrites each mention in the description and in top-level input field descriptions to the registered name: the module's own tool first, otherwise the only loaded product that has it. Ambiguous names (`get-server-info`) and nested field descriptions are left as they are.
+- **Tool mentions:** product descriptions name sibling tools without the prefix ("use list-forms first"), which clients can't find. `prefixToolReferences` rewrites each mention in the description and in top-level input field descriptions to the registered name: the module's own tool first, otherwise the only loaded product that has it. A mention is only rewritten when that tool is offered to the API user (`RegistrationContext.offered`); otherwise it stays as written. Keep the lookup index (`toolNames`) built from all tools, before filters: without the switched-off ones, a mention could resolve to another product's tool of the same name. Ambiguous names (`get-server-info`) and nested field descriptions are left as they are.
 - **Routing instructions:** `buildRoutingInstructions` turns each loaded module's `description` + `useWhen` into the server instructions. A test in `npm/src/modules/__tests__/contract.test.ts` keeps the full-module-set text under 2,200 characters. The text also carries one fixed rule telling agents to read a tool's input schema before calling it and never to probe with empty arguments. Words that overlap between products (for example "workflow") are disambiguated inside the `useWhen` text, not with extra fields.
 - **Filters:** `filter-config.ts` splits the toolkit's filter env vars per module, then feeds each module's slice through the toolkit's `createCollectionConfigLoader` + `shouldIncludeTool`.
   - Unprefixed entries belong to CMS.
