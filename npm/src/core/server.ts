@@ -17,6 +17,8 @@ import { buildCatalogue, reportCatalogue, type CatalogueReportResult } from "./c
 import { installClientContext } from "./client-context.js";
 import { buildEffectiveFilterInput, envNoDestructive, envReadOnly, removedCollectionEnvVars } from "./filter-config.js";
 import { HEALTH_TOOL_NAME, registerHealthTool, type HealthState, type ModuleRuntimeState } from "./health.js";
+import { createPictureStore } from "./mark-pictures.js";
+import { MARKING_INSTRUCTIONS, MARKING_TOOL_NAMES, defaultMarkRequest, registerMarkingTools, siteMarking } from "./marking.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { parseForcedModules, selectModules } from "./module-selection.js";
 import { buildRoutingInstructions, buildToolNameIndex } from "./routing.js";
@@ -134,9 +136,10 @@ export async function startServer(options: {
     }
   }
 
+  const marking = siteMarking(capabilities);
   const server = new McpServer(
     { name: "Umbrella MCP", version },
-    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage]) },
+    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage, ...(marking ? [MARKING_INSTRUCTIONS] : [])]) },
   );
 
   // Phase 2: work out which tools each loaded module offers, for all modules before any is registered:
@@ -181,7 +184,8 @@ export async function startServer(options: {
   const ctx: RegistrationContext = {
     server,
     user,
-    registered: new Map([[HEALTH_TOOL_NAME, "core"]]),
+    // The core's own names are taken before the products register, so none of them can use one.
+    registered: new Map([HEALTH_TOOL_NAME, ...(marking ? MARKING_TOOL_NAMES : [])].map((name) => [name, "core"])),
     toolNames: buildToolNameIndex(ready.flatMap(({ state, loaded }) => {
       // A module whose tools can't be listed already reported that above.
       try {
@@ -244,6 +248,16 @@ export async function startServer(options: {
     apiUserName: typeof apiUserName === "string" && apiUserName.length > 0 ? apiUserName : null,
   };
   registerHealthTool(server, () => healthState);
+  if (marking) {
+    const pictures = createPictureStore();
+    process.on("exit", () => pictures.clear());
+    registerMarkingTools(server, {
+      request: defaultMarkRequest,
+      pictures,
+      now: Date.now,
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    });
+  }
 
   // Must run after every registerTool call.
   useDraft202012ToolSchemas(server);

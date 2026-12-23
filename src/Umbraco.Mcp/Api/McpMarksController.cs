@@ -219,7 +219,7 @@ public sealed class McpMarksController(
 
     [HttpGet("marks/{id:guid}/pictures/{pictureId:guid}")]
     [MapToApiVersion("1.0")]
-    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(MarkPictureResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> GetPicture(Guid id, Guid pictureId)
@@ -232,7 +232,7 @@ public sealed class McpMarksController(
 
         return queue.GetAll(marker.Key).FirstOrDefault(m => m.Id == id)?.Pictures.FirstOrDefault(p => p.Id == pictureId)
             is { } picture
-                ? File(picture.Data, picture.ContentType)
+                ? Ok(new MarkPictureResponse(picture.ContentType, picture.Data))
                 : NotFound();
     }
 

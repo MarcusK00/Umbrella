@@ -187,7 +187,7 @@ public class MarkingControllerTests
         Assert.That(Status(await Marks(Bo).RemoveMark(id)), Is.EqualTo(404));
         Assert.That(Status(await Marks(BosMcp).GetPicture(id, picture)), Is.EqualTo(404));
         Assert.That(Status(await Marks(BosMcp).Answer(id, new MarkAnswerRequest("done", "Done"))), Is.EqualTo(404));
-        Assert.That(((FileContentResult)await Marks(AnnasMcp).GetPicture(id, picture)).FileContents, Is.EqualTo(Png));
+        Assert.That(((MarkPictureResponse)((OkObjectResult)await Marks(AnnasMcp).GetPicture(id, picture)).Value!).Data, Is.EqualTo(Png));
     }
 
     [Test]

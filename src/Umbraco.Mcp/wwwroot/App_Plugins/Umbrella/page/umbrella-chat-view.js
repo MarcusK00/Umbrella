@@ -2,7 +2,7 @@
 import { html, nothing } from "./lit-html.js";
 import { icon, umbrella } from "./umbrella-mark-icons.js";
 
-const COMMAND = "/umbrella:mark";
+const COMMAND = "Wait for my marks";
 const SHOWN = 20;
 const COLOURS = [["#3544b1", "Blue"], ["#c2255c", "Pink"], ["#0b7285", "Teal"], ["#a34700", "Orange"], ["#5f3dc4", "Purple"]];
 
@@ -92,7 +92,7 @@ function logView(chat, marking) {
         : html`<p><b>The site works as normal.</b></p>
           <p class="muted">Switch to Mark when you want to change something. You see your drafts too, not only what is live.</p>`}
       ${site.listening ? nothing : html`
-        <div class="listen">Your AI tool isn't listening. Run this in Claude Code:
+        <div class="listen">Your AI tool isn't listening. Tell it this, once:
           <span class="row"><code>${COMMAND}</code>
             ${navigator.clipboard ? html`<button class="link" @click=${(e) => copy(e.currentTarget)}>Copy</button>` : nothing}</span>
         </div>`}

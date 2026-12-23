@@ -95,6 +95,9 @@ public sealed record MarkKeepRequest(string? Option, IReadOnlyDictionary<string,
 
 public sealed record MarkCommentRequest(string? Comment = null);
 
+/// <summary>A mark's picture as JSON (base64): the AI tool's client can't read a file response.</summary>
+public sealed record MarkPictureResponse(string ContentType, byte[] Data);
+
 /// <param name="SectionNotes">The notes for the types of the marked sections only.</param>
 public sealed record NextMarkResponse(
     MarkingUserName From, MarkResponse Mark, string HouseRules, IReadOnlyDictionary<string, string> SectionNotes);
