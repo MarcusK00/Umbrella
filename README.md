@@ -336,7 +336,7 @@ Nothing else is listed: not Forms, Automate or Engage, and not sorting, members,
 - It puts the draft and the published version back as they were before the session's first change, and a moved or recycled item back under its old parent. That can publish or unpublish: the row says beforehand what happens on the live site, and **Undo session** asks first.
 - An item the session created goes to the recycle bin. Undo never deletes permanently.
 - **It doesn't overwrite other people's work.** An item edited since the session, or by someone else during it, is skipped and named. **Undo anyway** undoes that one item, after saying whose work is lost.
-- An item is also skipped when undoing it would take other people's pages offline or to the recycle bin (move them first), when its old parent is gone, when it was too large to copy (over 2 MB), or when you lack permission.
+- An item is also skipped when undoing it would take other people's pages offline or to the recycle bin (move them first; this can also stop an undo for a published page that was only moved, saved or sorted under it since the session began), when its old parent is gone, when it was too large to copy (over 2 MB), or when you lack permission.
 - When Umbraco refuses a step (for example a mandatory value is missing), that item is left as it was. Properties, languages and templates that no longer exist are left out and named.
 - If a later session changed the same item, undo the later one first.
 - It can't take back what already left the site, such as emails and webhooks. Publishing again raises Umbraco's normal events.
