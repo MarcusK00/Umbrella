@@ -31,14 +31,22 @@ const TOOL_NAME_MENTION = /(?<![\w-])[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?![\w-])/g;
  * Product descriptions mention sibling tools by their unprefixed names ("use list-forms first"), which
  * clients can't find. Points each mention at the registered name: the module's own tool first, otherwise
  * the only product that has it. Ambiguous names and ordinary hyphenated words are left alone.
+ *
+ * With `offered` (registered names), a mention of a tool that isn't offered is left alone too. `index` must still hold
+ * every tool: without the ones that are switched off, a mention could resolve to another product's tool of the same name.
  */
-export function prefixToolReferences(text: string, module: Pick<McpProductModule, "toolPrefix">, index: ToolNameIndex): string {
+export function prefixToolReferences(
+  text: string,
+  module: Pick<McpProductModule, "toolPrefix">,
+  index: ToolNameIndex,
+  offered?: ReadonlySet<string>,
+): string {
   return text.replace(TOOL_NAME_MENTION, (word) => {
     const names = index.get(word);
     if (!names) return word;
     const own = `${module.toolPrefix}${word}`;
-    if (names.includes(own)) return own;
-    return names.length === 1 ? names[0] : word;
+    const target = names.includes(own) ? own : names.length === 1 ? names[0] : undefined;
+    return target && (!offered || offered.has(target)) ? target : word;
   });
 }
 
