@@ -28,6 +28,7 @@ public sealed class McpMarksController(
     IBackOfficeSecurityAccessor backOfficeSecurityAccessor) : ManagementApiControllerBase
 {
     private const string SessionHeader = "X-Umbrella-Session";
+    private const string EmptyEntry = "A list in the request holds an empty entry.";
 
     private IUser? Caller => backOfficeSecurityAccessor.BackOfficeSecurity?.CurrentUser;
 
@@ -58,6 +59,12 @@ public sealed class McpMarksController(
         if (await PersonAsync() is not { } person)
         {
             return Refused();
+        }
+
+        if (HasGap(request.Places, request.Pictures)
+            || request.Places?.Any(p => HasGap(p.Contains, p.Element?.Styles?.Values)) == true)
+        {
+            return BadRequest(Problem(EmptyEntry));
         }
 
         List<MarkPlace> places = (request.Places ?? []).Select(ToPlace).ToList();
@@ -274,6 +281,12 @@ public sealed class McpMarksController(
             return refused!;
         }
 
+        if (HasGap(request.Options)
+            || request.Options?.Any(o => HasGap(o.Controls) || o.Controls?.Any(c => HasGap(c.Choices)) == true) == true)
+        {
+            return BadRequest(Problem(EmptyEntry));
+        }
+
         List<MarkOption> options = (request.Options ?? []).Select(ToOption).ToList();
         return MarkValidation.Options(options) is { } problem
             ? BadRequest(Problem(problem))
@@ -350,6 +363,9 @@ public sealed class McpMarksController(
             .Select(c => new MarkControl(
                 c.Key ?? "", c.Label ?? "", c.Type ?? "", c.Value ?? "", c.Min, c.Max, c.Step, c.Unit, c.Choices))
             .ToList());
+
+    /// <summary>JSON can hold null inside a list, whatever the type of the list says.</summary>
+    private static bool HasGap(params IEnumerable<object?>?[] lists) => lists.Any(list => list?.Contains(null) == true);
 
     private IActionResult Changed(bool changed) => changed ? NoContent() : NotFound();
 

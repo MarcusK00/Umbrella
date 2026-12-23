@@ -62,7 +62,7 @@ public static class MarkingRulesValidation
             {
                 problems.Add("A note needs a section type.");
             }
-            else if (note.Length > MaxNote)
+            else if (note is null || note.Length > MaxNote)
             {
                 problems.Add($"The note for {alias} can be 500 characters at most.");
             }
@@ -76,6 +76,12 @@ public static class MarkingRulesValidation
         if (shortcuts.Count > MaxShortcuts)
         {
             return ["There can be 50 shortcuts at most."];
+        }
+
+        // JSON can hold null where the type says it can't.
+        if (shortcuts.Any(s => s is null))
+        {
+            return ["A shortcut is empty."];
         }
 
         var problems = new List<string>();

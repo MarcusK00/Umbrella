@@ -234,6 +234,37 @@ public class MarkingControllerTests
         Assert.That(_queue.GetAll(Anna), Is.Empty);
     }
 
+    // JSON can hold null where the types say it can't.
+    [Test]
+    public async Task Empty_entries_in_a_list_are_refused()
+    {
+        MarkPlaceRequest place = Wish().Places!.Single();
+        MarkRequest[] marks =
+        [
+            Wish() with { Places = [null!] },
+            Wish() with { Places = [place with { Contains = [null!] }] },
+            Wish() with { Places = [place with { Element = new MarkElementRequest("p", Styles: new Dictionary<string, string> { ["color"] = null! }) }] },
+            Wish() with { Pictures = [null!] },
+        ];
+        foreach (MarkRequest mark in marks)
+        {
+            Assert.That(Status(await Marks(Anna).AddMark(mark)), Is.EqualTo(400));
+        }
+
+        Guid id = await Add(Anna);
+        await Marks(AnnasMcp).TakeNext();
+        MarkControlRequest choice = new("look", "Look", "choice", "a", Choices: [null!]);
+        MarkOptionRequest[] options = [null!, new("A", Css: "&{}", Controls: [null!]), new("A", Css: "&{}", Controls: [choice])];
+        foreach (MarkOptionRequest option in options)
+        {
+            Assert.That(Status(await Marks(AnnasMcp).ShowOptions(id, new MarkOptionsRequest([option]))), Is.EqualTo(400));
+        }
+
+        Assert.That(Status(await Marks(Anna).SaveShortcuts(new MarkShortcutsRequest([null!]))), Is.EqualTo(400));
+        MarkingRules rules = MarkingRules.Starters with { SectionNotes = new Dictionary<string, string> { ["hero"] = null! } };
+        Assert.That(Status(Setup().SaveRules(rules)), Is.EqualTo(400));
+    }
+
     [Test]
     public async Task A_full_list_is_a_conflict()
     {
