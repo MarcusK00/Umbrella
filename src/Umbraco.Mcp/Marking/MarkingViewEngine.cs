@@ -1,0 +1,48 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.Mvc.ViewEngines;
+using Umbraco.Cms.Core.Models.Blocks;
+using Umbraco.Cms.Core.Models.PublishedContent;
+
+namespace Umbraco.Mcp.Marking;
+
+/// <summary>
+/// Writes a comment before and after the view of each block, so the chat knows which section a place is in without any
+/// change to the site's views. Only on a page for somebody who may mark. Blocks in rich text don't pass through here.
+/// </summary>
+internal sealed class MarkingViewEngine(ICompositeViewEngine inner, IHttpContextAccessor http) : ICompositeViewEngine
+{
+    public IReadOnlyList<IViewEngine> ViewEngines => inner.ViewEngines;
+
+    public ViewEngineResult FindView(ActionContext context, string viewName, bool isMainPage) =>
+        WithComments(inner.FindView(context, viewName, isMainPage), isMainPage);
+
+    public ViewEngineResult GetView(string? executingFilePath, string viewPath, bool isMainPage) =>
+        WithComments(inner.GetView(executingFilePath, viewPath, isMainPage), isMainPage);
+
+    private ViewEngineResult WithComments(ViewEngineResult result, bool isMainPage) =>
+        result.Success && !isMainPage && MarkingRequest.IsActive(http.HttpContext)
+            ? ViewEngineResult.Found(result.ViewName, new CommentedView(result.View))
+            : result;
+
+    private sealed class CommentedView(IView inner) : IView, IDisposable
+    {
+        public string Path => inner.Path;
+
+        public async Task RenderAsync(ViewContext context)
+        {
+            if (context.ViewData.Model is not IBlockReference<IPublishedElement, IPublishedElement> { Content: { } block })
+            {
+                await inner.RenderAsync(context);
+                return;
+            }
+
+            await context.Writer.WriteAsync($"<!--umb {block.Key:D} {block.ContentType.Alias}-->");
+            await inner.RenderAsync(context);
+            await context.Writer.WriteAsync("<!--/umb-->");
+        }
+
+        public void Dispose() => (inner as IDisposable)?.Dispose();
+    }
+}

@@ -1,0 +1,343 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+using Umbraco.Cms.Core.Configuration.Models;
+using Umbraco.Cms.Core.Models.Membership;
+using Umbraco.Cms.Core.Services;
+using Umbraco.Mcp.Marking;
+
+namespace Umbraco.Mcp.Tests;
+
+[TestFixture]
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public class MarkingPageTests
+{
+    private const string Html = "<html><body><p>Hi</p></body></html>";
+    private const string Script = "<script type=\"module\" src=\"/App_Plugins/Umbrella/page/umbrella-page.js\"";
+
+    private static readonly Guid Anna = Guid.Parse("6f1c3b0e-8a2d-4e57-9b14-2c7d5a9e0f31");
+    private static readonly Guid Bo = Guid.Parse("a3e9d1f7-0b64-4c28-8e5a-71f2c6b4d093");
+    private static readonly Guid Cy = Guid.Parse("77777777-0b64-4c28-8e5a-71f2c6b4d093");
+    private static readonly Guid AnnasMcp = Guid.Parse("11111111-aaaa-4c28-8e5a-71f2c6b4d093");
+    private static readonly Guid BosMcp = Guid.Parse("22222222-aaaa-4c28-8e5a-71f2c6b4d093");
+
+    private readonly FakeMarkingGate _gate = new();
+    private readonly KeyValueMarkingPeopleStore _links = new(new FakeKeyValueService());
+    private HttpContext? _seen;
+    private string _cookies = "", _requestCache = "", _encoding = "";
+    private bool _active, _signedIn;
+
+    public MarkingPageTests()
+    {
+        _links.Save(new MarkingPerson(Anna, AnnasMcp, true));
+        _links.Save(new MarkingPerson(Bo, BosMcp, false));
+    }
+
+    [Test]
+    public async Task A_visitor_gets_the_page_untouched()
+    {
+        HttpContext context = await Run(null);
+
+        AssertUntouched(context);
+    }
+
+    [Test]
+    public async Task A_person_who_may_mark_gets_the_script_once_before_the_last_body()
+    {
+        const string page = "<body><pre>&lt;/body&gt;</pre><script>x='</body>'</script></BODY>";
+
+        string body = Body(await Run(Anna, page: Answer(page)));
+
+        Assert.That(body, Does.StartWith("<body><pre>&lt;/body&gt;</pre><script>x='</body>'</script>" + Script));
+        Assert.That(body, Does.EndWith("</script></BODY>"));
+        Assert.That(body.Split(Script), Has.Length.EqualTo(2));
+    }
+
+    [Test]
+    public async Task A_person_who_may_mark_sees_their_drafts_as_themselves()
+    {
+        await Run(Anna, r => r.Headers.Cookie = "consent=yes; lang=da");
+
+        Assert.That(_cookies, Is.EqualTo("consent=yes; lang=da; UMB_PREVIEW=preview"));
+        Assert.That(_active, Is.True);
+        // A page cache asks this before it stores anything.
+        Assert.That(_signedIn, Is.True);
+        Assert.That(_requestCache, Does.Contain("no-store").And.Contain("no-cache"));
+    }
+
+    [Test]
+    public async Task A_preview_cookie_that_is_there_is_not_added_twice()
+    {
+        await Run(Anna, r => r.Headers.Cookie = "UMB_PREVIEW=preview");
+
+        Assert.That(_cookies, Is.EqualTo("UMB_PREVIEW=preview"));
+    }
+
+    [Test]
+    public async Task A_person_who_is_switched_off_gets_the_page_untouched() => AssertUntouched(await Run(Bo));
+
+    [Test]
+    public async Task Someone_not_linked_gets_the_script_and_no_drafts()
+    {
+        HttpContext context = await Run(Cy);
+
+        Assert.That(Body(context), Does.Contain(Script));
+        Assert.That(_cookies, Is.Empty);
+        Assert.That((_active, _signedIn), Is.EqualTo((false, false)));
+        Assert.That(context.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+    }
+
+    [Test]
+    public async Task An_api_user_and_an_unknown_user_get_the_page_untouched()
+    {
+        AssertUntouched(await Run(AnnasMcp));
+        AssertUntouched(await Run(Guid.NewGuid()));
+    }
+
+    [Test]
+    public async Task Nothing_is_added_when_marking_is_not_allowed()
+    {
+        _gate.IsAllowed = false;
+
+        AssertUntouched(await Run(Anna));
+    }
+
+    [TestCase("/umbraco")]
+    [TestCase("/umbraco/preview")]
+    [TestCase("/Umbraco/management/api/v1/mcp/marks")]
+    [TestCase("/media/photo.jpg")]
+    [TestCase("/sitemap.xml")]
+    public async Task Nothing_under_umbraco_and_no_file_is_touched(string path) =>
+        AssertUntouched(await Run(Anna, r => r.Path = path));
+
+    [Test]
+    public async Task Only_a_browser_opening_a_page_gets_marking()
+    {
+        AssertUntouched(await Run(Anna, r => r.Method = "POST"));
+        AssertUntouched(await Run(Anna, r => r.Method = "HEAD"));
+        // A stream would hang if we waited for its end.
+        AssertUntouched(await Run(Anna, r => r.Headers.Accept = "text/event-stream"));
+        AssertUntouched(await Run(Anna, r => r.Headers.Accept = "*/*"));
+        // The page inside Umbraco's preview window, for example.
+        AssertUntouched(await Run(Anna, r => r.Headers["Sec-Fetch-Dest"] = "iframe"));
+    }
+
+    [TestCase("application/json", "{\"html\":\"</body>\"}")]
+    [TestCase("image/svg+xml", "<svg></body></svg>")]
+    [TestCase(null, "</body>")]
+    public async Task Only_html_is_changed(string? type, string content) =>
+        Assert.That(Body(await Run(Anna, page: Answer(content, type))), Is.EqualTo(content));
+
+    [Test]
+    public async Task An_answer_in_another_encoding_stays_byte_for_byte()
+    {
+        byte[] bytes = [.. Encoding.Latin1.GetBytes("<body>æøå</body>")];
+        HttpContext latin = await Run(Anna, page: c => Write(c, bytes, "text/html; charset=iso-8859-1"));
+        HttpContext packed = await Run(Anna, page: c =>
+        {
+            c.Response.Headers.ContentEncoding = "gzip";
+            return Write(c, bytes, "text/html");
+        });
+
+        Assert.That(Bytes(latin), Is.EqualTo(bytes));
+        Assert.That(Bytes(packed), Is.EqualTo(bytes));
+    }
+
+    [Test]
+    public async Task A_page_without_a_body_end_is_left_alone() =>
+        Assert.That(Body(await Run(Anna, page: Answer("<p>part of a page</p>"))), Is.EqualTo("<p>part of a page</p>"));
+
+    [Test]
+    public async Task The_answer_is_never_stored()
+    {
+        string? during = null;
+
+        HttpContext context = await Run(Anna, page: c =>
+        {
+            during = c.Response.Headers.CacheControl;
+            c.Response.Headers.CacheControl = "public, max-age=600";
+            c.Response.Headers.ETag = "\"1\"";
+            c.Response.ContentLength = Html.Length;
+            return Answer(Html)(c);
+        });
+
+        Assert.That(during, Is.EqualTo("no-store"));
+        Assert.That(context.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+        Assert.That(context.Response.Headers.ContainsKey("ETag"), Is.False);
+        Assert.That(context.Response.ContentLength, Is.EqualTo(Bytes(context).Length));
+    }
+
+    [Test]
+    public async Task The_browser_cannot_be_told_to_use_its_older_copy()
+    {
+        string? asked = null;
+
+        await Run(
+            Anna,
+            r =>
+            {
+                r.Headers.IfNoneMatch = "\"1\"";
+                r.Headers.IfModifiedSince = "Wed, 23 Dec 2026 10:00:00 GMT";
+                r.Headers.AcceptEncoding = "gzip, br";
+            },
+            c =>
+            {
+                asked = c.Request.Headers.IfNoneMatch.ToString() + c.Request.Headers.IfModifiedSince;
+                return Answer(Html)(c);
+            });
+
+        Assert.That(asked, Is.Empty);
+        Assert.That(_encoding, Is.Empty);
+    }
+
+    [Test]
+    public void A_page_that_fails_still_fails()
+    {
+        var body = new MemoryStream();
+        HttpContext? failed = null;
+
+        Assert.That(
+            () => Run(Anna, r => r.HttpContext.Response.Body = body, async c =>
+            {
+                failed = c;
+                await c.Response.WriteAsync("half a page");
+                throw new InvalidOperationException("broken view");
+            }),
+            Throws.InvalidOperationException.With.Message.EqualTo("broken view"));
+
+        Assert.That(failed!.Response.Body, Is.SameAs(body));
+        Assert.That(body.Length, Is.Zero);
+    }
+
+    [Test]
+    public async Task A_redirect_and_an_empty_answer_pass_through()
+    {
+        HttpContext context = await Run(Anna, page: c =>
+        {
+            c.Response.Redirect("/other");
+            return Task.CompletedTask;
+        });
+
+        Assert.That(context.Response.StatusCode, Is.EqualTo(302));
+        Assert.That(Bytes(context), Is.Empty);
+    }
+
+    [Test]
+    public async Task A_long_page_in_utf8_keeps_its_letters()
+    {
+        string text = string.Concat(Enumerable.Repeat("æøå 🎄 ", 20_000));
+
+        string body = Body(await Run(Anna, page: Answer($"<body>{text}</body>")));
+
+        Assert.That(body, Does.StartWith($"<body>{text}<script"));
+    }
+
+    [Test]
+    public async Task Umbracos_preview_badge_is_taken_out()
+    {
+        string badge = string.Format(new ContentSettings().PreviewBadge, "/umbraco", "http://site/?a=1", Guid.NewGuid(), " nonce=\"n\"");
+
+        string body = Body(await Run(Anna, page: Answer($"<body><p>Hi</p>{badge}</body>")));
+
+        Assert.That(body, Does.StartWith("<body><p>Hi</p><script type=\"module\""));
+        Assert.That(body, Does.Not.Contain("umb-website-preview").And.Not.Contain("preview.js"));
+    }
+
+    [Test]
+    public async Task A_broken_user_lookup_gives_the_page_untouched() =>
+        AssertUntouched(await Run(Anna, r => r.HttpContext.Items["break"] = true));
+
+    private void AssertUntouched(HttpContext context)
+    {
+        Assert.That(Body(context), Is.EqualTo(Html));
+        Assert.That(_cookies, Is.Empty);
+        Assert.That((_active, _signedIn), Is.EqualTo((false, false)));
+        Assert.That(context.Response.Headers.CacheControl.ToString(), Is.Empty);
+    }
+
+    private async Task<HttpContext> Run(Guid? user, Action<HttpRequest>? request = null, RequestDelegate? page = null)
+    {
+        IUserService users = FakeUsers.Of(
+            MarkingUsers.Person(Anna, "Anna"),
+            MarkingUsers.Person(Bo, "Bo"),
+            MarkingUsers.Person(Cy, "Cy"),
+            MarkingUsers.Api(AnnasMcp, "Anna's MCP"),
+            MarkingUsers.Api(BosMcp, "Bo's MCP"));
+        ServiceProvider services = new ServiceCollection()
+            .AddSingleton<IAuthenticationService>(new SignedInAs(user))
+            .AddSingleton<IMarkingGate>(_gate)
+            .AddSingleton<IMarkingPeople>(new MarkingPeople(_links, users, _gate))
+            .AddSingleton(users)
+            .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
+            .AddOptions()
+            .BuildServiceProvider();
+        var app = new ApplicationBuilder(services);
+        new MarkingPageStartupFilter().Configure(builder => builder.Run(context =>
+        {
+            _seen = context;
+            _cookies = context.Request.Headers.Cookie.ToString();
+            _requestCache = context.Request.Headers.CacheControl.ToString();
+            _encoding = context.Request.Headers.AcceptEncoding.ToString();
+            _active = MarkingRequest.IsActive(context);
+            _signedIn = context.User.Identity?.IsAuthenticated == true;
+            return (page ?? Answer(Html))(context);
+        }))(app);
+
+        var context = new DefaultHttpContext { RequestServices = services };
+        context.Response.Body = new MemoryStream();
+        context.Request.Method = "GET";
+        context.Request.Path = "/";
+        context.Request.Headers.Accept = "text/html,application/xhtml+xml,*/*;q=0.8";
+        request?.Invoke(context.Request);
+        await app.Build()(context);
+        Assert.That(_seen, Is.SameAs(context));
+        return context;
+    }
+
+    private static RequestDelegate Answer(string content, string? type = "text/html; charset=utf-8") =>
+        context => Write(context, Encoding.UTF8.GetBytes(content), type);
+
+    private static async Task Write(HttpContext context, byte[] bytes, string? type)
+    {
+        context.Response.ContentType = type;
+        // In odd pieces, so a letter is cut in two somewhere.
+        foreach (byte[] piece in bytes.Chunk(1021))
+        {
+            await context.Response.Body.WriteAsync(piece);
+        }
+    }
+
+    private static byte[] Bytes(HttpContext context) => ((MemoryStream)context.Response.Body).ToArray();
+
+    private static string Body(HttpContext context) => Encoding.UTF8.GetString(Bytes(context));
+
+    private sealed class SignedInAs(Guid? user) : IAuthenticationService
+    {
+        public Task<AuthenticateResult> AuthenticateAsync(HttpContext context, string? scheme)
+        {
+            if (context.Items.ContainsKey("break"))
+            {
+                throw new InvalidOperationException("no database");
+            }
+
+            return Task.FromResult(user is null || scheme != "UmbracoBackOffice"
+                ? AuthenticateResult.NoResult()
+                : AuthenticateResult.Success(new AuthenticationTicket(
+                    new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", user.Value.ToString())], scheme)), scheme)));
+        }
+
+        public Task ChallengeAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => throw new NotSupportedException();
+
+        public Task ForbidAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => throw new NotSupportedException();
+
+        public Task SignInAsync(HttpContext context, string? scheme, ClaimsPrincipal principal, AuthenticationProperties? properties) => throw new NotSupportedException();
+
+        public Task SignOutAsync(HttpContext context, string? scheme, AuthenticationProperties? properties) => throw new NotSupportedException();
+    }
+}
