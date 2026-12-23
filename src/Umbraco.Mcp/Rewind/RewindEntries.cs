@@ -5,9 +5,10 @@ namespace Umbraco.Mcp.Rewind;
 /// <summary>
 /// A session's entry for an item, worked out from all the writes kept about the item, so that the order their callbacks
 /// run in makes no difference. The rules:
+/// Writes that stored nothing or were rolled back are not among them.
 /// <list type="number">
-/// <item>A write changed something unless it left the item as it found it. What it left is what was read afterwards, if
-/// no later write had been noted by then, and else what the next write found. If somebody else had written by then, it
+/// <item>A write changed something unless it left the item as it found it. What it left is what the next write found, if
+/// one had been noted by the time of its callback, and else what was read then. If somebody else had written by then, it
 /// can't be told, and counts as a change.</item>
 /// <item>The snapshot is what the first write that changed something found. An entry from before these writes keeps its
 /// own.</item>
@@ -34,7 +35,7 @@ internal static class RewindEntries
     /// <summary>
     /// The entry to store, or null to leave it as it is. <paramref name="stored"/> is the entry now and
     /// <paramref name="start"/> the entry before the writes kept in full; <paramref name="current"/> is the item as just
-    /// read.
+    /// read, or null when a write turned out never to have happened: then only a name can be new.
     /// </summary>
     public static RewindChange? Work(
         RewindChange? stored,
@@ -44,7 +45,7 @@ internal static class RewindEntries
         Guid key,
         RewindCaller caller,
         IReadOnlyList<RewindWrite> writes,
-        RewindCurrent current,
+        RewindCurrent? current,
         DateTime now)
     {
         // A write on its way has no session yet: it is this one's when it is by the same client.
@@ -54,15 +55,14 @@ internal static class RewindEntries
 
         RewindWrite[] open = writes.Where(write => !write.Folded && Mine(write)).ToArray();
         RewindWrite[] done = open.Where(write => write.SessionId is not null).ToArray();
+        if (done.Length == 0)
+        {
+            return null;
+        }
 
         // What a committed write left, or null when somebody else has written since.
-        RewindCurrent? Left(RewindWrite write)
-        {
-            RewindCurrent? seen = write.Alone
-                ? write.Read
-                : writes.FirstOrDefault(next => next.Sequence > write.Sequence)?.Before ?? write.Read;
-            return seen?.WriterId == write.Caller.UserId ? seen : null;
-        }
+        static RewindCurrent? Left(RewindWrite write) =>
+            write.Left?.WriterId == write.Caller.UserId ? write.Left : null;
 
         RewindWrite[] changed = done
             .Where(write => write.Before is null
@@ -73,7 +73,8 @@ internal static class RewindEntries
         if (changed.Length == 0)
         {
             // Nothing an editor would notice. An entry that matched the item must still go on matching it.
-            var follows = stored is not null
+            var follows = current is not null
+                && stored is not null
                 && (start is null || open[0].Before?.State.Fingerprint() == start.Fingerprint)
                 && done.Any(write => write.Before is not null
                     && Left(write)?.State.Fingerprint() != write.Before.State.Fingerprint());
@@ -81,6 +82,13 @@ internal static class RewindEntries
             {
                 return null;
             }
+        }
+
+        if (current is null)
+        {
+            return stored is { EditedInBetweenBy: null } && SomebodyElse() is { } name
+                ? stored with { EditedInBetweenBy = name }
+                : null;
         }
 
         var what = stored?.What ?? RewindWhat.None;
@@ -110,7 +118,8 @@ internal static class RewindEntries
         string? SomebodyElse()
         {
             // After a restart or a long pause, the session's first write is no longer known, only that there was one.
-            RewindWrite earliest = writes.First(Mine);
+            // Only a write that has called back is known to have happened.
+            RewindWrite earliest = writes.First(write => write.SessionId == sessionId);
             var first = (earliest.Folded ? earliest.Continues : start is not null) ? 0 : earliest.Sequence;
             RewindWrite? after = writes.FirstOrDefault(write =>
                 write.Sequence > first && write.Found is not null && write.Found.UserId != caller.UserId);
@@ -136,8 +145,9 @@ internal static class RewindEntries
 
             // Another client of the API user wrote in between: named by who was found on coming back.
             RewindWrite? other = writes.FirstOrDefault(write => !write.Folded
-                && !Mine(write)
-                && write.Sequence > open[0].Sequence
+                && write.SessionId is not null
+                && (write.Caller.UserKey != caller.UserKey || write.Caller.ClientSessionId != caller.ClientSessionId)
+                && write.Sequence > done[0].Sequence
                 && write.Sequence < done[^1].Sequence);
 
             return other is null ? null : open.First(write => write.Sequence > other.Sequence).Found?.Name;

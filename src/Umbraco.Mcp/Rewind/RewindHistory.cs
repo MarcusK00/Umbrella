@@ -19,8 +19,14 @@ internal sealed record RewindWrite(
 
     public RewindCurrent? Read { get; init; }
 
-    /// <summary>No later write had been noted when it was read, so what was read is what this write left.</summary>
-    public bool Alone { get; init; }
+    /// <summary>What the first later write found, when one has been noted: that is what this write left.</summary>
+    public RewindCurrent? Next { get; init; }
+
+    /// <summary>
+    /// What this write left, or what was made of it since: <see cref="Next"/> when a later write had been noted by the
+    /// time of the callback, else <see cref="Read"/>. Set by the callback.
+    /// </summary>
+    public RewindCurrent? Left { get; init; }
 
     /// <summary>
     /// The session had an entry for the item before this write was kept, so it has written the item before this.
@@ -57,13 +63,22 @@ internal sealed class RewindHistory
             return _writes[index];
         }
 
+        index = index < 0 ? _writes.Count : index;
         var added = new RewindWrite(
             sequence,
             caller,
             before,
             before is null ? null : new RewindWriter(before.WriterId, Name(before)),
-            now);
-        _writes.Insert(index < 0 ? _writes.Count : index, added);
+            now)
+        {
+            Next = index < _writes.Count ? _writes[index].Before : null,
+        };
+        if (index > 0 && _writes[index - 1] is { SessionId: null, Next: null } earlier)
+        {
+            _writes[index - 1] = earlier with { Next = before };
+        }
+
+        _writes.Insert(index, added);
 
         return added;
     }
@@ -84,10 +99,16 @@ internal sealed class RewindHistory
         {
             SessionId = sessionId,
             Read = read,
-            Alone = index == _writes.Count - 1,
+            Left = write.Next ?? read,
             Continues = continues,
         };
     }
+
+    /// <summary>
+    /// Takes out a write that is still on its way and won't arrive: nothing was stored, its transaction was rolled back,
+    /// or it couldn't be recorded. What it found stays noted on the write before it, as it was read all the same.
+    /// </summary>
+    public void Drop(long sequence) => _writes.RemoveAll(write => write.Sequence == sequence && write.SessionId is null);
 
     /// <summary>
     /// The session's entry before the writes kept in full, which is <paramref name="stored"/> the first time.
@@ -123,21 +144,22 @@ internal sealed class RewindHistory
 
         for (var i = 0; i < _writes.Count; i++)
         {
-            _writes[i] = _writes[i] with { Before = null, Read = null, Alone = false, Folded = true };
+            _writes[i] = _writes[i] with { Before = null, Read = null, Next = null, Left = null, Folded = true };
         }
     }
 
     /// <summary>
-    /// Gives up on writes that have been on their way since before <paramref name="oldest"/>, as a save that was rolled
-    /// back never calls back. Returns true when nothing has used the history since then.
+    /// True when the history can be forgotten: nothing is on its way and it hasn't been used since
+    /// <paramref name="oldest"/>. A write on its way is only given up on when it has been so since before
+    /// <paramref name="lost"/>, in case neither a commit nor a rollback was ever reported.
     /// </summary>
-    public bool Expire(DateTime oldest)
+    public bool Expire(DateTime oldest, DateTime lost)
     {
-        if (_writes.RemoveAll(write => write.SessionId is null && write.At < oldest) > 0)
+        if (_writes.RemoveAll(write => write.SessionId is null && write.At < lost) > 0)
         {
             FoldIfQuiet();
         }
 
-        return _used < oldest;
+        return _used < oldest && _writes.All(write => write.SessionId is not null);
     }
 }

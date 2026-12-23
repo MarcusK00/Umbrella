@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
+using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Strings;
 using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Tests;
@@ -20,6 +22,9 @@ public class RewindOrderTests
     // Another client session of the same API user.
     private static readonly RewindCaller SessionY = SessionX with { ClientSessionId = Guid.NewGuid() };
 
+    private static readonly ContentType PageType =
+        new(new DefaultShortStringHelper(new DefaultShortStringHelperConfig()), -1) { Alias = "page" };
+
     public enum Who
     {
         X,
@@ -29,31 +34,55 @@ public class RewindOrderTests
 
     public enum Does
     {
+        // These write the item and sign it.
         New,
         Same,
         Back,
+
+        // Announced and committed, but nothing is stored: a sibling a sort leaves where it is, a save that was cancelled.
+        Nothing,
+
+        // A media sort: the item gets a new date and keeps its writer.
+        Sorted,
+
+        // Announced, and then the transaction is rolled back.
+        RolledBack,
     }
 
     private sealed record Step(Who Who, Does Does);
 
-    /// <summary>Commit number <paramref name="Write"/>, or run its callback.</summary>
-    private sealed record Event(bool Callback, int Write);
+    private enum Kind
+    {
+        Commit,
+        Callback,
+        Later,
+    }
 
-    private sealed record Done(Who Who, string Before, string After);
+    /// <summary>Commit write number <paramref name="Value"/>, run its callback, or let that many minutes pass.</summary>
+    private sealed record Event(Kind Kind, int Value);
+
+    private sealed record Done(Who Who, Does Does, string Before, string After)
+    {
+        public bool Signed => Does is Does.New or Does.Same or Does.Back;
+
+        public bool Changes => Before != After;
+    }
+
+    private static readonly Step[] Steps = Enum.GetValues<Who>()
+        .SelectMany(who => Enum.GetValues<Does>()
+            .Where(does => who != Who.P || does is Does.New or Does.Same or Does.Back)
+            .Select(does => new Step(who, does)))
+        .ToArray();
 
     [Test]
     public void No_order_of_writes_and_callbacks_loses_a_persons_edit()
     {
         var failures = new Failures();
-        Step[] steps = Enum.GetValues<Who>()
-            .SelectMany(who => Enum.GetValues<Does>().Select(does => new Step(who, does)))
-            .ToArray();
-
-        foreach (Step first in steps)
+        foreach (Step first in Steps)
         {
-            foreach (Step second in steps)
+            foreach (Step second in Steps)
             {
-                foreach (Step third in steps)
+                foreach (Step third in Steps)
                 {
                     Step[] sequence = [first, second, third];
                     foreach (List<Event> order in Orders(sequence))
@@ -73,11 +102,9 @@ public class RewindOrderTests
     {
         var failures = new Failures();
         var random = new Random(20261223);
-        for (var run = 0; run < 4000; run++)
+        for (var run = 0; run < 6000; run++)
         {
-            Step[] sequence = Enumerable.Range(0, 5)
-                .Select(_ => new Step((Who)random.Next(3), (Does)random.Next(3)))
-                .ToArray();
+            Step[] sequence = Enumerable.Range(0, 5).Select(_ => Steps[random.Next(Steps.Length)]).ToArray();
 
             var order = new List<Event>();
             var waiting = new List<int>();
@@ -85,10 +112,16 @@ public class RewindOrderTests
             var quiet = new List<int>();
             while (next < sequence.Length || waiting.Count > 0)
             {
+                // Time passes now and then, whether or not a callback is waiting: sessions end and memory expires.
+                if (order.Count > 0 && run % 3 == 0 && random.Next(8) == 0)
+                {
+                    order.Add(new Event(Kind.Later, random.Next(2) == 0 ? 11 : 31));
+                }
+
                 if (next < sequence.Length && (waiting.Count == 0 || random.Next(2) == 0))
                 {
-                    order.Add(new Event(false, next));
-                    if (sequence[next].Who != Who.P)
+                    order.Add(new Event(Kind.Commit, next));
+                    if (Waits(sequence[next]))
                     {
                         waiting.Add(next);
                     }
@@ -98,7 +131,7 @@ public class RewindOrderTests
                 else
                 {
                     var pick = random.Next(waiting.Count);
-                    order.Add(new Event(true, waiting[pick]));
+                    order.Add(new Event(Kind.Callback, waiting[pick]));
                     waiting.RemoveAt(pick);
                 }
 
@@ -116,6 +149,9 @@ public class RewindOrderTests
         failures.Assert();
     }
 
+    // Persons are not recorded, and a transaction that is rolled back calls nothing back.
+    private static bool Waits(Step step) => step.Who != Who.P && step.Does != Does.RolledBack;
+
     // Every order of commits and callbacks: the writes commit in turn, a callback any time after its own commit.
     private static IEnumerable<List<Event>> Orders(Step[] sequence)
     {
@@ -129,8 +165,8 @@ public class RewindOrderTests
 
             if (next < sequence.Length)
             {
-                List<int> still = sequence[next].Who == Who.P ? waiting : [.. waiting, next];
-                foreach (List<Event> done in From([.. order, new Event(false, next)], next + 1, still))
+                List<int> still = Waits(sequence[next]) ? [.. waiting, next] : waiting;
+                foreach (List<Event> done in From([.. order, new Event(Kind.Commit, next)], next + 1, still))
                 {
                     yield return done;
                 }
@@ -139,7 +175,7 @@ public class RewindOrderTests
             foreach (var write in waiting)
             {
                 foreach (List<Event> done in From(
-                    [.. order, new Event(true, write)], next, waiting.Where(w => w != write).ToList()))
+                    [.. order, new Event(Kind.Callback, write)], next, waiting.Where(w => w != write).ToList()))
                 {
                     yield return done;
                 }
@@ -162,51 +198,119 @@ public class RewindOrderTests
         var recorder = NewRecorder();
 
         var title = "s0";
-        content.Items[(RewindItemType.Document, Page)] = Current(title, AiName);
+        var writer = AiName;
+        var date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        content.Items[(RewindItemType.Document, Page)] = Current(title, writer);
         var states = 0;
 
-        Action Write(Who who, Func<string, string> to, out Done done)
+        // Announces the write, does to a real entity what Umbraco's repository does, and ends the transaction.
+        Action Write(Who who, Does does, Func<string, string> to, out Done done)
         {
+            var before = title;
+            var instance = new Content("Page", -1, PageType)
+            {
+                Key = Page,
+                Name = before,
+                WriterId = Id(writer),
+                UpdateDate = date,
+                SortOrder = 1,
+            };
+            instance.ResetDirtyProperties(false);
             callers.Caller = who switch { Who.X => SessionX, Who.Y => SessionY, _ => null };
             if (who != Who.P)
             {
-                recorder.Touching(RewindItemType.Document, [Page], []);
+                recorder.Touching(RewindItemType.Document, [Page], [], stored: Stored(instance));
             }
 
-            var before = title;
-            title = to(before);
-            content.Items[(RewindItemType.Document, Page)] = Current(title, who == Who.P ? PersonName : AiName);
-            done = new Done(who, before, title);
+            if (does is Does.Nothing or Does.RolledBack)
+            {
+                done = new Done(who, does, before, before);
+            }
+            else
+            {
+                if (does == Does.Sorted)
+                {
+                    instance.SortOrder++;
+                }
+                else
+                {
+                    title = to(before);
+                    writer = who == Who.P ? PersonName : AiName;
+                    instance.Name = title;
+                    instance.WriterId = Id(writer);
+                }
+
+                date = date.AddSeconds(1);
+                instance.UpdateDate = date;
+                instance.ResetDirtyProperties();
+                content.Items[(RewindItemType.Document, Page)] = Current(title, writer);
+                done = new Done(who, does, before, title);
+            }
+
+            if (does == Does.RolledBack)
+            {
+                scope.RollBack();
+                return () => { };
+            }
+
             return scope.Detach();
         }
 
         if (existingEntry)
         {
-            callers.Caller = SessionX;
-            Write(Who.X, _ => $"s{++states}", out _)();
+            Write(Who.X, Does.New, _ => $"s{++states}", out _)();
         }
+
+        RewindSession? Latest() => repository.Sessions.Values
+            .Where(s => s.ClientSessionId == SessionX.ClientSessionId)
+            .MaxBy(s => s.LastChange);
+        Guid? earlier = Latest()?.Id;
 
         var original = title;
         var writes = new List<Done>();
         var callbacks = new Dictionary<int, Action>();
-        var positions = new Dictionary<(bool, int), int>();
+        var positions = new Dictionary<(Kind, int), int>();
+        // The session each of X's writes is recorded in: the one that is going at its callback, else the next to start.
+        var sessionOf = new Dictionary<int, Guid>();
+        var unsaved = new List<int>();
         for (var at = 0; at < order.Count; at++)
         {
             Event next = order[at];
-            positions[(next.Callback, next.Write)] = at;
-            if (next.Callback)
+            if (next.Kind == Kind.Later)
             {
-                // The callback's own request is the caller's; who is signed in does not matter to it.
-                callbacks[next.Write]();
+                clock.Now = clock.Now.AddMinutes(next.Value);
             }
             else
             {
-                Step step = sequence[next.Write];
-                callbacks[next.Write] = Write(
-                    step.Who,
-                    now => step.Does switch { Does.New => $"s{++states}", Does.Same => now, _ => original },
-                    out Done done);
-                writes.Add(done);
+                positions[(next.Kind, next.Value)] = at;
+                if (next.Kind == Kind.Callback)
+                {
+                    // The callback's own request is the caller's; who is signed in does not matter to it.
+                    callbacks[next.Value]();
+                    if (sequence[next.Value].Who == Who.X)
+                    {
+                        unsaved.Add(next.Value);
+                        if (Latest() is { } session && clock.Now.UtcDateTime - session.LastChange <= TimeSpan.FromMinutes(30))
+                        {
+                            foreach (var write in unsaved)
+                            {
+                                sessionOf[write] = session.Id;
+                            }
+
+                            unsaved.Clear();
+                        }
+                    }
+                }
+                else
+                {
+                    Step step = sequence[next.Value];
+                    callbacks[next.Value] = Write(
+                        step.Who,
+                        step.Does,
+                        now => step.Does switch { Does.New => $"s{++states}", Does.Same => now, _ => original },
+                        out Done done);
+                    writes.Add(done);
+                }
             }
 
             if (forgetAt == at + 1)
@@ -217,55 +321,129 @@ public class RewindOrderTests
 
         string Describe() =>
             $"{(existingEntry ? "with entry" : "no entry")}; "
-            + string.Join(" ", writes.Select((w, i) => $"{i + 1}:{w.Who} {w.Before}>{w.After}"))
-            + " | " + string.Join(" ", order.Select(e => $"{(e.Callback ? "back" : "commit")}{e.Write + 1}"))
+            + string.Join(" ", writes.Select((w, i) => $"{i + 1}:{w.Who}.{w.Does} {w.Before}>{w.After}"))
+            + " | " + string.Join(" ", order.Select(e => e.Kind switch
+            {
+                Kind.Commit => $"commit{e.Value + 1}",
+                Kind.Callback => $"back{e.Value + 1}",
+                _ => $"+{e.Value}min",
+            }))
             + (forgetAt is null ? string.Empty : $" | restart after event {forgetAt}");
 
-        RewindChange? entry = repository.Changes.Values.SingleOrDefault(
-            c => repository.Sessions[c.SessionId].ClientSessionId == SessionX.ClientSessionId);
         var final = title;
-        var matches = entry?.Fingerprint == Current(final, AiName).State.Fingerprint();
-        var snapshot = entry?.Snapshot is null ? null : RewindState.FromJson(entry.Snapshot)!.Values.Single().Draft;
-        var flag = entry?.EditedInBetweenBy;
-        var found = $"entry: {(entry is null ? "none" : $"snapshot={snapshot} flag={flag ?? "-"} matches={matches}")}, final={final}";
+        var finalFingerprint = Current(final, AiName).State.Fingerprint();
+        RewindChange[] entries = repository.Changes.Values
+            .Where(c => repository.Sessions[c.SessionId].ClientSessionId == SessionX.ClientSessionId)
+            .ToArray();
 
-        void Fail(string rule, string expected) => failures.Add(rule, $"{Describe()}\n      {found}; {expected}");
+        static string? Snapshot(RewindChange entry) =>
+            entry.Snapshot is null ? null : RewindState.FromJson(entry.Snapshot)!.Values.Single().Draft;
 
-        // Right snapshot. The writes are numbered from 0, and -1 is the write before them all, of the existing entry.
-        var changing = Enumerable.Range(0, writes.Count)
-            .Where(i => writes[i].Who == Who.X && writes[i].Before != writes[i].After)
-            .Cast<int?>()
-            .FirstOrDefault();
-        int? from = existingEntry ? -1 : changing;
-        var expected = existingEntry ? "s0" : changing is { } c ? writes[c].Before : null;
+        string Show(RewindChange? entry) => entry is null
+            ? "none"
+            : $"snapshot={Snapshot(entry)} flag={entry.EditedInBetweenBy ?? "-"} matches={entry.Fingerprint == finalFingerprint}";
 
-        // A save that changed nothing, with a person's save right after it and before its callback, looks exactly like a
-        // save that changed something the person then changed again.
-        bool LooksChanged(int i) =>
-            writes[i].Who == Who.X
-            && writes[i].Before == writes[i].After
-            && i + 1 < writes.Count
-            && writes[i + 1].Who == Who.P
-            && positions[(false, i + 1)] < positions[(true, i)];
-
-        var guessed = !existingEntry
-            && entry is not null
-            && snapshot != expected
-            && Enumerable.Range(0, changing ?? writes.Count).Any(i => LooksChanged(i) && writes[i].Before == snapshot);
-
-        if (entry is not null && snapshot != expected && !(guessed && flag is not null))
+        // A write that wrote nothing never makes an entry, a flag or a snapshot by itself.
+        if (writes.Where(w => w.Who == Who.X).All(w => !w.Signed))
         {
-            Fail("snapshot", $"snapshot should be {expected ?? "none (no entry)"}");
+            var untouched = existingEntry
+                ? entries is [{ EditedInBetweenBy: null } only]
+                    && Snapshot(only) == "s0"
+                    && only.Fingerprint == Current(original, AiName).State.Fingerprint()
+                : entries.Length == 0;
+            if (!untouched)
+            {
+                failures.Add("wrote nothing", $"{Describe()}\n      entries: {string.Join("; ", entries.Select(Show))}");
+            }
         }
 
-        if (entry is null && expected is not null && final != expected)
+        // The rules hold for each of the session's entries, with the writes recorded in it.
+        var ids = entries.Select(e => e.SessionId)
+            .Concat(sessionOf.Values)
+            .Concat(earlier is { } first ? [first] : [])
+            .Distinct()
+            .ToList();
+        foreach (Guid id in ids)
         {
-            Fail("snapshot", $"there should be an entry with snapshot {expected}");
+            RewindChange? entry = entries.SingleOrDefault(e => e.SessionId == id);
+            var before = id == earlier;
+            var mine = Enumerable.Range(0, writes.Count)
+                .Where(i => writes[i].Who == Who.X && sessionOf.GetValueOrDefault(i) == id)
+                .ToList();
+            CheckEntry(entry, before, mine);
         }
 
-        // Nothing lost silently: an entry without a flag that still matches the item, so that undo goes ahead quietly.
-        if (entry is not null && flag is null && matches && from is { } start)
+        // Writes recorded in no session made no entry: there is nothing to check for them but that they changed nothing.
+        foreach (var i in Enumerable.Range(0, writes.Count).Where(i => writes[i].Who == Who.X && writes[i].Changes))
         {
+            if (!sessionOf.ContainsKey(i) && final != writes[i].Before)
+            {
+                failures.Add("snapshot", $"{Describe()}\n      write {i + 1} changed something and is in no session");
+            }
+        }
+
+        // No false flag.
+        if (sequence.All(s => s.Who == Who.X))
+        {
+            if (entries.Any(e => e.EditedInBetweenBy is not null))
+            {
+                failures.Add("false flag", $"{Describe()}\n      only X wrote: {string.Join("; ", entries.Select(Show))}");
+            }
+
+            var last = writes.FindLastIndex(w => w.Changes);
+            RewindChange? latest = last >= 0 && sessionOf.TryGetValue(last, out Guid its)
+                ? entries.SingleOrDefault(e => e.SessionId == its)
+                : null;
+            if (latest is null ? final != original : latest.Fingerprint != finalFingerprint)
+            {
+                failures.Add(
+                    "false flag",
+                    $"{Describe()}\n      only X wrote, so its last change should match the item: {Show(latest)}, final={final}");
+            }
+        }
+
+        void CheckEntry(RewindChange? entry, bool fromBefore, List<int> mine)
+        {
+            var found = $"entry: {Show(entry)}, final={final}";
+
+            void Fail(string rule, string expected) => failures.Add(rule, $"{Describe()}\n      {found}; {expected}");
+
+            // Right snapshot. The writes are numbered from 0, and -1 is the write before them all, of the earlier entry.
+            var changing = mine.Where(i => writes[i].Changes).Cast<int?>().FirstOrDefault();
+            int? from = fromBefore ? -1 : changing;
+            var expected = fromBefore ? "s0" : changing is { } c ? writes[c].Before : null;
+            var snapshot = entry is null ? null : Snapshot(entry);
+
+            // A save that wrote but changed nothing, with a person's save right after it and before its callback, looks
+            // exactly like a save that changed something the person then changed again.
+            bool LooksChanged(int i) =>
+                writes[i].Signed
+                && !writes[i].Changes
+                && i + 1 < writes.Count
+                && writes[i + 1].Who == Who.P
+                && positions[(Kind.Commit, i + 1)] < positions[(Kind.Callback, i)];
+
+            var guessed = !fromBefore
+                && entry is not null
+                && snapshot != expected
+                && mine.Where(i => changing is null || i < changing).Any(i => LooksChanged(i) && writes[i].Before == snapshot);
+
+            if (entry is not null && snapshot != expected && !(guessed && entry.EditedInBetweenBy is not null))
+            {
+                Fail("snapshot", $"snapshot should be {expected ?? "none (no entry)"}");
+            }
+
+            if (entry is null && expected is not null && final != expected)
+            {
+                Fail("snapshot", $"there should be an entry with snapshot {expected}");
+            }
+
+            // Nothing lost silently: an entry without a flag that still matches the item, so that undo goes ahead quietly.
+            if (entry is not { EditedInBetweenBy: null } || entry.Fingerprint != finalFingerprint || from is not { } start)
+            {
+                return;
+            }
+
             // Where the item was before persons started changing it, and the write that did, while it has not been put
             // back there.
             string? untouched = null;
@@ -289,9 +467,9 @@ public class RewindOrderTests
 
             for (var i = start + 1; i < writes.Count; i++)
             {
-                Restart(positions[(false, i)]);
+                Restart(positions[(Kind.Commit, i)]);
                 Done write = writes[i];
-                if (write.Before == write.After)
+                if (!write.Changes)
                 {
                     continue;
                 }
@@ -306,53 +484,11 @@ public class RewindOrderTests
                 {
                     untouched = null;
                 }
-                else if (write.Who == Who.X && untouched is not null)
+                else if (mine.Contains(i) && untouched is not null)
                 {
                     // The session built on what a person had done.
                     builtOn = true;
                 }
-            }
-
-            // Whether the entry's fingerprint can have been of that state at that moment, with every change of the
-            // session's recorded by then.
-            bool AsSeen(string state, int moment)
-            {
-                var changes = Enumerable.Range(0, writes.Count)
-                    .Where(i => writes[i].Who == Who.X && writes[i].Before != writes[i].After
-                        && positions[(false, i)] < moment)
-                    .ToList();
-                if (changes.Any(i => positions[(true, i)] > moment))
-                {
-                    return false;
-                }
-
-                // Read by the callback of the last change, or by a later one. With no change, the entry's own or what any
-                // callback read.
-                var from = changes.Count == 0 ? 0 : changes.Max(i => positions[(true, i)]);
-                var seen = order
-                    .Select((e, at) => (e, at))
-                    .Where(x => x.e.Callback && writes[x.e.Write].Who == Who.X && x.at >= from && x.at < moment)
-                    .Select(x => StateAfter(x.at));
-
-                return seen.Contains(state) || (changes.Count == 0 && state == original);
-            }
-
-            // Nothing of a person's is in the item when it is as the session saw it before they came, and the session has
-            // changed nothing since.
-            bool AsSeenBefore(int person)
-            {
-                var came = positions[(false, person)];
-                var changedSince = Enumerable.Range(person, writes.Count - person)
-                    .Any(i => writes[i].Who == Who.X && writes[i].Before != writes[i].After);
-
-                return !changedSince && AsSeen(final, came);
-            }
-
-            // The item's state once everything up to that event has happened.
-            string StateAfter(int at)
-            {
-                var written = order.Take(at + 1).Count(e => !e.Callback);
-                return written == 0 ? original : writes[written - 1].After;
             }
 
             Restart(order.Count);
@@ -360,22 +496,67 @@ public class RewindOrderTests
             {
                 Fail("lost", "a person's edit would be undone without a warning");
             }
-        }
 
-        // No false flag.
-        if (sequence.All(s => s.Who == Who.X))
-        {
-            if (flag is not null)
+            // Whether the entry's fingerprint is of that state at that moment, with every change of the session's
+            // recorded by then. The fingerprint is what the last callback read that set it: one of a change, or a later
+            // one while some write was still waiting since a change was recorded.
+            bool AsSeen(string state, int moment)
             {
-                Fail("false flag", "only X wrote");
+                var changes = mine.Where(i => writes[i].Changes && positions[(Kind.Commit, i)] < moment).ToList();
+                if (changes.Any(i => positions[(Kind.Callback, i)] > moment))
+                {
+                    return false;
+                }
+
+                int? set = null;
+                var open = false;
+                var waiting = 0;
+                for (var at = 0; at < moment && at < order.Count; at++)
+                {
+                    Event e = order[at];
+                    if (e.Kind == Kind.Commit)
+                    {
+                        waiting += Waits(sequence[e.Value]) ? 1 : 0;
+                    }
+                    else if (e.Kind == Kind.Callback)
+                    {
+                        waiting--;
+                        open |= changes.Contains(e.Value);
+                        // A write that stored nothing reads the item too, but never sets the fingerprint.
+                        if (mine.Contains(e.Value) && writes[e.Value].Signed && open)
+                        {
+                            set = at;
+                        }
+
+                        open &= waiting > 0;
+                    }
+                }
+
+                return state == (set is { } read ? StateAfter(read) : fromBefore ? original : null);
             }
 
-            if (entry is null ? final != original : !matches)
+            // Nothing of a person's is in the item when it is as the session saw it before they came, and the session has
+            // changed nothing since.
+            bool AsSeenBefore(int person)
             {
-                Fail("false flag", "only X wrote, so the entry should be there and match the item");
+                var changedSince = mine.Any(i => i > person && writes[i].Changes);
+
+                return !changedSince && AsSeen(final, positions[(Kind.Commit, person)]);
+            }
+
+            // The item's state once everything up to that event has happened.
+            string StateAfter(int at)
+            {
+                var written = order.Take(at + 1).Count(e => e.Kind == Kind.Commit);
+                return written == 0 ? original : writes[written - 1].After;
             }
         }
     }
+
+    // What the notification handlers pass along: asked after the commit whether anything was written to the item.
+    private static Dictionary<Guid, Func<bool>> Stored(IContentBase item) => new() { [item.Key] = RewindStored.Check(item) };
+
+    private static int Id(string writer) => writer == AiName ? 1 : 2;
 
     private static RewindCurrent Current(string title, string writer) =>
         new(

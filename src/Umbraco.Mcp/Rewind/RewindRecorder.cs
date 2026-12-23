@@ -62,18 +62,23 @@ public sealed class RewindRecorder(
     private static Pending Plain(RewindItemType type, Guid key, Func<RewindChange?, Guid, DateTime, RewindChange> apply) =>
         new(type, key, long.MaxValue, apply);
 
+    /// <summary>One write of a committed transaction. <paramref name="Stored"/> is false when it wrote nothing.</summary>
+    private sealed record Written(RewindItemType Type, Guid Key, RewindTouch Touch, bool Stored);
+
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>
     /// Call before items are written. <paramref name="existing"/> are read as they are now; <paramref name="created"/>
     /// are new. With nobody signed in only <paramref name="background"/> writes are kept, until
-    /// <see cref="BackgroundPublished"/> says who they belong to.
+    /// <see cref="BackgroundPublished"/> says who they belong to. <paramref name="stored"/> says for an item, once the
+    /// write has committed, whether anything was stored for it (<see cref="RewindStored"/>).
     /// </summary>
     public void Touching(
         RewindItemType type,
         IReadOnlyCollection<Guid> existing,
         IReadOnlyCollection<Guid> created,
-        bool background = false)
+        bool background = false,
+        IReadOnlyDictionary<Guid, Func<bool>>? stored = null)
     {
         try
         {
@@ -101,7 +106,7 @@ public sealed class RewindRecorder(
                 return;
             }
 
-            RewindBuffer buffer = scope.Buffer(Committed);
+            RewindBuffer buffer = scope.Buffer(Committed, RolledBack);
             Guid[] unseen = existing.Where(key => !buffer.Has(type, key)).Distinct().ToArray();
             if (unseen.Length > 0)
             {
@@ -111,6 +116,11 @@ public sealed class RewindRecorder(
             foreach (Guid key in created.Where(key => !buffer.Has(type, key)))
             {
                 buffer.Add(type, key, Touch(type, key, caller, null));
+            }
+
+            foreach (Guid key in existing.Concat(created).Where(key => buffer.Has(type, key)))
+            {
+                buffer.Watch(type, key, stored?.GetValueOrDefault(key));
             }
 
             buffer.Filled();
@@ -147,7 +157,10 @@ public sealed class RewindRecorder(
             {
                 if (callers.FromWriter(writer.Key) is { } caller)
                 {
-                    Record(caller, anyClient: true, writer.Select(item => (RewindItemType.Document, item.Key, item.Touch)).ToArray());
+                    Record(
+                        caller,
+                        anyClient: true,
+                        writer.Select(item => new Written(RewindItemType.Document, item.Key, item.Touch, Stored: true)).ToArray());
                 }
             }
         }
@@ -302,7 +315,7 @@ public sealed class RewindRecorder(
         {
             foreach (var item in _histories.Keys.ToArray())
             {
-                if (_histories[item].Expire(oldest))
+                if (_histories[item].Expire(oldest, now - MaxSessionLength))
                 {
                     _histories.Remove(item);
                 }
@@ -328,14 +341,18 @@ public sealed class RewindRecorder(
             // Publishes that never said who they were for go too.
             Tidy(now);
 
-            foreach (var ((_, key), touch) in buffer.Items.Where(item => item.Value.Caller is null))
+            Written[] items = buffer.Items
+                .Select(item => new Written(item.Key.Type, item.Key.Key, item.Value, Stored(buffer, item.Key.Type, item.Key.Key)))
+                .ToArray();
+
+            foreach (Written item in items.Where(item => item.Touch.Caller is null && item.Stored))
             {
-                _background[key] = (touch, now);
+                _background[item.Key] = (item.Touch, now);
             }
 
-            foreach (var caller in buffer.Items.Where(item => item.Value.Caller is not null).GroupBy(item => item.Value.Caller!))
+            foreach (var caller in items.Where(item => item.Touch.Caller is not null).GroupBy(item => item.Touch.Caller!))
             {
-                Record(caller.Key, anyClient: false, caller.Select(item => (item.Key.Type, item.Key.Key, item.Value)).ToArray());
+                Record(caller.Key, anyClient: false, caller.ToArray());
             }
         }
         catch (Exception ex)
@@ -344,48 +361,159 @@ public sealed class RewindRecorder(
         }
     }
 
+    // What can't be told counts as stored.
+    private bool Stored(RewindBuffer buffer, RewindItemType type, Guid key)
+    {
+        try
+        {
+            return buffer.Wrote(type, key);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Rewind could not tell whether {Type} {Key} was written.", type, key);
+            return true;
+        }
+    }
+
+    // Nothing of the transaction was written, so its writes never happened.
+    private void RolledBack(RewindBuffer buffer)
+    {
+        try
+        {
+            Written[] items = buffer.Items
+                .Select(item => new Written(item.Key.Type, item.Key.Key, item.Value, Stored: false))
+                .ToArray();
+
+            // Only recorded callers' writes are kept, so nobody else waits for the lock here.
+            foreach (var caller in items.Where(item => item.Touch.Caller is not null).GroupBy(item => item.Touch.Caller!))
+            {
+                lock (_gate)
+                {
+                    Forget(caller.Key, caller.ToArray());
+                    Close(caller);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Rewind could not drop a save that was rolled back.");
+        }
+    }
+
     // Reads the items as they are now and stores what differs from before. The read is inside the lock, so the entry
     // stored last describes the newest state.
-    private void Record(
-        RewindCaller caller,
-        bool anyClient,
-        IReadOnlyCollection<(RewindItemType Type, Guid Key, RewindTouch Touch)> items)
+    private void Record(RewindCaller caller, bool anyClient, IReadOnlyCollection<Written> items)
     {
         lock (_gate)
         {
-            var pending = new List<Pending>();
-            var incomplete = items.Any(item => item.Touch.Unreadable);
-            foreach (var type in items.Where(item => !item.Touch.Unreadable).GroupBy(item => item.Type))
+            try
+            {
+                Update(caller, anyClient, items);
+            }
+            finally
+            {
+                Close(items);
+            }
+        }
+    }
+
+    // Only under _gate.
+    private void Update(RewindCaller caller, bool anyClient, IReadOnlyCollection<Written> items)
+    {
+        Forget(caller, items.Where(item => !item.Stored).ToArray());
+
+        var pending = new List<Pending>();
+        Written[] written = items.Where(item => item.Stored).ToArray();
+        var incomplete = written.Any(item => item.Touch.Unreadable);
+        foreach (var type in written.Where(item => !item.Touch.Unreadable).GroupBy(item => item.Type))
+        {
+            try
+            {
+                IReadOnlyDictionary<Guid, RewindCurrent> after = content.Read(type.Key, type.Select(item => item.Key).ToArray());
+                foreach (Written item in type)
+                {
+                    if (after.TryGetValue(item.Key, out RewindCurrent? current))
+                    {
+                        pending.Add(new Pending(item.Type, item.Key, item.Touch.Sequence, (entry, sessionId, now) =>
+                            Work(entry, sessionId, item.Type, item.Key, caller, item.Touch, current, now)));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Rewind could not read {Type} after a save.", type.Key);
+                incomplete = true;
+            }
+        }
+
+        Store(caller, anyClient, pending, incomplete);
+    }
+
+    // Only under _gate. These writes never happened. The session's entry for such an item is worked out again, as a
+    // person's edit can have been taken for one the write that never was had seen first.
+    private void Forget(RewindCaller caller, IReadOnlyCollection<Written> items)
+    {
+        foreach (Written item in items)
+        {
+            IReadOnlyList<RewindWrite> writes;
+            RewindHistory? history;
+            lock (_memory)
+            {
+                if (!_histories.TryGetValue((item.Type, item.Key), out history))
+                {
+                    continue;
+                }
+
+                history.Drop(item.Touch.Sequence);
+                writes = history.Writes;
+            }
+
+            foreach (Guid sessionId in writes
+                .Where(write => !write.Folded
+                    && write.SessionId is not null
+                    && write.Caller.UserKey == caller.UserKey
+                    && write.Caller.ClientSessionId == caller.ClientSessionId)
+                .Select(write => write.SessionId!.Value)
+                .Distinct())
             {
                 try
                 {
-                    IReadOnlyDictionary<Guid, RewindCurrent> after = content.Read(type.Key, type.Select(item => item.Key).ToArray());
-                    foreach ((RewindItemType itemType, Guid key, RewindTouch touch) in type)
+                    if (repository.FindChange(sessionId, item.Type, item.Key) is not { } stored)
                     {
-                        if (after.TryGetValue(key, out RewindCurrent? current))
-                        {
-                            pending.Add(new Pending(itemType, key, touch.Sequence, (entry, sessionId, now) =>
-                                Work(entry, sessionId, itemType, key, caller, touch, current, now)));
-                        }
+                        continue;
+                    }
+
+                    RewindChange? start;
+                    lock (_memory)
+                    {
+                        start = history.Start(sessionId, stored);
+                    }
+
+                    if (RewindEntries.Work(stored, start, sessionId, item.Type, item.Key, caller, writes, null, Now)
+                        is { } named)
+                    {
+                        repository.SaveChange(named);
                     }
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Rewind could not read {Type} after a save.", type.Key);
-                    incomplete = true;
+                    logger.LogError(ex, "Rewind could not update the change to {Type} {Key}.", item.Type, item.Key);
                 }
             }
+        }
+    }
 
-            Store(caller, anyClient, pending, incomplete);
-
-            lock (_memory)
+    // Ends the writes: one that didn't get recorded isn't waited for, and an item with nothing on its way is folded.
+    private void Close(IEnumerable<Written> items)
+    {
+        lock (_memory)
+        {
+            foreach (Written item in items)
             {
-                foreach (Pending item in pending)
+                if (_histories.TryGetValue((item.Type, item.Key), out RewindHistory? history))
                 {
-                    if (_histories.TryGetValue((item.Type, item.Key), out RewindHistory? history))
-                    {
-                        history.FoldIfQuiet();
-                    }
+                    history.Drop(item.Touch.Sequence);
+                    history.FoldIfQuiet();
                 }
             }
         }

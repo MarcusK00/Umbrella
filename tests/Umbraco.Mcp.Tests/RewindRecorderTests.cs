@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
+using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Strings;
 using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Tests;
@@ -853,5 +855,90 @@ public class RewindRecorderTests
         Edit("ai again");
 
         Assert.That(Change.EditedInBetweenBy, Is.Null);
+    }
+
+    // An item as Umbraco loads it, which the "-ing" notification hands over.
+    private static IContentBase Loaded(RewindItemType type, Guid key)
+    {
+        var strings = new DefaultShortStringHelper(new DefaultShortStringHelperConfig());
+        ContentBase item = type == RewindItemType.Media
+            ? new Media("Page", -1, new MediaType(strings, -1) { Alias = "image" })
+            : new Content("Page", -1, new ContentType(strings, -1) { Alias = "page" });
+        item.Key = key;
+        item.Id = 1;
+        item.SortOrder = 5;
+        item.UpdateDate = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
+        item.ResetDirtyProperties(false);
+
+        return item;
+    }
+
+    [TestCase(RewindItemType.Document)]
+    [TestCase(RewindItemType.Media)]
+    public void Sorting_doesnt_list_the_items_that_stay(RewindItemType type)
+    {
+        Guid stays = Guid.NewGuid(), moves = Guid.NewGuid();
+        Set("Anna's", writer: "Anna", key: stays, type: type);
+        Set("Anna's too", writer: "Anna", key: moves, type: type);
+        IContentBase[] items = [Loaded(type, stays), Loaded(type, moves)];
+
+        _recorder.Touching(
+            type, [stays, moves], [], stored: items.ToDictionary(item => item.Key, RewindStored.Check));
+        // As Umbraco sorts: only the item that moves is written, and only a content sort signs it.
+        var moved = items[1];
+        moved.SortOrder = 0;
+        if (type == RewindItemType.Document)
+        {
+            moved.WriterId = Ai.UserId;
+            Set("Anna's too", key: moves, type: type);
+        }
+
+        moved.UpdateDate = moved.UpdateDate.AddSeconds(1);
+        ((ContentBase)moved).ResetDirtyProperties();
+        _scope.Commit();
+
+        Assert.That(_repository.Changes, Is.Empty);
+        Assert.That(_repository.Sessions, Is.Empty);
+
+        Set("Anna's last", writer: "Anna", key: stays, type: type);
+        Edit("the AI's", key: stays, type: type);
+
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("Anna's last"));
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+    }
+
+    [Test]
+    public void A_rolled_back_save_leaves_nothing_behind()
+    {
+        Set("original");
+        _recorder.Touching(Document, [Page], []);
+        _scope.RollBack();
+
+        Set("Anna's", writer: "Anna");
+        Edit("the AI's");
+
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("Anna's"));
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+    }
+
+    // The entry is worked out while the save that stored nothing is still waiting for its callback, as if it had seen the
+    // item first. Once it turns out it never wrote, the other session's write is what came in between.
+    [Test]
+    public void A_save_that_stored_nothing_does_not_hide_another_sessions_write()
+    {
+        Set("original");
+        Edit("first");
+        _recorder.Touching(Document, [Page], [], stored: new Dictionary<Guid, Func<bool>> { [Page] = () => false });
+        var nothing = _scope.Detach();
+        _callers.Caller = Ai with { ClientSessionId = Guid.NewGuid() };
+        Edit("theirs");
+        _callers.Caller = Ai;
+        Edit("third");
+
+        nothing();
+
+        var mine = _repository.Changes.Values.Single(
+            change => _repository.Sessions[change.SessionId].ClientSessionId == Ai.ClientSessionId);
+        Assert.That(mine.EditedInBetweenBy, Is.EqualTo(AiName));
     }
 }

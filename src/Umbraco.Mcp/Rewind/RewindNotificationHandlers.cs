@@ -151,11 +151,18 @@ public sealed class RewindNotificationHandlers(
         where T : IContentBase
     {
         var all = items.ToArray();
+        var stored = new Dictionary<Guid, Func<bool>>();
+        foreach (T item in all)
+        {
+            stored[item.Key] = RewindStored.Check(item);
+        }
+
         recorder.Touching(
             type,
             all.Where(item => item.HasIdentity).Select(item => item.Key).ToArray(),
             all.Where(item => !item.HasIdentity).Select(item => item.Key).ToArray(),
-            background);
+            background,
+            stored);
     }
 
     private void Deleted<T>(RewindItemType type, IEnumerable<T> items)

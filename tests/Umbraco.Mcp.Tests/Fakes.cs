@@ -371,10 +371,12 @@ internal sealed class FakeRewindScope : IRewindScope
 {
     private RewindBuffer? _buffer;
     private Action<RewindBuffer>? _onCommitted;
+    private Action<RewindBuffer>? _onRolledBack;
 
-    public RewindBuffer Buffer(Action<RewindBuffer> onCommitted)
+    public RewindBuffer Buffer(Action<RewindBuffer> onCommitted, Action<RewindBuffer> onRolledBack)
     {
         _onCommitted ??= onCommitted;
+        _onRolledBack ??= onRolledBack;
         return _buffer ??= new RewindBuffer();
     }
 
@@ -382,7 +384,7 @@ internal sealed class FakeRewindScope : IRewindScope
     public Action Detach()
     {
         (RewindBuffer? buffer, Action<RewindBuffer>? onCommitted) = (_buffer, _onCommitted);
-        RollBack();
+        Clear();
         return () =>
         {
             if (buffer is not null)
@@ -394,7 +396,17 @@ internal sealed class FakeRewindScope : IRewindScope
 
     public void Commit() => Detach()();
 
-    public void RollBack() => (_buffer, _onCommitted) = (null, null);
+    public void RollBack()
+    {
+        (RewindBuffer? buffer, Action<RewindBuffer>? onRolledBack) = (_buffer, _onRolledBack);
+        Clear();
+        if (buffer is not null)
+        {
+            onRolledBack!(buffer);
+        }
+    }
+
+    private void Clear() => (_buffer, _onCommitted, _onRolledBack) = (null, null, null);
 }
 
 internal sealed class FakeRewindCallerProvider : IRewindCallerProvider
