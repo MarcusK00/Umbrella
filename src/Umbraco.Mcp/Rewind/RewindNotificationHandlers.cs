@@ -9,7 +9,8 @@ namespace Umbraco.Mcp.Rewind;
 
 /// <summary>
 /// Tells the recorder what Umbraco is doing. The "-ing" notifications run inside the save's transaction and the "-ed"
-/// ones after it. Nothing may be thrown from here, as that would fail the save.
+/// ones after it. Nothing may be thrown from here, as that would fail the save. Deletes are taken together, as emptying
+/// a recycle bin raises one notification per item.
 /// </summary>
 public sealed class RewindNotificationHandlers(
     RewindRecorder recorder,
@@ -75,8 +76,10 @@ public sealed class RewindNotificationHandlers(
     public void Handle(ContentCopiedNotification notification) =>
         Safely(() => recorder.Touching(RewindItemType.Document, [], [notification.Copy.Key]));
 
-    public void Handle(ContentDeletedNotification notification) =>
-        Safely(() => Deleted(RewindItemType.Document, notification.DeletedEntities));
+    public void Handle(ContentDeletedNotification notification) => Handle([notification]);
+
+    public void Handle(IEnumerable<ContentDeletedNotification> notifications) =>
+        Safely(() => Deleted(RewindItemType.Document, notifications.SelectMany(deleted => deleted.DeletedEntities)));
 
     public void Handle(ElementSavingNotification notification) =>
         Safely(() => Touching(RewindItemType.Element, notification.SavedEntities));
@@ -96,8 +99,10 @@ public sealed class RewindNotificationHandlers(
     public void Handle(ElementCopiedNotification notification) =>
         Safely(() => recorder.Touching(RewindItemType.Element, [], [notification.Copy.Key]));
 
-    public void Handle(ElementDeletedNotification notification) =>
-        Safely(() => Deleted(RewindItemType.Element, notification.DeletedEntities));
+    public void Handle(ElementDeletedNotification notification) => Handle([notification]);
+
+    public void Handle(IEnumerable<ElementDeletedNotification> notifications) =>
+        Safely(() => Deleted(RewindItemType.Element, notifications.SelectMany(deleted => deleted.DeletedEntities)));
 
     public void Handle(MediaSavingNotification notification) =>
         Safely(() => Touching(RewindItemType.Media, notification.SavedEntities));
@@ -108,8 +113,10 @@ public sealed class RewindNotificationHandlers(
     public void Handle(MediaMovingToRecycleBinNotification notification) =>
         Safely(() => Touching(RewindItemType.Media, notification.MoveInfoCollection.Select(move => move.Entity)));
 
-    public void Handle(MediaDeletedNotification notification) =>
-        Safely(() => Deleted(RewindItemType.Media, notification.DeletedEntities));
+    public void Handle(MediaDeletedNotification notification) => Handle([notification]);
+
+    public void Handle(IEnumerable<MediaDeletedNotification> notifications) =>
+        Safely(() => Deleted(RewindItemType.Media, notifications.SelectMany(deleted => deleted.DeletedEntities)));
 
     public void Handle(ContentTypeSavedNotification notification) =>
         Safely(() => Saved(RewindItemType.DocumentType, notification.SavedEntities, item => item.Name));

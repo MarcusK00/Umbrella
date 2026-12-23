@@ -252,7 +252,9 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
       .check {
         flex: none;
       }
+      /* At the bottom, so the numbers stay in line when a name takes two lines. */
       .card-foot {
+        margin-top: auto;
         display: flex;
         align-items: baseline;
         gap: var(--uui-size-space-2);

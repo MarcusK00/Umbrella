@@ -63,7 +63,7 @@ function changeIcon(change) {
   if (change.what.includes("created")) return "icon-add";
   if (change.what.includes("trashed") || change.what.includes("deleted")) return "icon-trash";
   if (change.what.includes("moved")) return "icon-enter";
-  return "icon-edit";
+  return changeKind(change) === "published" ? "icon-globe" : "icon-edit";
 }
 
 /** A list of names in a confirmation; the dialog is in another shadow root, so it is styled inline. */
@@ -493,7 +493,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     const s = this._summary;
     if (!s) return this.#renderBanner({ look: "ready", headline: "Loading…" });
     if (!s.ready) {
-      return attention("Rewind needs a database update.", "Run Umbrella's package migration under Packages, then reload.");
+      return attention("Sessions needs a database update.", "Run Umbrella's package migration under Packages, then reload.");
     }
     if (!s.enabled) return attention("Recording is switched off", "(Umbraco:Mcp:Rewind:Enabled)");
     if (!s.sessions) {

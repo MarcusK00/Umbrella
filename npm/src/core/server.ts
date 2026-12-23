@@ -62,8 +62,8 @@ export async function startServer(options: {
   };
   initializeUmbracoFetch(auth);
 
-  // API calls go through a second client, so each one can name this session and the AI tool.
-  // The one above stays: CMS file uploads take their token from it.
+  // API calls, CMS file uploads included, go through a second client, so each one can name this session and the AI tool.
+  // The one above stays: it holds the site's address, which the CMS's media type lookup uses as its cache key.
   const apiClient = createUmbracoFetchClient({ enableLogging: env.UMBRACO_MCP_LOG_ERROR_BODIES === "true" });
   apiClient.initialize(auth);
   // The first requests are sent before the server exists, and the AI tool names itself later still.

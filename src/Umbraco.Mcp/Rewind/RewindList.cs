@@ -37,7 +37,7 @@ public sealed record RewindKinds(int Created, int Edited, int Published, int Mov
     {
         RewindKind.Created => RewindWhat.Created,
         RewindKind.Edited => RewindWhat.Edited,
-        RewindKind.Published => RewindWhat.Published,
+        RewindKind.Published => RewindWhat.Published | RewindWhat.Unpublished,
         _ => RewindWhat.Moved | RewindWhat.Trashed | RewindWhat.Deleted,
     };
 

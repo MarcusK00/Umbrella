@@ -214,16 +214,17 @@ public sealed class RewindRecorder(
             {
                 // Noted first: a change being stored right now is forgotten by whoever stores it.
                 _deleted[(type, key)] = (Interlocked.Increment(ref _sequence), at);
-                try
-                {
-                    repository.ForgetItem(type, key);
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(
-                        "Rewind could not forget the deleted {Type} {Key}. {Failure}",
-                        type, key, RewindLog.Describe(ex));
-                }
+            }
+
+            try
+            {
+                repository.ForgetItems(type, items.Select(item => item.Key).ToArray());
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(
+                    "Rewind could not forget {Count} deleted items of type {Type}. {Failure}",
+                    items.Count, type, RewindLog.Describe(ex));
             }
 
             Tidy(at);
@@ -304,7 +305,7 @@ public sealed class RewindRecorder(
                 // Deleted for good since the entry was read: its snapshot must not come back.
                 if (_deleted.ContainsKey((type, itemKey)))
                 {
-                    repository.ForgetItem(type, itemKey);
+                    repository.ForgetItems(type, [itemKey]);
                 }
 
                 return true;
@@ -656,7 +657,7 @@ public sealed class RewindRecorder(
                 if (_deleted.TryGetValue((item.Type, item.Key), out (long Sequence, DateTime At) gone)
                     && item.Sequence < gone.Sequence)
                 {
-                    repository.ForgetItem(item.Type, item.Key);
+                    repository.ForgetItems(item.Type, [item.Key]);
                 }
             }
             catch (Exception ex)

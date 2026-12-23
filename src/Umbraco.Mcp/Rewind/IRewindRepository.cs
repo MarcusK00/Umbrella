@@ -45,10 +45,10 @@ public interface IRewindRepository
     (IReadOnlyList<RewindSession> Sessions, IReadOnlyList<RewindActivityChange> Changes) GetActivity();
 
     /// <summary>
-    /// For an item that is deleted for good: drops every session's snapshot of it, so no copy of its content stays behind,
-    /// and marks those changes <see cref="RewindWhat.Deleted"/>.
+    /// For items that are deleted for good: drops every session's snapshots of them, so no copy of their content stays
+    /// behind, and marks those changes <see cref="RewindWhat.Deleted"/>.
     /// </summary>
-    void ForgetItem(RewindItemType type, Guid itemKey);
+    void ForgetItems(RewindItemType type, IReadOnlyCollection<Guid> itemKeys);
 
     /// <summary>Removes the sessions whose last change is before the cutoff, with their changes; returns how many sessions.</summary>
     int DeleteOlderThan(DateTime cutoffUtc);

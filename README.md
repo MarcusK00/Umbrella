@@ -327,7 +327,7 @@ Nothing else is listed: not Forms, Automate or Engage, and not sorting, members,
 
 ### The tab
 
-- **At the top:** the number of sessions, a card each for **Created**, **Edited**, **Published** (unpublishing too) and **Moved or deleted**, and changes by day. Press a card or a day to filter the list.
+- **At the top:** the number of sessions, a card each for **Created**, **Edited**, **Published or unpublished** and **Moved or deleted**, and changes by day. Press a card or a day to filter the list.
 - **The list:** sessions by day, each named after what it changed, with its AI tool and API user. Search by item name, and filter by API user, AI tool and status (**Not undone**, **Partly undone**, **Undone**). A session marked **Incomplete** has a change that couldn't be recorded.
 - **An open session:** its changes, oldest first. **Open** goes to the item, **Compare** shows it before the session next to now, **Undo** puts that one back, and **Undo session** everything that can be.
 
@@ -401,7 +401,7 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 | "MCP client setup", the dashboard or `get-mcp-health` says the versions differ | Your AI tool's config still pins the `umbrella-mcp` of an earlier add-on | Set `umbrella-mcp@<add-on version>` in the config |
 | Permissions shows "No tool groups reported yet" | No MCP server has started against this site yet | Start it once from your AI tool, then reload the dashboard. If it stays empty, `get-mcp-health` notes why the tool groups could not be reported |
 | Dashboard changes have no effect | The server reads the settings when it starts | Reconnect the MCP server |
-| **Sessions** says `Rewind needs a database update` | The two tables for sessions aren't there: the package migration didn't run | Run Umbrella's package migration under Packages, then reload |
+| **Sessions** says `Sessions needs a database update` | The two tables for sessions aren't there: the package migration didn't run | Run Umbrella's package migration under Packages, then reload |
 | Something an AI changed isn't on **Sessions** | Recording is off, the change is of a kind that [isn't recorded](#what-is-recorded), or it was made by a user that isn't an API user connected through Umbrella | Check `Umbraco:Mcp:Rewind:Enabled` and which user the AI tool signs in as |
 | After the upgrade to Umbraco 19, a document blueprint tool is refused | Blueprints moved to the Library section. Umbraco gives groups that had Settings access to it on upgrade; other groups need the section and a blueprint start node | Grant them to one of the API user's groups |
 | On Umbraco 19, saving a document or element is refused when it changes values shared between languages | User groups have a new permission, "Allow editing shared content", and new groups start without it | Grant it to one of the API user's groups |

@@ -128,6 +128,13 @@ internal static class RewindEntries
                 return after.Found!.Name;
             }
 
+            // What a write left was theirs, though a sort by the API user may have signed the item since.
+            RewindWrite? taken = done.FirstOrDefault(write => write.Left!.WriterId != caller.UserId);
+            if (taken is not null)
+            {
+                return RewindHistory.Name(taken.Left!);
+            }
+
             // They saved before the item was read: what was read is theirs.
             RewindWrite? overwritten = done.FirstOrDefault(write => write.Read!.WriterId != caller.UserId);
             if (overwritten is not null)
@@ -145,7 +152,6 @@ internal static class RewindEntries
 
             // Another client of the API user wrote in between: named by who was found on coming back.
             RewindWrite? other = writes.FirstOrDefault(write => !write.Folded
-                && write.SessionId is not null
                 && (write.Caller.UserKey != caller.UserKey || write.Caller.ClientSessionId != caller.ClientSessionId)
                 && write.Sequence > done[0].Sequence
                 && write.Sequence < done[^1].Sequence);

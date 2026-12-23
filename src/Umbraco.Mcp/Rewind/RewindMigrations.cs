@@ -96,7 +96,9 @@ internal sealed class RewindChangeDto
     [Index(IndexTypes.UniqueNonClustered, Name = "IX_umbrellaChange_item", ForColumns = "sessionId,itemType,itemKey")]
     public Guid SessionId { get; set; }
 
+    // For finding every session's change of an item that is deleted for good.
     [Column("itemType")]
+    [Index(IndexTypes.NonClustered, Name = "IX_umbrellaChange_key", ForColumns = "itemType,itemKey")]
     public int ItemType { get; set; }
 
     [Column("itemKey")]

@@ -12,6 +12,8 @@ namespace Umbraco.Mcp.Rewind;
 /// </summary>
 public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
 {
+    private const int ForgetBatchSize = 1000;
+
     private volatile bool _ready;
 
     // Only a yes is remembered: the tables appear while the site runs, when the migration has run.
@@ -253,19 +255,25 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
         };
     }
 
-    public void ForgetItem(RewindItemType type, Guid itemKey)
+    public void ForgetItems(RewindItemType type, IReadOnlyCollection<Guid> itemKeys)
     {
-        int itemType = (int)type;
+        if (itemKeys.Count == 0)
+        {
+            return;
+        }
 
         Write(scope =>
         {
-            List<RewindChangeDto> changes = scope.Database.Fetch<RewindChangeDto>(
-                Changes(scope).Where<RewindChangeDto>(x => x.ItemType == itemType && x.ItemKey == itemKey));
-            foreach (RewindChangeDto change in changes)
+            ISqlSyntaxProvider syntax = scope.SqlContext.SqlSyntax;
+            string Column(string name) => syntax.GetQuotedColumnName(name);
+            // In one statement per batch, without reading the rows and their snapshots.
+            var update = $"UPDATE {syntax.GetQuotedTableName(RewindChangeDto.Table)} "
+                + $"SET {Column("snapshot")} = NULL, {Column("what")} = {Column("what")} | @0 "
+                + $"WHERE {Column("itemType")} = @1 AND {Column("itemKey")} IN (@2)";
+            // SQL Server takes about 2100 parameters in a statement.
+            foreach (Guid[] batch in itemKeys.Distinct().Chunk(ForgetBatchSize))
             {
-                change.Snapshot = null;
-                change.What |= (int)RewindWhat.Deleted;
-                scope.Database.Update(change);
+                scope.Database.Execute(update, (int)RewindWhat.Deleted, (int)type, batch);
             }
         });
     }

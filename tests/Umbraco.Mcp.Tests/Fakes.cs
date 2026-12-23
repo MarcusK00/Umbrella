@@ -361,9 +361,9 @@ internal sealed class FakeRewindRepository : IRewindRepository
                 && (filter.To is not { } to || c.LastAt < to)));
     }
 
-    public void ForgetItem(RewindItemType type, Guid itemKey)
+    public void ForgetItems(RewindItemType type, IReadOnlyCollection<Guid> itemKeys)
     {
-        foreach (RewindChange change in Changes.Values.Where(c => c.ItemType == type && c.ItemKey == itemKey).ToList())
+        foreach (RewindChange change in Changes.Values.Where(c => c.ItemType == type && itemKeys.Contains(c.ItemKey)).ToList())
         {
             Changes[change.Id] = change with { Snapshot = null, What = change.What | RewindWhat.Deleted };
         }

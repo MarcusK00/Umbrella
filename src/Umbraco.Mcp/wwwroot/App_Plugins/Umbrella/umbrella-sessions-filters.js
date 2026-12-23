@@ -9,7 +9,7 @@
 export const KINDS = [
   { id: "created", label: "Created", icon: "icon-add" },
   { id: "edited", label: "Edited", icon: "icon-edit" },
-  { id: "published", label: "Published", icon: "icon-globe" },
+  { id: "published", label: "Published or unpublished", icon: "icon-globe" },
   { id: "moved", label: "Moved or deleted", icon: "icon-trash" },
 ];
 
@@ -46,7 +46,7 @@ export function changeKind(change) {
   if (what.includes("created")) return "created";
   if (["moved", "trashed", "deleted"].some((w) => what.includes(w))) return "moved";
   if (what.includes("edited")) return "edited";
-  return what.includes("published") ? "published" : "";
+  return what.includes("published") || what.includes("unpublished") ? "published" : "";
 }
 
 const WORKSPACES = {

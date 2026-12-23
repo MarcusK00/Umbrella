@@ -54,6 +54,24 @@ public class RewindLoggingTests
             false,
             [new RewindValue("title", null, null, "string", title, null)]);
 
+    // As Microsoft.Data.SqlClient's, which the add-on doesn't reference: the number says what went wrong.
+    private sealed class SqlException(int number) : Exception($"'{Marker}'")
+    {
+        public int Number { get; } = number;
+    }
+
+    [Test]
+    public void A_database_error_is_told_apart_by_its_number_and_result()
+    {
+        var text = RewindLog.Describe(new InvalidOperationException(Marker, new SqlException(1205)));
+
+        Assert.That(
+            text,
+            Does.Contain("SqlException (HResult 0x80131500, number 1205)")
+                .And.Contain("System.InvalidOperationException (HResult 0x80131509)")
+                .And.Not.Contain(Marker));
+    }
+
     private RewindRecorder Recorder(CapturingLogger<RewindRecorder> log, FakeRewindScope? scope = null) =>
         new(
             _repository,

@@ -298,7 +298,7 @@ public partial class RewindUndoServiceTests
             Assert.That(result.Undone, Is.Empty);
             Assert.That((result.Skipped.Single().Block, result.Skipped.Single().By), Is.EqualTo((RewindBlock.EditedSince, "Bob")));
             Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("Bob's"));
-            Assert.That(_content.Writes, Is.Empty);
+            Assert.That(Entry(change).UndoneAt, Is.Null);
         });
     }
 
@@ -392,12 +392,12 @@ public partial class RewindUndoServiceTests
 
     // The answer must not tell somebody who may not undo whether a guessed hash was right.
     [Test]
-    public async Task Without_permission_the_hash_sent_makes_no_difference()
+    public async Task Without_permission_the_hash_sent_makes_no_difference([Values] bool onlyAfterPlacing)
     {
         var change = Edited();
         SomebodyEdits(change);
         var right = Stored(change).Fingerprint();
-        _permissions.Denied.Add(change.ItemKey);
+        (onlyAfterPlacing ? _permissions.DeniedAfterPlacing : _permissions.Denied).Add(change.ItemKey);
 
         RewindOutcome matching = (await Forced(change, right))!.Skipped.Single();
         RewindOutcome guessed = (await Forced(change, "00"))!.Skipped.Single();
@@ -406,7 +406,7 @@ public partial class RewindUndoServiceTests
         Assert.That(
             new[] { matching.Block, guessed.Block, without.Block },
             Is.All.EqualTo(RewindBlock.NoPermission));
-        Assert.That(_content.Writes, Is.Empty);
+        Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("Anna's"));
     }
 
     [Test]

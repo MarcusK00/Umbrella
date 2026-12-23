@@ -45,6 +45,9 @@ public class RewindOrderTests
         // A media sort: the item gets a new date and keeps its writer.
         Sorted,
 
+        // A content sort: the item moves among its siblings and is signed, which Rewind doesn't record as a write.
+        ContentSorted,
+
         // Announced, and then the transaction is rolled back.
         RolledBack,
     }
@@ -70,7 +73,7 @@ public class RewindOrderTests
 
     private static readonly Step[] Steps = Enum.GetValues<Who>()
         .SelectMany(who => Enum.GetValues<Does>()
-            .Where(does => who != Who.P || does is Does.New or Does.Same or Does.Back)
+            .Where(does => who != Who.P || does is Does.New or Does.Same or Does.Back or Does.ContentSorted)
             .Select(does => new Step(who, does)))
         .ToArray();
 
@@ -238,6 +241,10 @@ public class RewindOrderTests
                     writer = who == Who.P ? PersonName : AiName;
                     instance.Name = title;
                     instance.WriterId = Id(writer);
+                    if (does == Does.ContentSorted)
+                    {
+                        instance.SortOrder++;
+                    }
                 }
 
                 date = date.AddSeconds(1);
@@ -307,7 +314,12 @@ public class RewindOrderTests
                     callbacks[next.Value] = Write(
                         step.Who,
                         step.Does,
-                        now => step.Does switch { Does.New => $"s{++states}", Does.Same => now, _ => original },
+                        now => step.Does switch
+                        {
+                            Does.New => $"s{++states}",
+                            Does.Same or Does.ContentSorted => now,
+                            _ => original,
+                        },
                         out Done done);
                     writes.Add(done);
                 }

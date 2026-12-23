@@ -126,7 +126,8 @@ internal sealed class RewindOthers(
         && (before.Trashed || before.UpdatedAt <= at);
 
     // Unpublishing an item, or a language of it, or moving it to where fewer can see it, takes what is published under it
-    // offline too. What was published there before the session's first change only came online through the session.
+    // offline too. What lay there published before the session's first change only came online through the session; what
+    // was published or moved in since, or moved in by the session itself, did not.
     private (bool Holds, string? By, int? ById) GoesOffline(RewindChange change, RewindCurrent current, RewindState target)
     {
         RewindState now = current.State;
@@ -156,6 +157,7 @@ internal sealed class RewindOthers(
         }
 
         IReadOnlyDictionary<Guid, RewindCurrent> items = view.Read(change.ItemType, below);
+        HashSet<Guid> subtree = below.Append(change.ItemKey).ToHashSet();
         foreach (Guid key in below)
         {
             if (!items.TryGetValue(key, out RewindCurrent? item))
@@ -163,6 +165,8 @@ internal sealed class RewindOthers(
                 return (true, null, null);
             }
 
+            // A move leaves the publish date alone and writes the item.
+            var written = UpdatedAt(change.ItemType, key, item) > change.FirstAt;
             foreach (string language in RewindUndoPlanner.PublishedLanguages(item.State))
             {
                 if (!everything && !lost.Contains(language))
@@ -170,8 +174,9 @@ internal sealed class RewindOthers(
                     continue;
                 }
 
-                var since = !item.PublishedAt.TryGetValue(language, out DateTime at) || at > change.FirstAt;
-                if (since && !PublishedByTheSession(change, key, item, language))
+                var since = written || !item.PublishedAt.TryGetValue(language, out DateTime at) || at > change.FirstAt;
+                if (MovedIn(change.ItemType, key, item, language, subtree)
+                    || (since && !PublishedByTheSession(change, key, item, language)))
                 {
                     return Holder(Entry(change.ItemType, key), item);
                 }
@@ -180,6 +185,15 @@ internal sealed class RewindOthers(
 
         return Nothing;
     }
+
+    // Whether the session brought the item here from elsewhere, published already: it was live where it came from.
+    private bool MovedIn(RewindItemType type, Guid key, RewindCurrent item, string language, HashSet<Guid> subtree) =>
+        Entry(type, key) is { UndoneAt: null } entry
+        && !done.Contains(entry.Id)
+        && RewindUndoPlanner.Target(entry) is { Trashed: false } before
+        && before.ParentKey != item.State.ParentKey
+        && !(before.ParentKey is { } parent && subtree.Contains(parent))
+        && RewindUndoPlanner.PublishedLanguages(before).Contains(language);
 
     private bool PublishedByTheSession(RewindChange change, Guid key, RewindCurrent item, string language)
     {

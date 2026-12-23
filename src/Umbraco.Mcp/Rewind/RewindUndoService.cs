@@ -128,7 +128,7 @@ public sealed class RewindUndoService(
                         : null,
                     LaterBy: laterBy,
                     LaterByUserId: laterByUserId);
-                if (block == RewindBlock.ParentGone)
+                if (MayClear(block))
                 {
                     continue;
                 }
@@ -188,7 +188,7 @@ public sealed class RewindUndoService(
                 RewindOutcome outcome = await UndoAsync(run, change);
                 outcomes[change.Id] = outcome;
                 var undone = run.Undone.Contains(change.Id);
-                if (!undone && (outcome.Block == RewindBlock.ParentGone || outcome.Error is not null))
+                if (!undone && (MayClear(outcome.Block) || outcome.Error is not null))
                 {
                     continue;
                 }
@@ -282,14 +282,23 @@ public sealed class RewindUndoService(
 
                 // Written since the caller looked: the force was for what they saw, so only what needs none goes ahead.
                 // After the permissions, so that somebody who may not undo learns nothing from the hash they sent.
+                RewindOutcome? stale = null;
                 if (run.Force && run.StateHash is { } seen && current.State.Fingerprint() != seen)
                 {
                     (block, by, byUserId) = Check(change, current, view, others, force: false);
                     if (block != RewindBlock.None)
                     {
-                        scope.Complete();
-                        return Skipped(change, block, by, byUserId, current);
+                        stale = Skipped(change, block, by, byUserId, current);
                     }
+                }
+
+                // A restore asks for more permissions once the item is placed. Those come first too, so there what is
+                // stale is only said after them, and the scope takes the placing back.
+                var restores = write && !created;
+                if (stale is not null && !restores)
+                {
+                    scope.Complete();
+                    return stale;
                 }
 
                 if (!run.Closed)
@@ -314,17 +323,27 @@ public sealed class RewindUndoService(
                 }
                 else if (write)
                 {
+                    var allowed = true;
                     RewindRestored restored = await content.RestoreAsync(
                         change.ItemType,
                         change.ItemKey,
                         target!,
                         run.Admin,
-                        () => permissions.AllowedAsync(
-                            run.Principal, run.Admin, change, current, target, RewindStage.AfterPlacing));
-                    if (restored.Refused)
+                        async () =>
+                        {
+                            allowed = await permissions.AllowedAsync(
+                                run.Principal, run.Admin, change, current, target, RewindStage.AfterPlacing);
+                            return allowed && stale is null;
+                        });
+                    // Leaving the scope incomplete takes back the move.
+                    if (!allowed)
                     {
-                        // Leaving the scope incomplete takes back the move.
                         return Skipped(change, RewindBlock.NoPermission, null);
+                    }
+
+                    if (stale is not null && restored.Error is null)
+                    {
+                        return stale;
                     }
 
                     (error, skipped, left) = (restored.Error, restored.SkippedProperties, restored.Left);
@@ -397,6 +416,10 @@ public sealed class RewindUndoService(
     // The items whose whole state is compared; a view reads the others without their published template.
     private static IEnumerable<(RewindItemType, Guid)> Items(IEnumerable<RewindChange> changes) =>
         changes.Select(change => (change.ItemType, change.ItemKey));
+
+    // Blocks that undoing another entry can lift: the old parent comes back, or what was in the way moves out.
+    private static bool MayClear(RewindBlock block) =>
+        block is RewindBlock.ParentGone or RewindBlock.HoldsOthersItems;
 
     // The planner's answer for one item.
     private static (RewindBlock Block, string? By, int? ByUserId) Check(

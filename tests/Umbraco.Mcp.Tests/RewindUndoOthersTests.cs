@@ -57,6 +57,66 @@ public partial class RewindUndoServiceTests
         });
     }
 
+    // Published long before the session, so it was live where it was: only the move brought it under this page.
+    [Test]
+    public async Task Unpublishing_is_refused_when_a_published_page_was_moved_under_it()
+    {
+        var (page, change) = PublishedByTheSession();
+        Put(State(published: "theirs", parent: page), "Anna", updated: Later);
+
+        var (status, skipped) = await Both(change);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(status, Is.EqualTo(RewindBlock.HoldsOthersItems));
+            Assert.That((skipped?.Block, skipped?.By), Is.EqualTo(((RewindBlock?)RewindBlock.HoldsOthersItems, "Anna")));
+            Assert.That(_content.Writes, Is.Empty);
+        });
+    }
+
+    // The same move, made by the session before it published the page above: the dates say nothing about it.
+    [Test]
+    public async Task Unpublishing_is_refused_while_a_published_page_the_session_moved_under_it_stays_there()
+    {
+        var folder = Put(State(published: "folder"), publishedAt: Now);
+        var (page, change) = PublishedByTheSession();
+        var live = Put(State(published: "theirs", parent: page));
+        var moved = Changed(
+            live,
+            State(published: "theirs", parent: folder),
+            State(published: "theirs", parent: page),
+            RewindWhat.Moved);
+
+        RewindUndoResult alone = (await Undo(change))!;
+        Assert.That(alone.Skipped.Single().Block, Is.EqualTo(RewindBlock.HoldsOthersItems));
+        Assert.That(_content.Writes, Is.Empty);
+
+        RewindUndoResult all = (await Undo())!;
+
+        Assert.That(Ids(all.Undone), Is.EquivalentTo(new[] { change.Id, moved.Id }));
+    }
+
+    // The created page is looked at first, and holds the restored one until that is back in the bin.
+    [Test]
+    public async Task What_held_others_items_is_undone_once_they_are_out()
+    {
+        var created = Put(State());
+        var parent = Changed(created, null, State());
+        var key = Put(State(parent: created));
+        var restored = Changed(key, State(parent: Bin, trashed: true), State(parent: created), RewindWhat.Moved);
+
+        var status = await Status();
+        RewindUndoResult result = (await Undo())!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(status.Values.Select(s => s.Block), Is.All.EqualTo(RewindBlock.None));
+            Assert.That(result.Skipped, Is.Empty);
+            Assert.That(Ids(result.Undone), Is.EquivalentTo(new[] { parent.Id, restored.Id }));
+            Assert.That(Trashed(created), Is.True);
+        });
+    }
+
     [TestCase("da-DK", RewindBlock.HoldsOthersItems)]
     [TestCase("en-US", RewindBlock.None)]
     public async Task Unpublishing_a_language_is_refused_for_subpages_published_in_it(string theirs, RewindBlock expected)

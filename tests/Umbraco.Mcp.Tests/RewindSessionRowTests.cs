@@ -52,14 +52,15 @@ public class RewindSessionRowTests
                 Change("B", what: RewindWhat.Edited | RewindWhat.Moved | RewindWhat.Trashed, undone: true),
                 Change("C", what: RewindWhat.Deleted, undone: true),
                 Change("D", what: RewindWhat.Unpublished),
+                Change("E", what: RewindWhat.Published | RewindWhat.Unpublished),
             ]);
 
-        Assert.That((row.Kinds, row.Undone), Is.EqualTo((new RewindKinds(1, 1, 1, 2), 2)));
+        Assert.That((row.Kinds, row.Undone), Is.EqualTo((new RewindKinds(1, 1, 3, 2), 2)));
     }
 
     [TestCase(RewindKind.Created, RewindWhat.Created)]
     [TestCase(RewindKind.Edited, RewindWhat.Edited)]
-    [TestCase(RewindKind.Published, RewindWhat.Published)]
+    [TestCase(RewindKind.Published, RewindWhat.Published | RewindWhat.Unpublished)]
     [TestCase(RewindKind.Moved, RewindWhat.Moved | RewindWhat.Trashed | RewindWhat.Deleted)]
     public void A_kind_stands_for_what_a_change_did(RewindKind kind, RewindWhat flags) =>
         Assert.That(RewindKinds.Flags(kind), Is.EqualTo(flags));
