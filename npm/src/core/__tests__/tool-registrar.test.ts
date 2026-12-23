@@ -8,7 +8,7 @@ import {
 } from "@umbraco-cms/mcp-server-sdk";
 import { installClientContext } from "../client-context.js";
 import type { LoadedModule, McpProductModule } from "../module-contract.js";
-import { DuplicateToolNameError, registerModuleTools, type RegistrationContext } from "../tool-registrar.js";
+import { DuplicateToolNameError, offeredToolNames, registerModuleTools, type RegistrationContext } from "../tool-registrar.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -90,10 +90,83 @@ describe("registerModuleTools", () => {
   });
 
   it("uses the shared tool name index for mentions of other products' tools", () => {
-    const c = { ...ctx(), toolNames: new Map([["create-document-type", ["cms--create-document-type"]]]) };
+    const c = {
+      ...ctx(),
+      toolNames: new Map([["create-document-type", ["cms--create-document-type"]]]),
+      offered: new Set(["cms--create-document-type"]),
+    };
     const l = loaded("engage-client", [tool("post-segment", { description: "Needs create-document-type first." })]);
     registerModuleTools(c, mod("engage"), l, noFilter(l));
     expect(c.configs.get("engage--post-segment")!.description).toBe("[engage] Needs cms--create-document-type first.");
+  });
+
+  describe("mentions of tools the API user is not offered", () => {
+    const filterOf = (config: Parameters<ReturnType<typeof createCollectionConfigLoader>["loadFromConfig"]>[0]) =>
+      createCollectionConfigLoader({ modeRegistry: [], allModeNames: [], allSliceNames: ["read"] }).loadFromConfig(config);
+    const destructive = { annotations: { destructiveHint: true } };
+
+    it.each([
+      ["removed by a filter", {}, { excludeTools: ["delete-form"] }, {}],
+      ["removed by the read-only level", destructive, { readonly: true }, {}],
+      ["removed by the no-destructive level", destructive, {}, { excludeDestructive: true }],
+      ["switched off one by one", {}, {}, { disabledTools: new Set(["delete-form"]) }],
+      ["not allowed by the user's permissions", { enabled: () => false }, {}, {}],
+    ])("leaves the product's own tool unprefixed when it is %s", (_why, extra, config, options) => {
+      const c = ctx();
+      const l = loaded("forms-client", [
+        tool("get-form", { description: "Undo with delete-form.", inputSchema: { id: z.string().describe("Id for delete-form.") } }),
+        tool("delete-form", extra),
+      ]);
+      registerModuleTools(c, mod("forms"), l, filterOf(config), options);
+      const cfg = c.configs.get("forms--get-form") as { description: string; inputSchema: Record<string, z.ZodType> };
+      expect([...c.calls.keys()]).toEqual(["forms--get-form"]);
+      expect(cfg.description).toBe("[forms] Undo with delete-form.");
+      expect(cfg.inputSchema.id.description).toBe("Id for delete-form.");
+    });
+
+    it("leaves another product's tool unprefixed", () => {
+      const c = {
+        ...ctx(),
+        toolNames: new Map([["create-document-type", ["cms--create-document-type"]]]),
+        offered: new Set(["cms--get-document-type"]),
+      };
+      const l = loaded("engage-client", [tool("post-segment", { description: "Needs create-document-type first." })]);
+      registerModuleTools(c, mod("engage"), l, noFilter(l));
+      expect(c.configs.get("engage--post-segment")!.description).toBe("[engage] Needs create-document-type first.");
+    });
+
+    it("does not point at another product's tool of the same name instead of the product's own", () => {
+      const c = {
+        ...ctx(),
+        toolNames: new Map([["empty-recycle-bin", ["cms--empty-recycle-bin", "forms--empty-recycle-bin"]]]),
+        offered: new Set(["cms--empty-recycle-bin"]),
+      };
+      const l = loaded("forms-client", [tool("list-forms", { description: "Not after empty-recycle-bin." }), tool("empty-recycle-bin")]);
+      registerModuleTools(c, mod("forms"), l, noFilter(l), { disabledTools: new Set(["empty-recycle-bin"]) });
+      expect(c.configs.get("forms--list-forms")!.description).toBe("[forms] Not after empty-recycle-bin.");
+    });
+
+    it("keeps a name two products share ambiguous when only one of them is offered", () => {
+      const c = {
+        ...ctx(),
+        toolNames: new Map([["get-server-info", ["forms--get-server-info", "automate--get-server-info"]]]),
+        offered: new Set(["forms--get-server-info"]),
+      };
+      const l = loaded("engage-client", [tool("post-segment", { description: "Check get-server-info." })]);
+      registerModuleTools(c, mod("engage"), l, noFilter(l));
+      expect(c.configs.get("engage--post-segment")!.description).toBe("[engage] Check get-server-info.");
+    });
+  });
+
+  it("offeredToolNames lists the names that get registered", () => {
+    const l = loaded("forms-client", [
+      tool("list-forms"),
+      tool("secret", { enabled: () => false }),
+      tool("delete-form", { annotations: { destructiveHint: true } }),
+      tool("get-form"),
+    ]);
+    const names = offeredToolNames(mod("forms"), l, { id: "u" }, noFilter(l), { excludeDestructive: true, disabledTools: new Set(["get-form"]) });
+    expect(names).toEqual(["forms--list-forms"]);
   });
 
   it("skips tools whose enabled(user) is false", () => {

@@ -9,6 +9,7 @@ import {
   getVersionCheckMessage,
   initializeUmbracoFetch,
   useDraft202012ToolSchemas,
+  type CollectionConfiguration,
   type HttpResponse,
 } from "@umbraco-cms/mcp-server-sdk";
 import { fetchCapabilities, siteDisabledCollections, siteDisabledTools, siteNoDestructive, siteReadOnly, siteSettingsScope } from "./capabilities.js";
@@ -25,9 +26,11 @@ import {
   DuplicateToolNameError,
   listToolNames,
   measureToolListSizes,
+  offeredToolNames,
   registerModuleTools,
   type PreparedTool,
   type RegistrationContext,
+  type ToolSelectionOptions,
 } from "./tool-registrar.js";
 
 const EXPECTED_UMBRACO_MAJOR = "17";
@@ -136,21 +139,19 @@ export async function startServer(options: {
     { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage]) },
   );
 
-  // Phase 2: register each loaded module's tools.
-  const ctx: RegistrationContext = {
-    server,
-    user,
-    registered: new Map([[HEALTH_TOOL_NAME, "core"]]),
-    toolNames: buildToolNameIndex(ready.flatMap(({ state, loaded }) => {
-      // A module whose tools can't be listed reports that when it registers below.
-      try {
-        return [{ module: state.decision.module, toolNames: listToolNames(loaded, user) }];
-      } catch {
-        return [];
-      }
-    })),
+  // Phase 2: work out which tools each loaded module offers, for all modules before any is registered:
+  // a description may only point at tools, also other products', that this API user gets.
+  const selected: Array<{
+    state: ModuleRuntimeState;
+    loaded: LoadedModule;
+    filter: CollectionConfiguration;
+    options: ToolSelectionOptions;
+  }> = [];
+  const offered = new Set<string>();
+  const failRegistration = (state: ModuleRuntimeState, error: unknown) => {
+    if (error instanceof DuplicateToolNameError || state.decision.module.required) throw error;
+    state.issues.push(`Failed to register tools: ${error instanceof Error ? error.message : String(error)}`);
   };
-  const registeredTools: Array<{ moduleId: string; collectionName: string; name: string; config: PreparedTool["config"] }> = [];
   for (const { state, loaded } of ready) {
     const { module } = state.decision;
     try {
@@ -168,9 +169,35 @@ export async function startServer(options: {
         allModeNames: loaded.allModeNames,
         allSliceNames: loaded.allSliceNames,
       }).loadFromConfig(config);
+      const options = { excludeDestructive, disabledTools: new Set(siteDisabledTools(capabilities, module.id)) };
+      for (const name of offeredToolNames(module, loaded, user, filter, options)) offered.add(name);
+      selected.push({ state, loaded, filter, options });
+    } catch (error) {
+      failRegistration(state, error);
+    }
+  }
+
+  // Phase 3: register them.
+  const ctx: RegistrationContext = {
+    server,
+    user,
+    registered: new Map([[HEALTH_TOOL_NAME, "core"]]),
+    toolNames: buildToolNameIndex(ready.flatMap(({ state, loaded }) => {
+      // A module whose tools can't be listed already reported that above.
+      try {
+        return [{ module: state.decision.module, toolNames: listToolNames(loaded, user) }];
+      } catch {
+        return [];
+      }
+    })),
+    offered,
+  };
+  const registeredTools: Array<{ moduleId: string; collectionName: string; name: string; config: PreparedTool["config"] }> = [];
+  for (const { state, loaded, filter, options } of selected) {
+    const { module } = state.decision;
+    try {
       const result = registerModuleTools(ctx, module, loaded, filter, {
-        excludeDestructive,
-        disabledTools: new Set(siteDisabledTools(capabilities, module.id)),
+        ...options,
         onRegister: (entry) => registeredTools.push({ moduleId: module.id, ...entry }),
       });
       state.toolCount = result.registered;
@@ -178,8 +205,7 @@ export async function startServer(options: {
       state.disabledToolsRemoved = result.disabledRemoved;
       state.loaded = true;
     } catch (error) {
-      if (error instanceof DuplicateToolNameError || module.required) throw error;
-      state.issues.push(`Failed to register tools: ${error instanceof Error ? error.message : String(error)}`);
+      failRegistration(state, error);
     }
   }
 
