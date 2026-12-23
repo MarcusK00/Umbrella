@@ -57,7 +57,7 @@ export function prefixToolReferences(
 export function buildRoutingInstructions(modules: McpProductModule[], extras: Array<string | null> = []): string {
   const routing = [
     "Every product tool name starts with its product prefix.",
-    "Use get-recipe for multi-step work. Before waiting for the first mark, call get-recipe with name handle-a-mark once.",
+    "Use get-recipe for multi-step work.",
     "Pick the product tools for each part of the request:",
     "",
     ...modules.map((m) => `- \`${m.toolPrefix}\` ${m.description} Use for: ${m.useWhen.join("; ")}.`),

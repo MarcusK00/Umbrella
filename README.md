@@ -317,7 +317,7 @@ Ask your AI to build a landing page or turn a hardcoded section into editable co
 
 Recipes work together. For example, `get-recipe` with `{"name":"build-from-screenshot","also":["make-a-block","form-on-a-page"]}` combines impact assessment, design matching, block creation, form setup and verification. The server removes duplicates and leaves out optional steps whose tools are unavailable. The AI decides which steps apply to your request.
 
-Before the first mark, the server asks the AI to open `handle-a-mark` once. This includes `understand-site`, which you can also request on its own. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
+When Marking is available, the first `wait-for-mark` automatically prepares `handle-a-mark` if the connection can read documents. The AI receives the overview once, before the first wish or during an earlier empty wait. Slow or unavailable lookups can leave the overview incomplete or missing. Ask for `understand-site` to refresh it. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
 
 ## Health checks
 

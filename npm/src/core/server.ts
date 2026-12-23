@@ -1,4 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   CAPTURE_RAW_HTTP_RESPONSE,
   SERVER_INFORMATION_PATH,
@@ -19,6 +19,7 @@ import { buildEffectiveFilterInput, envNoDestructive, envReadOnly, removedCollec
 import { HEALTH_TOOL_NAME, registerHealthTool, type HealthState, type ModuleRuntimeState } from "./health.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { parseForcedModules, selectModules } from "./module-selection.js";
+import { RecipeServer } from "./recipe-server.js";
 import { siteReads } from "./recipe-site.js";
 import type { ToolHandler } from "./tool-patches.js";
 import { RECIPE_TOOL_NAME, registerRecipeTool } from "./recipes.js";
@@ -137,7 +138,7 @@ export async function startServer(options: {
     }
   }
 
-  const server = new McpServer(
+  const server = new RecipeServer(
     { name: "Umbrella MCP", version },
     { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage]) },
   );
@@ -251,7 +252,7 @@ export async function startServer(options: {
     removedEnvVars: removedCollectionEnvVars(env),
     apiUserName: typeof apiUserName === "string" && apiUserName.length > 0 ? apiUserName : null,
   };
-  registerRecipeTool(server, ctx.registered, reads);
+  server.prepareMarking = registerRecipeTool(server, ctx.registered, reads);
   registerHealthTool(server, () => healthState);
 
   // Must run after every registerTool call.

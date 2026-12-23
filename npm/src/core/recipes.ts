@@ -53,29 +53,15 @@ export function registerRecipeTool(
   server: McpServer,
   registered: ReadonlyMap<string, string>,
   reads: ReadonlyMap<string, ToolHandler> = new Map(),
-): void {
+) {
   const available = availableRecipes(registered);
   const byId = new Map<string, typeof recipes[number]>(available.map((recipe) => [recipe.id, recipe]));
   const index = available.map(({ id, title, when }) => `${id} — ${title}. ${when}.`).join("\n");
   const products = [...new Set(registered.values())].filter((id) => id !== "core");
   const list = index || "No recipes match the tools available in this session.";
   const text = (value: string) => ({ type: "text" as const, text: value });
-  server.registerTool(RECIPE_TOOL_NAME, {
-    description: "Omit name for available workflows. Combine a main recipe with relevant IDs in also. " +
-      "For Marking, read handle-a-mark once before waiting, then request the specific workflows for each wish. " +
-      "Use only steps within the user's request. Site preparation reads a small sample of CMS metadata.",
-    inputSchema: {
-      name: z.string().optional().describe("Main recipe ID"),
-      also: z.array(z.string()).max(6).optional().describe("Additional recipe IDs to combine into one ordered workflow"),
-    },
-    annotations: { readOnlyHint: true },
-  }, async ({ name, also = [] }) => {
-    if (name === undefined && !also.length) return { content: [text(list)] };
-    if (!name || ![name, ...also].every((id) => byId.has(id))) {
-      return { isError: true, content: [text(`Recipe unavailable. Available recipes:\n${list}`)] };
-    }
-
-    const ordered = recipePlan([name, ...also].map((id) => byId.get(id)!.id), byId);
+  async function render(ids: RecipeId[]) {
+    const ordered = recipePlan(ids, byId);
     const content = [text("Use only steps relevant to the request. Reuse earlier work, respect permissions and check tool schemas.")];
     for (const id of ordered) {
       const recipe = byId.get(id)!;
@@ -88,6 +74,26 @@ export function registerRecipeTool(
       const choices = available.filter(({ id }) => !ordered.includes(id)).map(({ id }) => id);
       if (choices.length) content.push(text("Available follow-up IDs for the wish: " + choices.join(", ")));
     }
-    return { content };
+    return content;
+  }
+
+  server.registerTool(RECIPE_TOOL_NAME, {
+    description: "Omit name for available workflows. Combine a main recipe with relevant IDs in also. " +
+      "Use handle-a-mark to refresh Marking context and specific workflows for each wish. " +
+      "Use only steps within the user's request. Site preparation reads a small sample of CMS metadata.",
+    inputSchema: {
+      name: z.string().optional().describe("Main recipe ID"),
+      also: z.array(z.string()).max(6).optional().describe("Additional recipe IDs to combine into one ordered workflow"),
+    },
+    annotations: { readOnlyHint: true },
+  }, async ({ name, also = [] }) => {
+    if (name === undefined && !also.length) return { content: [text(list)] };
+    if (!name || ![name, ...also].every((id) => byId.has(id))) {
+      return { isError: true, content: [text(`Recipe unavailable. Available recipes:\n${list}`)] };
+    }
+
+    return { content: await render([name, ...also].map((id) => byId.get(id)!.id)) };
   });
+
+  return byId.has("handle-a-mark") ? () => render(["handle-a-mark"]) : undefined;
 }
