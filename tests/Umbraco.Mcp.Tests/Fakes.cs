@@ -240,9 +240,24 @@ internal sealed class FakeRewindRepository : IRewindRepository
 
     public Dictionary<Guid, RewindChange> Changes { get; } = new();
 
-    public bool IsReady { get; set; } = true;
+    private bool _isReady = true;
+
+    public bool IsReady
+    {
+        get
+        {
+            ReadyAsked++;
+            return _isReady;
+        }
+        set => _isReady = value;
+    }
+
+    public int ReadyAsked { get; private set; }
 
     public bool ThrowOnSave { get; set; }
+
+    /// <summary>Makes only the changes it matches fail, so the session can still be saved.</summary>
+    public Func<RewindChange, bool>? FailChange { get; set; }
 
     public RewindSession? GetSession(Guid id) => Sessions.GetValueOrDefault(id);
 
@@ -268,6 +283,11 @@ internal sealed class FakeRewindRepository : IRewindRepository
     public void SaveChange(RewindChange change)
     {
         ThrowIfAsked();
+        if (FailChange?.Invoke(change) == true)
+        {
+            throw new InvalidOperationException("Saving the change failed.");
+        }
+
         if (FindChange(change.SessionId, change.ItemType, change.ItemKey) is { } other && other.Id != change.Id)
         {
             throw new InvalidOperationException("The session already has a change for this item.");
@@ -317,6 +337,83 @@ internal sealed class FakeRewindRepository : IRewindRepository
             throw new InvalidOperationException("Saving failed.");
         }
     }
+}
+
+internal sealed class FakeRewindContentAccess : IRewindContentAccess
+{
+    public Dictionary<(RewindItemType Type, Guid Key), RewindCurrent> Items { get; } = new();
+
+    public Exception? Throws { get; set; }
+
+    public int Reads { get; private set; }
+
+    public IReadOnlyDictionary<Guid, RewindCurrent> Read(RewindItemType type, IReadOnlyCollection<Guid> keys)
+    {
+        Reads++;
+        if (Throws is not null)
+        {
+            throw Throws;
+        }
+
+        return keys
+            .Where(key => Items.ContainsKey((type, key)))
+            .ToDictionary(key => key, key => Items[(type, key)]);
+    }
+}
+
+/// <summary>Holds the buffer of one pretend transaction until the test ends it.</summary>
+internal sealed class FakeRewindScope : IRewindScope
+{
+    private RewindBuffer? _buffer;
+    private Action<RewindBuffer>? _onCommitted;
+
+    public RewindBuffer Buffer(Action<RewindBuffer> onCommitted)
+    {
+        _onCommitted ??= onCommitted;
+        return _buffer ??= new RewindBuffer();
+    }
+
+    /// <summary>Ends the transaction without running anything yet; the result is its commit, to be run later.</summary>
+    public Action Detach()
+    {
+        (RewindBuffer? buffer, Action<RewindBuffer>? onCommitted) = (_buffer, _onCommitted);
+        RollBack();
+        return () =>
+        {
+            if (buffer is not null)
+            {
+                onCommitted!(buffer);
+            }
+        };
+    }
+
+    public void Commit() => Detach()();
+
+    public void RollBack() => (_buffer, _onCommitted) = (null, null);
+}
+
+internal sealed class FakeRewindCallerProvider : IRewindCallerProvider
+{
+    /// <summary>The API user making the request, or null.</summary>
+    public RewindCaller? Caller { get; set; }
+
+    /// <summary>A signed-in user that isn't recorded: a person.</summary>
+    public bool Person { get; set; }
+
+    public Dictionary<int, RewindCaller> Writers { get; } = new();
+
+    public bool HasCurrentUser => Person || Caller is not null;
+
+    public RewindCaller? Current() => Person ? null : Caller;
+
+    public RewindCaller? FromWriter(int writerId) => Writers.GetValueOrDefault(writerId);
+}
+
+internal sealed class FakeClock : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = new(2026, 12, 23, 9, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => Now;
 }
 
 /// <summary>A throwaway implementation of a large Umbraco interface: only the listed members answer.</summary>

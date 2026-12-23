@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Umbraco.Cms.Core.Composing;
 using Umbraco.Cms.Core.DependencyInjection;
+using Umbraco.Cms.Core.Notifications;
 using Umbraco.Cms.Infrastructure.BackgroundJobs;
 using Umbraco.Mcp.ApiUser;
 using Umbraco.Mcp.Capabilities;
@@ -40,8 +42,52 @@ public sealed class McpComposer : IComposer
         builder.Services.Configure<RewindOptions>(builder.Config.GetSection("Umbraco:Mcp:Rewind"));
         builder.Services.AddSingleton<IRewindRepository, RewindRepository>();
         builder.Services.AddSingleton<IDistributedBackgroundJob, RewindCleanupJob>();
+        AddRewindRecording(builder);
 
         // The dashboard's ES modules have no version in their address; make browsers revalidate them.
         builder.Services.AddTransient<IStartupFilter, McpDashboardCacheStartupFilter>();
+    }
+
+    // Records what an API user changes. The recorder is one per process: its lock and the states of background work
+    // are shared, while Umbraco may make a handler per notification.
+    private static void AddRewindRecording(IUmbracoBuilder builder)
+    {
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<IRewindContentAccess, RewindContentAccess>();
+        builder.Services.AddSingleton<IRewindScope, RewindScope>();
+        builder.Services.AddSingleton<IRewindCallerProvider, RewindCallerProvider>();
+        builder.Services.AddSingleton<RewindRecorder>();
+
+        builder.AddNotificationHandler<ContentSavingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentPublishingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentPublishedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentUnpublishingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentMovingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentMovingToRecycleBinNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentCopiedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ElementSavingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ElementPublishingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ElementUnpublishingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ElementMovingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ElementMovingToRecycleBinNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ElementCopiedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ElementDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<MediaSavingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<MediaMovingNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<MediaMovingToRecycleBinNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<MediaDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentTypeSavedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<ContentTypeDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<MediaTypeSavedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<MediaTypeDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<DataTypeSavedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<DataTypeDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<TemplateSavedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<TemplateDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<DictionaryItemSavedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<DictionaryItemDeletedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<EntityContainerMovedNotification, RewindNotificationHandlers>();
+        builder.AddNotificationHandler<EntityContainerMovedToRecycleBinNotification, RewindNotificationHandlers>();
     }
 }
