@@ -17,7 +17,8 @@ Tired of having to configure multiple config files to be able to use Umbraco's o
 - **Set up a person in one panel.** **New connection** on Settings → Umbrella → Overview creates their API user, its client secret and its access per product, then shows a ready-made setup for for your preffered AI client, filled in with your site's address and the new client id. The setup holds no secret, so you can send it to an editor who has no access to the code.
 - **Look after each user.** Every API user's row on the Overview has a menu with its details, a new secret (for a lost or leaked one), disable and enable, and forget.
 - **Plugins for Claude Code, Codex and Antigravity.** The Overview gives you install commands so you don't edit config files by hand and secrets stay out of source control.
-- **Access per MCP user.** Each person or agent connects as its own API user. In **Settings → Umbrella → Tool Permissions** each one gets its own access per product: **Off**, **Read-only**, **No deletes** or **Full**, and single groups of tools can be switched off.
+- **Access per MCP user.** Each person or agent connects as its own API user. In **Settings → Umbrella → Tool Permissions** (called **Permissions** on Umbraco 19) each one gets its own access per product: **Off**, **Read-only**, **No deletes** or **Full**, and single groups of tools can be switched off.
+- **See and undo what AI changed (Umbraco 19).** **Settings → Umbrella → Sessions** lists what each AI session changed in the CMS, with search and filters. Compare a page with how it was before, and undo one change or the whole session. It covers the CMS, not Forms, Automate or Engage, and changes are kept for about 14 days.
 - **Easy to check.** Backoffice health checks show which products were found and which API user the AI signed in as. In the AI tool, `get-mcp-health` explains what loaded and why.
 
 ## How it works
