@@ -18,5 +18,6 @@ public sealed class MarkingComposer : IComposer
         builder.Services.AddSingleton<IMarkQueue, MarkQueue>();
         builder.Services.AddSingleton<IMarkOwnerFinder, MarkOwnerFinder>();
         builder.Services.AddSingleton<IMarkingRulesStore, KeyValueMarkingRulesStore>();
+        builder.Services.AddScoped<IMarkingAccess, MarkingAccess>();
     }
 }

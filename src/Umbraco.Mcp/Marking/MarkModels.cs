@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Umbraco.Mcp.Marking;
 
 /// <summary>What was pointed at: an element, the empty spot between two sections, a dragged area, or the whole page.</summary>
@@ -15,7 +18,7 @@ public sealed record MarkElement(
 /// <summary>One marked place. <paramref name="Number"/> is what the wish calls it: "make 2 look like 1".</summary>
 public sealed record MarkPlace(
     int Number,
-    MarkKind Kind,
+    [property: JsonConverter(typeof(CamelCaseEnumConverter<MarkKind>))] MarkKind Kind,
     string Title,
     string PageUrl,
     Guid? DocumentKey,
@@ -65,3 +68,10 @@ public sealed record Mark(
     Guid? SessionId,
     DateTimeOffset CreatedAt,
     DateTimeOffset ChangedAt);
+
+/// <summary>
+/// Writes an enum as "noAnswer", like the other endpoints of the add-on. It has to be on the property: Umbraco's own enum
+/// converter wins over one on the type.
+/// </summary>
+internal sealed class CamelCaseEnumConverter<TEnum>() : JsonStringEnumConverter<TEnum>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
+    where TEnum : struct, Enum;

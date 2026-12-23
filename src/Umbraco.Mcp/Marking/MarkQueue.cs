@@ -154,7 +154,7 @@ public sealed class MarkQueue(TimeProvider clock) : IMarkQueue
         lock (_lock)
         {
             return Current(person).RemoveAll(m =>
-                m.Id == id && m.Status is MarkStatus.Waiting or MarkStatus.Options) > 0;
+                m.Id == id && m.Status != MarkStatus.Working) > 0;
         }
     }
 
