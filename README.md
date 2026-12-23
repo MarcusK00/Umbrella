@@ -354,11 +354,11 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 | Umbraco CMS | 18.x (.NET 10) |
 | Node.js | 22.23.4+, 24.22.1+ or 26.12.1+ |
 | Umbraco Forms, Umbraco Automate, Umbraco Engage | 18.x |
-| `@umbraco-cms/mcp-server-sdk` | 1.2.0 (one copy shared by all products) |
+| `@umbraco-cms/mcp-server-sdk` | 1.3.0 (one copy shared by all products) |
 | `@umbraco-cms/mcp-dev` | 18.3.2 |
-| `@umbraco-forms/mcp` | 18.3.4 |
-| `@umbraco-automate/mcp` | 18.6.5 |
-| `@umbraco-engage/mcp` | 18.3.1 |
+| `@umbraco-forms/mcp` | 18.4.0 |
+| `@umbraco-automate/mcp` | 18.6.6 |
+| `@umbraco-engage/mcp` | 18.3.2 |
 
 ## Known limitations
 
