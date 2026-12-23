@@ -636,7 +636,7 @@ footer { margin-block-start: 72px; padding-block-start: 20px; border-top: 1px so
           <rect class="dot" x="464" y="486" width="12" height="20" rx="2"/>
           <text class="lbl" x="488" y="500">create McpServer with routing instructions</text>
           <rect class="dot" x="464" y="530" width="12" height="20" rx="2"/>
-          <text class="lbl" x="488" y="544">phase 2: filter, prefix and register tools</text>
+          <text class="lbl" x="488" y="544">phase 2: filter every module · phase 3: prefix, register</text>
 
           <line class="ln site" x1="472" y1="584" x2="826" y2="584" marker-end="url(#ah-site)"/>
           <text class="lbl m mid c-site" x="650" y="576">POST /mcp/catalogue</text>
@@ -781,7 +781,7 @@ footer { margin-block-start: 72px; padding-block-start: 20px; border-top: 1px so
         <p>"[Umbraco Forms] Gets a form by id. Call <code>forms--list-forms</code> first to find the id."</p>
       </div>
     </div>
-    <p class="prose">A mention resolves to the module's own tool first, otherwise to the only loaded product that has it. Ambiguous names such as <code>get-server-info</code> are left alone. The server's instructions, which most clients fold into the system prompt, are built from each loaded module's <code>description</code> and <code>useWhen</code>:</p>
+    <p class="prose">A mention resolves to the module's own tool first, otherwise to the only loaded product that has it. A tool the API user isn't offered is never pointed at, and ambiguous names such as <code>get-server-info</code> are left alone. The server's instructions, which most clients fold into the system prompt, are built from each loaded module's <code>description</code> and <code>useWhen</code>:</p>
     <figure>
 <pre>This server exposes tools for several Umbraco products. Every product tool name starts with its product prefix.
 Pick the product from the user's request first, then only use tools with that prefix:
