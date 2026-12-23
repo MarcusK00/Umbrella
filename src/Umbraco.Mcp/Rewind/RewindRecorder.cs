@@ -248,6 +248,71 @@ public sealed class RewindRecorder(
         }
     }
 
+    /// <summary>
+    /// Call before an undo changes the first item of a session, so that what the AI writes from then on goes into a new
+    /// one. False when the session couldn't be closed. Never call it while holding a tree's lock: the recorder reads
+    /// content while it holds its own.
+    /// </summary>
+    public bool CloseSession(Guid sessionId)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                // Read here: storing a change rewrites the whole row, which would reopen a session closed outside.
+                if (repository.GetSession(sessionId) is not { } session)
+                {
+                    return false;
+                }
+
+                if (!session.Closed)
+                {
+                    repository.SaveSession(session with { Closed = true });
+                }
+
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Rewind could not close session {Session}.", sessionId);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Call once an undo has committed: notes on the session's entry for the item who undid it, and when. False when
+    /// that couldn't be stored. Like <see cref="CloseSession"/>, never call it while holding a tree's lock.
+    /// </summary>
+    public bool MarkUndone(Guid sessionId, RewindItemType type, Guid itemKey, string by)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                if (repository.FindChange(sessionId, type, itemKey) is not { } change)
+                {
+                    return false;
+                }
+
+                repository.SaveChange(change with { UndoneAt = Now, UndoneBy = by });
+
+                // Deleted for good since the entry was read: its snapshot must not come back.
+                if (_deleted.ContainsKey((type, itemKey)))
+                {
+                    repository.ForgetItem(type, itemKey);
+                }
+
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Rewind could not mark {Type} {Key} as undone.", type, itemKey);
+            return false;
+        }
+    }
+
     private void ReadBefore(RewindBuffer buffer, RewindItemType type, Guid[] keys, RewindCaller? caller)
     {
         IReadOnlyDictionary<Guid, RewindCurrent>? before = null;

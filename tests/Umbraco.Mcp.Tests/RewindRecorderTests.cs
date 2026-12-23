@@ -941,4 +941,70 @@ public class RewindRecorderTests
             change => _repository.Sessions[change.SessionId].ClientSessionId == Ai.ClientSessionId);
         Assert.That(mine.EditedInBetweenBy, Is.EqualTo(AiName));
     }
+
+    [Test]
+    public void A_write_after_a_session_was_closed_for_an_undo_starts_a_new_one()
+    {
+        Set("original");
+        Edit("first");
+        var first = _repository.Sessions.Keys.Single();
+
+        Assert.That(_recorder.CloseSession(first), Is.True);
+        Edit("second");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_repository.Sessions[first].Closed, Is.True);
+            Assert.That(_repository.Sessions, Has.Count.EqualTo(2));
+            Assert.That(_repository.GetChanges(first).Single().Fingerprint, Is.EqualTo(Current("first").State.Fingerprint()));
+        });
+    }
+
+    [Test]
+    public void A_session_that_cannot_be_closed_says_so()
+    {
+        Set("original");
+        Edit("first");
+        _repository.ThrowOnSave = true;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_recorder.CloseSession(_repository.Sessions.Keys.Single()), Is.False);
+            Assert.That(_recorder.CloseSession(Guid.NewGuid()), Is.False);
+        });
+    }
+
+    [Test]
+    public void Marking_an_item_undone_keeps_who_and_when()
+    {
+        Set("original");
+        Edit("first");
+        Later(5);
+
+        Assert.That(_recorder.MarkUndone(Change.SessionId, Document, Page, "Admin"), Is.True);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Change.UndoneBy, Is.EqualTo("Admin"));
+            Assert.That(Change.UndoneAt, Is.EqualTo(_clock.Now.UtcDateTime));
+            Assert.That(Title(Change.Snapshot), Is.EqualTo("original"));
+        });
+    }
+
+    [Test]
+    public void Marking_an_item_deleted_in_the_meantime_leaves_no_snapshot()
+    {
+        Set("original");
+        Edit("first");
+        _repository.BeforeSaveChange = () => _recorder.Deleted(Document, [(Page, "Page")]);
+        _callers.Person = true;
+
+        _recorder.MarkUndone(Change.SessionId, Document, Page, "Admin");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Change.Snapshot, Is.Null);
+            Assert.That(Change.UndoneBy, Is.EqualTo("Admin"));
+        });
+    }
 }

@@ -1,19 +1,26 @@
 using Umbraco.Cms.Core;
+using Umbraco.Cms.Core.Cache;
 using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Models.Entities;
+using Umbraco.Cms.Core.Models.Membership;
+using Umbraco.Cms.Core.Scoping;
 using Umbraco.Cms.Core.Services;
 
 namespace Umbraco.Mcp.Rewind;
 
 /// <summary>
-/// Reads through Umbraco's own services. Everything called here completes its own scope: inside a save, a scope that
-/// isn't completed would roll the save back.
+/// Reads through Umbraco's own services. Every read completes its own scope: inside a save, a scope that isn't completed
+/// would roll the save back. Writing is <see cref="RewindRestorer"/>'s.
 /// </summary>
 public sealed class RewindContentAccess(
     IContentService documents,
     IElementService elements,
     IMediaService media,
     IIdKeyMap ids,
-    IUserService users) : IRewindContentAccess
+    IUserService users,
+    IEntityService entities,
+    ICoreScopeProvider scopes,
+    RewindRestorer restorer) : IRewindContentAccess
 {
     public IReadOnlyDictionary<Guid, RewindCurrent> Read(RewindItemType type, IReadOnlyCollection<Guid> keys)
     {
@@ -39,11 +46,88 @@ public sealed class RewindContentAccess(
                 item.Name ?? string.Empty,
                 item.WriterId,
                 writer,
-                item.Level);
+                item.Level,
+                item.UpdateDate);
         }
 
         return result;
     }
+
+    public IRewindItemScope Lock(RewindItemType type)
+    {
+        var tree = type switch
+        {
+            RewindItemType.Document => Constants.Locks.ContentTree,
+            RewindItemType.Element => Constants.Locks.ElementTree,
+            RewindItemType.Media => Constants.Locks.MediaTree,
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Rewind writes documents, elements and media."),
+        };
+
+        // With a cache of its own, so that everything read after the lock comes from the database.
+        ICoreScope scope = scopes.CreateCoreScope(repositoryCacheMode: RepositoryCacheMode.Scoped);
+        try
+        {
+            scope.WriteLock(tree);
+            return new ItemScope(scope);
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
+
+    public IReadOnlyList<Guid> DescendantKeys(RewindItemType type, Guid key)
+    {
+        // Elements lie in folders and hold nothing themselves.
+        if (type == RewindItemType.Element)
+        {
+            return [];
+        }
+
+        UmbracoObjectTypes kind = type == RewindItemType.Media ? UmbracoObjectTypes.Media : UmbracoObjectTypes.Document;
+        if (entities.Get(key, kind) is not { } item)
+        {
+            return [];
+        }
+
+        const int size = 500;
+        var keys = new List<Guid>();
+        long total;
+        var page = 0;
+        do
+        {
+            keys.AddRange(entities.GetPagedDescendants(item.Id, kind, page++, size, out total).Select(found => found.Key));
+        }
+        while (page * size < total);
+
+        return keys;
+    }
+
+    public bool ParentAvailable(RewindItemType type, Guid? parentKey)
+    {
+        if (parentKey is not { } key)
+        {
+            return true;
+        }
+
+        UmbracoObjectTypes holder = type switch
+        {
+            RewindItemType.Element => UmbracoObjectTypes.ElementContainer,
+            RewindItemType.Media => UmbracoObjectTypes.Media,
+            _ => UmbracoObjectTypes.Document,
+        };
+
+        return !RewindUndoPlanner.IsBin(key) && entities.Get(key, holder) is ITreeEntity { Trashed: false };
+    }
+
+    public Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreAsync(
+        RewindItemType type,
+        Guid key,
+        RewindState target,
+        IUser admin) => restorer.RestoreAsync(type, key, target, admin);
+
+    public Task<string?> TrashAsync(RewindItemType type, Guid key, IUser admin) => restorer.TrashAsync(type, key, admin);
 
     /// <summary>
     /// The key of the parent with this id: null for the root, and the bin's own key for an item directly in a bin, as the
@@ -76,5 +160,12 @@ public sealed class RewindContentAccess(
         return key.Success
             ? key.Result
             : throw new InvalidOperationException($"No key for the parent {parentId} of an item.");
+    }
+
+    private sealed class ItemScope(ICoreScope scope) : IRewindItemScope
+    {
+        public bool Complete() => scope.Complete();
+
+        public void Dispose() => scope.Dispose();
     }
 }

@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Strings;
 using Umbraco.Extensions;
@@ -133,6 +134,25 @@ public class RewindStateTests
         content.SetValue("price", 1.500000m);
 
         Assert.That(State(content).Fingerprint(), Is.EqualTo(saved));
+    }
+
+    [Test]
+    public void Fingerprint_in_the_bin_ignores_what_was_published([Values] bool inTheBin)
+    {
+        // An undo can put an item back in the bin, but Umbraco can't publish it there again.
+        Guid? parent = inTheBin ? Constants.System.RecycleBinContentKey : Guid.NewGuid();
+        var published = new RewindState(
+            "Page", new Dictionary<string, string>(), true, "Page", new Dictionary<string, string>(), false, null,
+            parent, inTheBin, [new RewindValue("title", null, null, "string", "text", "text")]);
+        var unpublished = published with
+        {
+            Published = false,
+            PublishedName = null,
+            Edited = true,
+            Values = [new RewindValue("title", null, null, "string", "text", null)],
+        };
+
+        Assert.That(published.Fingerprint() == unpublished.Fingerprint(), Is.EqualTo(inTheBin));
     }
 
     [Test]

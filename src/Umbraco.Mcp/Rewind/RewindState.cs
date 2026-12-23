@@ -83,10 +83,30 @@ public sealed record RewindState(
 
     /// <summary>
     /// SHA-256 over the comparable form. <see cref="Trashed"/> is left out: whether an item is in the bin because of an
-    /// ancestor says nothing about the item itself, and being put there directly changes <see cref="ParentKey"/>.
+    /// ancestor says nothing about the item itself, and being put there directly changes <see cref="ParentKey"/>. For an
+    /// item directly in the bin, what was published is left out too: nothing there is live or can be published, so an
+    /// undo that puts an item back in the bin can't give it those marks again.
     /// </summary>
-    public string Fingerprint() =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((Comparable() with { Trashed = false }).ToJson())));
+    public string Fingerprint()
+    {
+        RewindState state = Comparable() with { Trashed = false };
+        if (RewindUndoPlanner.IsBin(ParentKey))
+        {
+            state = state with
+            {
+                Published = false,
+                PublishedName = null,
+                PublishedCultureNames = new Dictionary<string, string>(),
+                Edited = false,
+                Values = state.Values
+                    .Where(value => value.Draft is not null)
+                    .Select(value => value with { Published = null })
+                    .ToArray(),
+            };
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(state.ToJson())));
+    }
 
     /// <summary>What happened between two states of one item. Creating and deleting have only one state, so never appear.</summary>
     public static RewindWhat Compare(RewindState before, RewindState after)

@@ -43,6 +43,9 @@ public sealed class McpComposer : IComposer
         builder.Services.AddSingleton<IRewindRepository, RewindRepository>();
         builder.Services.AddSingleton<IDistributedBackgroundJob, RewindCleanupJob>();
         AddRewindRecording(builder);
+        // Scoped, as ASP.NET's authorization service is made per request.
+        builder.Services.AddScoped<IRewindPermissions, RewindPermissions>();
+        builder.Services.AddScoped<IRewindUndoService, RewindUndoService>();
 
         // The dashboard's ES modules have no version in their address; make browsers revalidate them.
         builder.Services.AddTransient<IStartupFilter, McpDashboardCacheStartupFilter>();
@@ -53,6 +56,7 @@ public sealed class McpComposer : IComposer
     private static void AddRewindRecording(IUmbracoBuilder builder)
     {
         builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<RewindRestorer>();
         builder.Services.AddSingleton<IRewindContentAccess, RewindContentAccess>();
         builder.Services.AddSingleton<IRewindScope, RewindScope>();
         builder.Services.AddSingleton<IRewindCallerProvider, RewindCallerProvider>();

@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Claims;
+using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Core.Services;
@@ -364,6 +366,130 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
             .Where(key => Items.ContainsKey((type, key)))
             .ToDictionary(key => key, key => Items[(type, key)]);
     }
+
+    // What undo writes. A scope that isn't completed takes back what was written inside it, as Umbraco's does.
+
+    public int OpenScopes { get; private set; }
+
+    /// <summary>"restore" and "trash" with the item's key, in order, rolled back ones included.</summary>
+    public List<(string Action, Guid Key)> Writes { get; } = [];
+
+    /// <summary>Runs inside the item's scope, before anything is written.</summary>
+    public Action<Guid>? OnWrite { get; set; }
+
+    public Dictionary<Guid, string> Errors { get; } = new();
+
+    public Dictionary<Guid, IReadOnlyList<string>> Skips { get; } = new();
+
+    /// <summary>Makes the scope report that Umbraco rolled it back.</summary>
+    public bool RefuseComplete { get; set; }
+
+    public IRewindItemScope Lock(RewindItemType type)
+    {
+        OpenScopes++;
+        return new Scope(this);
+    }
+
+    public IReadOnlyList<Guid> DescendantKeys(RewindItemType type, Guid key)
+    {
+        var found = new List<Guid>();
+        var parents = new Queue<Guid>([key]);
+        while (parents.TryDequeue(out Guid parent))
+        {
+            foreach (Guid child in Items.Where(i => i.Key.Type == type && i.Value.State.ParentKey == parent).Select(i => i.Key.Key))
+            {
+                found.Add(child);
+                parents.Enqueue(child);
+            }
+        }
+
+        return found;
+    }
+
+    public bool ParentAvailable(RewindItemType type, Guid? parentKey) =>
+        parentKey is null || (Items.TryGetValue((type, parentKey.Value), out RewindCurrent? parent) && !parent.State.Trashed);
+
+    public Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreAsync(
+        RewindItemType type,
+        Guid key,
+        RewindState target,
+        IUser admin)
+    {
+        Write("restore", key);
+        RewindCurrent current = Items[(type, key)];
+        bool wasTrashed = current.State.Trashed;
+        Items[(type, key)] = current with { State = target, WriterName = admin.Name };
+        if (wasTrashed != target.Trashed)
+        {
+            Trash(type, key, target.Trashed);
+        }
+
+        IReadOnlyList<string> skipped = Skips.GetValueOrDefault(key) ?? [];
+        return Task.FromResult((Errors.GetValueOrDefault(key), skipped));
+    }
+
+    public Task<string?> TrashAsync(RewindItemType type, Guid key, IUser admin)
+    {
+        Write("trash", key);
+        RewindCurrent current = Items[(type, key)];
+        Items[(type, key)] = current with
+        {
+            State = current.State with { Trashed = true, ParentKey = Constants.System.RecycleBinContentKey },
+        };
+        Trash(type, key, true);
+
+        return Task.FromResult(Errors.GetValueOrDefault(key));
+    }
+
+    private void Write(string action, Guid key)
+    {
+        if (OpenScopes == 0)
+        {
+            throw new InvalidOperationException("Written outside an item's scope.");
+        }
+
+        OnWrite?.Invoke(key);
+        Writes.Add((action, key));
+    }
+
+    private void Trash(RewindItemType type, Guid key, bool trashed)
+    {
+        foreach (Guid child in DescendantKeys(type, key))
+        {
+            RewindCurrent current = Items[(type, child)];
+            Items[(type, child)] = current with { State = current.State with { Trashed = trashed } };
+        }
+    }
+
+    private sealed class Scope(FakeRewindContentAccess content) : IRewindItemScope
+    {
+        private readonly Dictionary<(RewindItemType Type, Guid Key), RewindCurrent> _before = new(content.Items);
+        private bool _completed;
+
+        public bool Complete() => _completed = !content.RefuseComplete;
+
+        public void Dispose()
+        {
+            content.OpenScopes--;
+            if (_completed)
+            {
+                return;
+            }
+
+            foreach (var item in _before)
+            {
+                content.Items[item.Key] = item.Value;
+            }
+        }
+    }
+}
+
+internal sealed class FakeRewindPermissions : IRewindPermissions
+{
+    public HashSet<Guid> Denied { get; } = [];
+
+    public Task<bool> AllowedAsync(ClaimsPrincipal principal, RewindChange change, RewindCurrent current, RewindState? target) =>
+        Task.FromResult(!Denied.Contains(change.ItemKey));
 }
 
 /// <summary>Holds the buffer of one pretend transaction until the test ends it.</summary>
