@@ -28,6 +28,8 @@ Product detection needs the [`Umbraco.Community.Umbrella`](https://www.nuget.org
 
 Without the NuGet package, the server still starts, with CMS tools only.
 
+With it, what a session changes in the CMS is listed on Settings → Umbrella → **Sessions**, where it can be compared and undone ([details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo)). For that, the server adds two headers to its requests: `X-Umbrella-Session` (a new id per run) and `X-Umbrella-Client` (the AI tool's name).
+
 ## Options
 
 | Environment variable | Meaning |
@@ -42,7 +44,7 @@ Tool groups switched off in the backoffice (Settings → Umbrella) are left out 
 
 Every tool group is on until the dashboard saves a list for that product (the defaults, or that API user's own settings).
 
-`UMBRACO_INCLUDE_TOOL_COLLECTIONS` and `UMBRACO_EXCLUDE_TOOL_COLLECTIONS` were removed in 18.1.0: choose tool groups in Tool Permissions.
+`UMBRACO_INCLUDE_TOOL_COLLECTIONS` and `UMBRACO_EXCLUDE_TOOL_COLLECTIONS` were removed in 18.1.0: choose tool groups in Permissions.
 
 `umbrella-mcp --list-tools`, run with the same environment variables, prints the tool names it would register, then exits.
 

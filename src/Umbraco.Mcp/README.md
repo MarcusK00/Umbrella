@@ -14,9 +14,10 @@ Install Umbrella in your site, then connect Claude Code, Codex, Antigravity, VS 
 
 - **One server for every product.** Every tool is prefixed with its product (`forms--list-forms`), so the AI picks the right one.
 - **Set up a person in one panel.** **New connection** on Settings → Umbrella → Overview creates their API user, its client secret and its access per product, then shows a ready-made setup for Claude Code, Claude Desktop, VS Code, Cursor, Codex, Antigravity and other clients, filled in with your site's address and the new client id. The setup holds no secret, so you can send it to an editor who has no access to the code.
-- **Look after each user.** Every API user's row on the Overview has a menu with its details, a new secret (for a lost or leaked one), disable and enable, and forget.
+- **Look after each user.** Every API user's row on the Overview opens its permissions, sessions and details, and a menu with a new secret (for a lost or leaked one), disable and enable, and forget.
 - **Plugins for Claude Code, Codex and Antigravity.** The Overview gives you install commands so you don't edit config files by hand and secrets stay out of source control.
-- **Access per AI agent.** Each person or agent connects as its own API user. In **Settings → Umbrella → Tool Permissions** each one gets its own access per product: **Off**, **Read-only**, **No deletes** or **Full**, and single groups of tools can be switched off.
+- **Access per AI agent.** Each person or agent connects as its own API user. In **Settings → Umbrella → Permissions** each one gets its own access per product: **Off**, **Read-only**, **No deletes** or **Full**, and single groups of tools can be switched off.
+- **See and undo what the AI changed** (Umbraco 19). **Settings → Umbrella → Sessions** lists what each AI session changed in the CMS, compares it with how it was, and undoes one change or all of them. It doesn't silently overwrite what somebody else has edited. Copies of the changed content, which can hold personal data, are kept in your site's database for about 14 days; this can be shortened or switched off. [Details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo).
 - **Easy to check.** Backoffice health checks show which products were found and which API user the AI signed in as. In the AI tool, `get-mcp-health` explains what loaded and why.
 
 ## How it works
@@ -45,7 +46,7 @@ Each person, or each AI agent (up to you how you want to use it), connects as it
 
 From here you can see the supported Umbraco products (that has an mcp connection) that is installed, API users connected, and the default permissions. Here it's also possible to create new API users.
 
-### Tool Permissions Tab
+### Permissions Tab
 ![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/3%20Defaults.png)
 
 Here you can toggle both the default tool permissions, but you can also go into an individual user and configurer their tool permissions.
