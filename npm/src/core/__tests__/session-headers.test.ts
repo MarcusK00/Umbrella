@@ -1,4 +1,5 @@
-import type { CustomTransport } from "@umbraco-cms/mcp-server-sdk";
+import { CAPTURE_RAW_HTTP_RESPONSE, UmbracoManagementClient, setCustomTransport, type CustomTransport } from "@umbraco-cms/mcp-server-sdk";
+import { MARKS_PATH, defaultMarkRequest } from "../marking.js";
 import { CLIENT_HEADER, SESSION_HEADER, cleanClientName, withSessionHeaders } from "../session-headers.js";
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
@@ -86,4 +87,27 @@ describe("withSessionHeaders", () => {
     expect(calls[0].options).toEqual({ headers: { "X-Option": "o" }, returnFullResponse: true });
     expect(options.headers).toEqual({ "X-UMBRELLA-CLIENT": "theirs", "X-Option": "o" });
   });
+});
+
+it("keeps mark polling, CMS work and the answer in one client session", async () => {
+  const { calls, send } = recorder();
+  setCustomTransport(withSessionHeaders(send, SESSION, () => "Editor"));
+  try {
+    await defaultMarkRequest("GET", "/next");
+    await UmbracoManagementClient({ url: "/umbraco/management/api/v1/document/123", method: "GET" });
+    await defaultMarkRequest("POST", "/abc/answer", { status: "done", message: "Updated" });
+  } finally {
+    setCustomTransport(null);
+  }
+
+  expect(calls.map(({ config }) => config.url)).toEqual([
+    `${MARKS_PATH}/next`,
+    "/umbraco/management/api/v1/document/123",
+    `${MARKS_PATH}/abc/answer`,
+  ]);
+  for (const { config } of calls) {
+    expect(config.headers).toMatchObject({ [SESSION_HEADER]: SESSION, [CLIENT_HEADER]: "Editor" });
+  }
+  expect(calls[2].config.headers).toMatchObject({ "Content-Type": "application/json" });
+  expect(calls[2].options).toEqual(CAPTURE_RAW_HTTP_RESPONSE);
 });

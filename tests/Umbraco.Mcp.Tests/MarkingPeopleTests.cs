@@ -1,0 +1,197 @@
+using NUnit.Framework;
+using Umbraco.Cms.Core.Models.Membership;
+using Umbraco.Cms.Core.Services;
+using Umbraco.Mcp.Marking;
+
+namespace Umbraco.Mcp.Tests;
+
+[TestFixture]
+public class MarkingPeopleTests
+{
+    private static readonly Guid Anna = Guid.Parse("6f1c3b0e-8a2d-4e57-9b14-2c7d5a9e0f31");
+    private static readonly Guid Bo = Guid.Parse("a3e9d1f7-0b64-4c28-8e5a-71f2c6b4d093");
+    private static readonly Guid AnnasMcp = Guid.Parse("11111111-aaaa-4c28-8e5a-71f2c6b4d093");
+    private static readonly Guid BosMcp = Guid.Parse("22222222-aaaa-4c28-8e5a-71f2c6b4d093");
+
+    private readonly IUser _anna = MarkingUsers.Person(Anna, "Anna");
+    private readonly IUser _bo = MarkingUsers.Person(Bo, "Bo");
+    private FakeKeyValueService _values = null!;
+    private FakeMarkingGate _gate = null!;
+    private IUserService _users = null!;
+    private MarkingPeople _people = null!;
+
+    [SetUp]
+    public void SetUp() =>
+        Use(_anna, _bo, MarkingUsers.Api(AnnasMcp, "Anna's MCP"), MarkingUsers.Api(BosMcp, "Bo's MCP"));
+
+    [Test]
+    public async Task An_unlinked_person_is_not_linked() =>
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.NotLinked));
+
+    [Test]
+    public async Task An_editor_without_settings_can_be_linked_and_is_ready()
+    {
+        Assert.That(await _people.SaveAsync(Anna, AnnasMcp, true), Is.EqualTo(MarkingSaveResult.Saved));
+
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.Ready));
+        Assert.That((await _people.MarkerForApiUserAsync(AnnasMcp))?.Key, Is.EqualTo(Anna));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task An_api_user_belongs_to_one_person(bool annaIsOn)
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, annaIsOn);
+
+        Assert.That(await _people.SaveAsync(Bo, AnnasMcp, true), Is.EqualTo(MarkingSaveResult.ApiUserTaken));
+        Assert.That(await _people.StateOfAsync(_bo), Is.EqualTo(MarkerState.NotLinked));
+    }
+
+    [Test]
+    public async Task Two_people_linked_to_one_api_user_at_the_same_time_leave_one_link()
+    {
+        MarkingSaveResult[] results = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(i => Task.Run(() => _people.SaveAsync(i % 2 == 0 ? Anna : Bo, AnnasMcp, true))));
+
+        Assert.That(results, Does.Contain(MarkingSaveResult.ApiUserTaken));
+        Assert.That(await _people.GetAllAsync(), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task An_api_user_that_two_rows_claim_gets_nobodys_marks()
+    {
+        // Two servers with the same database can save at the same moment.
+        var store = new KeyValueMarkingPeopleStore(_values);
+        store.Save(new MarkingPerson(Anna, AnnasMcp, true));
+        store.Save(new MarkingPerson(Bo, AnnasMcp, true));
+
+        Assert.That(await _people.MarkerForApiUserAsync(AnnasMcp), Is.Null);
+    }
+
+    [Test]
+    public async Task Switching_off_keeps_the_link()
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, false);
+
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.SwitchedOff));
+        Assert.That((await _people.GetAllAsync()).Single().ApiUserKey, Is.EqualTo(AnnasMcp));
+        Assert.That(await _people.MarkerForApiUserAsync(AnnasMcp), Is.Null);
+    }
+
+    [Test]
+    public async Task An_api_user_is_never_a_marker()
+    {
+        Assert.That(await _people.SaveAsync(BosMcp, AnnasMcp, true), Is.EqualTo(MarkingSaveResult.PersonNotFound));
+        Assert.That(
+            await _people.StateOfAsync(MarkingUsers.Api(BosMcp, "Bo's MCP")), Is.EqualTo(MarkerState.NotAllowedHere));
+    }
+
+    [Test]
+    public async Task A_person_is_not_an_api_user() =>
+        Assert.That(await _people.SaveAsync(Anna, Bo, true), Is.EqualTo(MarkingSaveResult.ApiUserNotFound));
+
+    [TestCase(UserState.Disabled)]
+    [TestCase(UserState.LockedOut)]
+    public async Task A_disabled_backoffice_user_is_not_ready(UserState state)
+    {
+        IUser anna = MarkingUsers.Person(Anna, "Anna", state);
+        Use(anna, MarkingUsers.Api(AnnasMcp, "Anna's MCP"));
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+
+        Assert.That(await _people.StateOfAsync(anna), Is.EqualTo(MarkerState.SwitchedOff));
+        Assert.That(await _people.MarkerForApiUserAsync(AnnasMcp), Is.Null);
+    }
+
+    [Test]
+    public async Task A_deleted_persons_api_user_can_be_chosen_again()
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+        FakeUsers.Delete(_users, Anna);
+
+        Assert.That(await _people.SaveAsync(Bo, AnnasMcp, true), Is.EqualTo(MarkingSaveResult.Saved));
+        Assert.That((await _people.GetAllAsync()).Select(p => p.Name), Is.EqualTo(new[] { "Bo" }));
+        Assert.That((await _people.MarkerForApiUserAsync(AnnasMcp))?.Key, Is.EqualTo(Bo));
+    }
+
+    [Test]
+    public async Task A_person_whose_api_user_is_deleted_is_not_linked()
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+        FakeUsers.Delete(_users, AnnasMcp);
+
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.NotLinked));
+        Assert.That(await _people.GetAllAsync(), Is.Empty);
+    }
+
+    [TestCase("")]
+    [TestCase("not json")]
+    [TestCase("null")]
+    [TestCase("{}")]
+    [TestCase("""{"apiUserKey":"nonsense","enabled":true}""")]
+    public async Task A_broken_row_counts_as_not_linked(string row)
+    {
+        _values.Values[KeyValueMarkingPeopleStore.KeyPrefix + Anna.ToString("D")] = row;
+
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.NotLinked));
+        Assert.That(await _people.GetAllAsync(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Removing_a_link_leaves_the_person_not_linked()
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+
+        new KeyValueMarkingPeopleStore(_values).Remove(Anna);
+
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.NotLinked));
+    }
+
+    [Test]
+    public async Task Nobody_may_mark_when_the_site_does_not_allow_it()
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+        _gate.IsAllowed = false;
+
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.NotAllowedHere));
+        Assert.That(await _people.MarkerForApiUserAsync(AnnasMcp), Is.Null);
+    }
+
+    [Test]
+    public async Task Extra_rights_name_what_the_person_lacks()
+    {
+        IUser api = MarkingUsers.Api(
+            AnnasMcp, "Anna's MCP", sections: ["content", "settings"],
+            permissions: ["Umb.Document.Read", "Umb.Document.Publish", "Umb.Document.PublicAccess"]);
+        Use(_anna, api);
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+
+        Assert.That(
+            (await _people.GetAllAsync()).Single().ExtraRights,
+            Is.EqualTo(new[] { "Settings section", "Public access", "Publish" }));
+    }
+
+    [Test]
+    public async Task The_same_rights_give_no_extra_rights()
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+
+        Assert.That((await _people.GetAllAsync()).Single().ExtraRights, Is.Empty);
+    }
+
+    [Test]
+    public async Task An_administrator_gets_no_warning()
+    {
+        Use(MarkingUsers.Person(Anna, "Anna", group: "admin"), MarkingUsers.Api(AnnasMcp, "Anna's MCP", sections: ["settings"]));
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+
+        Assert.That((await _people.GetAllAsync()).Single().ExtraRights, Is.Empty);
+    }
+
+    private void Use(params IUser[] users)
+    {
+        _values = new FakeKeyValueService();
+        _gate = new FakeMarkingGate();
+        _users = FakeUsers.Of(users);
+        _people = new MarkingPeople(new KeyValueMarkingPeopleStore(_values), _users, _gate);
+    }
+}

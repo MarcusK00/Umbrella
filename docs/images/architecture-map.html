@@ -1026,6 +1026,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       <div class="card site"><span class="tag site">Overview</span><h3>McpOverviewService</h3><p>Builds status, findings, products and API users once, for the dashboard and the checks. A missing section or an uninstalled product raises no finding: that is often on purpose.</p></div>
       <div class="card site"><span class="tag site">OpenAPI</span><h3>No 401/403 attributes</h3><p>Umbraco adds both to every backoffice operation and throws on a duplicate, which breaks <code>management.json</code> with a 500. <code>OpenApiContractTests</code> guards it.</p></div>
     </div>
+    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Marking <span class="layer">Marking/</span></h3>
+    <p class="intro">Outside production, a site can enable marking. The page chat sends wishes to an in-memory queue for the linked API user. The AI polls and answers through the same transport it uses for CMS requests. Sessions records supported CMS changes. Several marks can share a session.</p>
     <h3 style="font:850 28px var(--display);margin:46px 0 6px">Sessions and undo <span class="layer">Rewind/</span></h3>
     <p style="margin:0 0 18px;max-width:46em">What an API user changes in the CMS is recorded per session, so a person can compare it and undo it in Settings → Umbrella → Sessions. Forms, Automate and Engage aren't covered.</p>
     <div class="figure">
@@ -1403,7 +1405,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       does: ["Detected by <code>Umbraco.Engage.Web</code>: Engage 18's Core package has no assembly.", "Section: <code>Umb.Section.Engage</code>.", "New in 19: the <code>start-page</code> tool group."],
       files: ["npm/src/modules/engage.ts", "src/Umbraco.Mcp/Detection/Detectors/EngageDetector.cs"],
       warn: "Engage doesn't run on SQLite: the demo site uses SQL Server." },
-    health: { ink: "server", title: "get-mcp-health", lede: "The one unprefixed tool. The answer to \"why don't I have the tools I expected?\"",
+    health: { ink: "server", title: "get-mcp-health", lede: "The answer to \"why don't I have the tools I expected?\"",
       does: ["Starts with <code>access</code>: the API user's name and one line on what it can use.", "Then add-on status, Umbraco version check, and per module: detected, installed, enabled, loaded, level, tool count, size, issues.", "Notes for things that are on purpose: switched off, no section access, default-off groups, removed env vars, version mismatch, a failed catalogue report."],
       files: ["npm/src/core/health.ts", "plugins/umbrella/skills/health/SKILL.md"],
       warn: "Every product failure must be visible here. A failure that is only logged is a bug." },
@@ -1428,7 +1430,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       files: ["src/Umbraco.Mcp/Detection/ProductDetectorBase.cs", "src/Umbraco.Mcp/Detection/Detectors/", "tests/Umbraco.Mcp.Tests/Fakes.cs"],
       warn: "Pick an assembly that holds the product's API and carries its version." },
     capabilities: { ink: "site", title: "Capabilities", lede: "The payload the server reads at every start.",
-      does: ["<code>{ addonVersion, products: [{ id, displayName, installed, enabled, version, issues, disabledCollections, disabledTools, readOnly, noDestructive, off, noSectionAccess, settingsScope }] }</code>", "<code>GetCapabilities(apiUserKey, allowedSections)</code> resolves each product from that user's override or the defaults.", "<code>disabledCollections: null</code> means \"no saved list\"; missing booleans mean false; unknown scope means \"site\"."],
+      does: ["<code>{ addonVersion, marking, products: [{ id, displayName, installed, enabled, version, issues, disabledCollections, disabledTools, readOnly, noDestructive, off, noSectionAccess, settingsScope }] }</code>", "<code>GetCapabilities(apiUserKey, allowedSections)</code> resolves each product from that user's override or the defaults.", "<code>disabledCollections: null</code> means \"no saved list\"; missing booleans mean false; unknown scope means \"site\"."],
       files: ["src/Umbraco.Mcp/Capabilities/McpCapabilitiesService.cs", "src/Umbraco.Mcp/Capabilities/McpCapabilities.cs", "npm/src/core/capabilities.ts"],
       warn: "This is the cross-language contract: change <code>McpCapabilities</code> and <code>CapabilitiesPayload</code> together." },
     settings: { ink: "site", title: "Tool settings · catalogue", lede: "Defaults for every API user, overrides per user, and what the servers reported.",
@@ -1518,7 +1520,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       code: `<span class="k">registerModuleTools</span>(ctx, module, loaded, filter,\n  { excludeDestructive, disabledTools });` },
     { short: "Report", title: "Report the catalogue", where: "buildCatalogue · reportCatalogue", body: "Only when the add-on answered. Every group and tool, measured before filters, goes to <code>POST mcp/catalogue</code> for the dashboard.", fail: ["note", "A failed report is a note in get-mcp-health."],
       code: `<span class="k">if</span> (capabilities.kind === <span class="s">"ok"</span>) <span class="k">await</span> <span class="k">reportCatalogue</span>(…);` },
-    { short: "Finish", title: "Health tool, then schemas", where: "registerHealthTool · useDraft202012ToolSchemas", body: "<code>get-mcp-health</code> is registered with the whole startup state. Then <code>useDraft202012ToolSchemas(server)</code>, which must run after every <code>registerTool</code>. Then stdio connects.", fail: ["none", "Order matters: schemas last."],
+    { short: "Finish", title: "Core tools, then schemas", where: "registerHealthTool · registerMarkingTools · useDraft202012ToolSchemas", body: "<code>get-mcp-health</code> is registered with the whole startup state. When capabilities reports <code>marking: true</code>, register <code>wait-for-mark</code>, <code>answer-mark</code> and the mark prompt. Then <code>useDraft202012ToolSchemas(server)</code>, which must run after every <code>registerTool</code>. Then stdio connects.", fail: ["none", "Order matters: schemas last."],
       code: `<span class="k">registerHealthTool</span>(server, () => healthState);\n<span class="k">useDraft202012ToolSchemas</span>(server);  <span class="c">// must be last</span>` },
   ];
   const FAIL_LABEL = { exit: "✕ Stops the server", issue: "△ Becomes an issue", note: "◇ Becomes a note", none: "○ Nothing to fail" };

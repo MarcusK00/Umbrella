@@ -29,6 +29,7 @@ Then run `/plugin configure umbrella@umbrella` in Claude Code to add the client 
 - [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)
 - [Configuration](#configuration)
 - [Tool permissions](#tool-permissions)
+- [Marking on the site](#marking-on-the-site)
 - [Sessions and undo](#sessions-and-undo)
 - [Health checks](#health-checks)
 - [Troubleshooting](#troubleshooting)
@@ -240,6 +241,7 @@ Tool settings are guardrails, not access control: see [Known limitations](#known
 | Setting | Default | Meaning |
 |---|---|---|
 | `Umbraco:Mcp:ClientId` | `umbraco-back-office-mcp` | The client id the config on Settings → Umbrella → Overview starts with when no API user is picked yet. The "MCP API user" check does not use it: it reports on whichever API user the MCP server connected as |
+| `Umbraco:Mcp:Marking:Enabled` | `false` | Allow [marking](#marking-on-the-site) outside production |
 | `Umbraco:Mcp:Rewind:Enabled` | `true` | Record what API users change, for [Sessions and undo](#sessions-and-undo) |
 | `Umbraco:Mcp:Rewind:RetentionDays` | `14` | How many days a session, with its copies of content, is kept after its last change. At least 1 |
 
@@ -307,6 +309,16 @@ When each developer has their own API user, the tool settings can differ per use
 - **When it applies:** the next time that user's MCP server starts, so they reconnect it in their AI tool. `get-mcp-health` says when the settings are the user's own ("for this API user").
 - **Counts:** for a single API user, the tool counts come from that user's own last start. A user whose MCP server hasn't started yet shows its groups and access without counts until it has, because the counts depend on each API user's permissions (the CMS tools in particular). A product that was off for the user isn't in its last report, so its groups come from the defaults until the user's server starts with it on. Under **Defaults**, each group shows the highest count any API user's MCP server reported.
 - **Overview:** Settings → Umbrella → **Overview** has a status banner beside the view switcher (**Everything is working**, **Ready to connect**, or how many things need attention, grouped by products, MCP server and API users, with info notes such as an older `umbrella-mcp` behind an info toggle). Below it, **Default permissions** shows one card per installed product with its version, default access level and tool count, plus **Edit default permissions**. **Connections** lists each connected API user (and users created with **New connection**, marked **Not connected** until first start) with **Default**, **Custom**, **Off** or **No access** per product, its last connected date and time, and, when you click the row, **Edit permissions**, **Sessions**, **Info** and **More** (see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)). A product that is installed but that an API user's MCP server didn't load at its last start (although it is on for that user and the user has its section) is a warning under products; ask the AI to call `get-mcp-health` for the reason.
+
+## Marking on the site
+
+On a development site, you can point at a place on a page and tell your AI tool what to change. Marking is off by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production.
+
+1. Set `Umbraco:Mcp:Marking:Enabled` to `true` and restart the site.
+2. With Settings access, use the Management API to link each person to a dedicated API user. Under `/umbraco/management/api/v1/mcp`, use `GET marking` to see available API users and `PUT marking/people/{userKey}` with `{"apiUserKey":"<API user GUID>","enabled":true}` to link a backoffice user. Check the linked person's `extraRights` in `GET marking`. Their AI can use the API user's permissions even where those exceed their own. There is no dashboard for linking yet.
+3. Restart the MCP server with that API user. Ask your AI tool to **wait for my marks**. While signed in to the backoffice, open the site, choose **Mark**, point at a place and send your request.
+
+The AI uses `wait-for-mark` and `answer-mark` for the conversation. Supported CMS edits appear under the linked API user in [Sessions](#sessions-and-undo). Several marks can share a session, so check the other changes before using **Undo session**. The conversation itself isn't recorded there. Changes to site files require an AI tool with file access and can't be undone through Sessions.
 
 ## Sessions and undo
 

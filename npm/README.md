@@ -30,6 +30,8 @@ Without the NuGet package, the server still starts, with CMS tools only.
 
 With it, what a session changes in the CMS is listed on Settings → Umbrella → **Sessions**, where it can be compared and undone ([details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo)). For that, the server adds two headers to its requests: `X-Umbrella-Session` (a new id per run) and `X-Umbrella-Client` (the AI tool's name).
 
+[Marking on the site](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#marking-on-the-site) lets a linked user point at a page and ask their AI tool for changes. It is off by default and unavailable in production. Sessions covers supported CMS changes made through the linked API user. File edits are outside undo.
+
 ## Options
 
 | Environment variable | Meaning |

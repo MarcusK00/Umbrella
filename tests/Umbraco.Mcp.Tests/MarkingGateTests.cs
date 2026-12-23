@@ -1,0 +1,51 @@
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using NUnit.Framework;
+using Umbraco.Cms.Core.Configuration.Models;
+using Umbraco.Mcp.Marking;
+
+namespace Umbraco.Mcp.Tests;
+
+[TestFixture]
+public class MarkingGateTests
+{
+    [TestCase(true, "Development", RuntimeMode.BackofficeDevelopment, true)]
+    [TestCase(true, "Staging", RuntimeMode.Development, true)]
+    [TestCase(false, "Development", RuntimeMode.BackofficeDevelopment, false)]
+    [TestCase(true, "Production", RuntimeMode.BackofficeDevelopment, false)]
+    [TestCase(true, "production", RuntimeMode.BackofficeDevelopment, false)]
+    [TestCase(true, "Development", RuntimeMode.Production, false)]
+    public void Marking_needs_the_setting_and_a_site_that_is_not_live(
+        bool enabled, string environment, RuntimeMode mode, bool expected)
+    {
+        var gate = new MarkingGate(
+            new Monitor<MarkingOptions>(new MarkingOptions { Enabled = enabled }),
+            new Monitor<RuntimeSettings>(new RuntimeSettings { Mode = mode }),
+            new Host(environment));
+
+        Assert.That(gate.IsAllowed, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Marking_is_off_unless_it_is_switched_on() => Assert.That(new MarkingOptions().Enabled, Is.False);
+
+    private sealed class Monitor<T>(T value) : Microsoft.Extensions.Options.IOptionsMonitor<T>
+    {
+        public T CurrentValue => value;
+
+        public T Get(string? name) => value;
+
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
+    }
+
+    private sealed class Host(string environment) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environment;
+
+        public string ApplicationName { get; set; } = "test";
+
+        public string ContentRootPath { get; set; } = "/";
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}
