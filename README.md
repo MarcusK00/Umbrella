@@ -116,7 +116,7 @@ Every tab on the Overview is a variant of this config:
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@19.0.0"],
+      "args": ["-y", "umbrella-mcp@19.1.8"],
       "env": {
         "UMBRACO_BASE_URL": "https://your-site",
         "UMBRACO_CLIENT_ID": "umbraco-back-office-mcp",
@@ -351,7 +351,7 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 ## Upgrade from Umbraco 18
 
 1. **Back up the database**, then upgrade the site to Umbraco 19 and `Umbraco.Community.Umbrella` to 19.x together. Umbrella 18.x doesn't install on Umbraco 19. Your tool permissions, API users and connections are kept.
-2. **Change the server version** in every AI tool's config from 18.x to the add-on's version, for example `umbrella-mcp@19.0.0`. The Overview shows which API users still use an older one.
+2. **Change the server version** in every AI tool's config from 18.x to the add-on's version, for example `umbrella-mcp@19.1.8`. The Overview shows which API users still use an older one.
 3. **Plugin users** switch from the Umbraco 18 plugin to this one:
    - **Claude Code:** remove the old marketplace first, as it can't be replaced in place. This also removes the plugin and its saved client secret, so have the secret ready, or make a new one with **Actions** → **New secret**.
 
