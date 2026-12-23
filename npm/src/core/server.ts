@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   CAPTURE_RAW_HTTP_RESPONSE,
@@ -6,8 +7,10 @@ import {
   checkUmbracoVersion,
   configureVersionCheckHook,
   createCollectionConfigLoader,
+  createUmbracoFetchClient,
   getVersionCheckMessage,
   initializeUmbracoFetch,
+  setCustomTransport,
   useDraft202012ToolSchemas,
   type CollectionConfiguration,
   type HttpResponse,
@@ -21,6 +24,7 @@ import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { parseForcedModules, selectModules } from "./module-selection.js";
 import { buildRoutingInstructions, buildToolNameIndex } from "./routing.js";
 import { checkPackageInstalled, checkPackageMajor, checkSingleSdk } from "./sdk-instance.js";
+import { withSessionHeaders } from "./session-headers.js";
 import { describeStartupError } from "./startup-error.js";
 import {
   DuplicateToolNameError,
@@ -51,11 +55,20 @@ export async function startServer(options: {
 }): Promise<{ server: McpServer; toolNames: string[] }> {
   const { env, version } = options;
   const baseUrl = requireEnv(env, "UMBRACO_BASE_URL");
-  initializeUmbracoFetch({
+  const auth = {
     baseUrl,
     clientId: requireEnv(env, "UMBRACO_CLIENT_ID"),
     clientSecret: requireEnv(env, "UMBRACO_CLIENT_SECRET"),
-  });
+  };
+  initializeUmbracoFetch(auth);
+
+  // API calls go through a second client, so each one can name this session and the AI tool.
+  // The one above stays: CMS file uploads take their token from it.
+  const apiClient = createUmbracoFetchClient({ enableLogging: env.UMBRACO_MCP_LOG_ERROR_BODIES === "true" });
+  apiClient.initialize(auth);
+  // The first requests are sent before the server exists, and the AI tool names itself later still.
+  let connected: McpServer | undefined;
+  setCustomTransport(withSessionHeaders(apiClient.mutator, randomUUID(), () => connected?.server.getClientVersion()?.name));
 
   const cms = options.modules.find((m) => m.required);
   if (!cms) throw new Error("No required (CMS) module configured.");
@@ -138,6 +151,7 @@ export async function startServer(options: {
     { name: "Umbrella MCP", version },
     { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage]) },
   );
+  connected = server;
 
   // Phase 2: work out which tools each loaded module offers, for all modules before any is registered:
   // a description may only point at tools, also other products', that this API user gets.
