@@ -239,6 +239,20 @@ public class RewindStateTests
         PublishedCultureNames = new Dictionary<string, string> { [En] = "Home" },
     };
 
+    private static RewindValue InCultureValue(string culture, string? published) =>
+        new("a", culture, null, "string", "2", published);
+
+    private static readonly RewindState BothCultureValues = BothCultures with
+    {
+        Values = [InCultureValue(Da, "1"), InCultureValue(En, "1")],
+    };
+
+    private static readonly RewindState DanishTakenOffline = BothCultureValues with
+    {
+        PublishedCultureNames = new Dictionary<string, string> { [En] = "Home" },
+        Values = [InCultureValue(Da, null), InCultureValue(En, "1")],
+    };
+
     private static IEnumerable<TestCaseData> Comparisons()
     {
         static TestCaseData Case(string name, RewindState before, RewindState after, RewindWhat expected) =>
@@ -252,7 +266,25 @@ public class RewindStateTests
         yield return Case("template", Draft, Draft with { TemplateId = 2 }, RewindWhat.Edited);
         yield return Case("published value", Live with { Values = [draftValue] }, Live with { Values = [draftValue with { Published = "2" }] }, RewindWhat.Published);
         yield return Case("culture published", OneCulture, BothCultures, RewindWhat.Published);
-        yield return Case("culture unpublished", BothCultures, OneCulture, RewindWhat.Published | RewindWhat.Unpublished);
+        yield return Case("culture unpublished", BothCultures, OneCulture, RewindWhat.Unpublished);
+        yield return Case("culture unpublished with its values", BothCultureValues, DanishTakenOffline, RewindWhat.Unpublished);
+        yield return Case(
+            "culture unpublished and the item's own name follows",
+            BothCultures,
+            OneCulture with { PublishedName = "Start" },
+            RewindWhat.Unpublished);
+        yield return Case(
+            "culture unpublished and another's name changed",
+            BothCultures,
+            OneCulture with { PublishedCultureNames = new Dictionary<string, string> { [En] = "Start" } },
+            RewindWhat.Published | RewindWhat.Unpublished);
+        yield return Case(
+            "culture unpublished and another's value changed",
+            BothCultureValues,
+            DanishTakenOffline with { Values = [InCultureValue(Da, null), InCultureValue(En, "2")] },
+            RewindWhat.Published | RewindWhat.Unpublished);
+        yield return Case("published name", Live, Live with { PublishedName = "Start" }, RewindWhat.Published);
+        yield return Case("published value removed", Live, Live with { Values = [draftValue with { Draft = "1", Published = null }] }, RewindWhat.Published);
         yield return Case("published", Draft, Live, RewindWhat.Published);
         yield return Case("unpublished", Live, Draft, RewindWhat.Unpublished);
         yield return Case("other parent", Live, Live with { ParentKey = OtherParent }, RewindWhat.Moved);
@@ -299,8 +331,18 @@ public class RewindStateTests
         static TestCaseData Case(string name, RewindState saved, RewindState reloaded) =>
             new TestCaseData(saved, reloaded).SetArgDisplayNames(name);
 
-        yield return Case("date", WithValue("date", "2026-12-23T13:14:15.1230000Z"), WithValue("date", "2026-12-23T13:14:15.1200000"));
-        yield return Case("date at half a second", WithValue("date", "2026-12-23T13:14:15.4990000Z"), WithValue("date", "2026-12-23T13:14:15.5000000"));
+        // Umbraco stores a date without its fraction of a second.
+        yield return Case("date", WithValue("date", "2026-12-23T13:14:15.4990000Z"), WithValue("date", "2026-12-23T13:14:15.0000000"));
+        yield return Case("date late in the second", WithValue("date", "2026-12-23T13:14:15.9990000Z"), WithValue("date", "2026-12-23T13:14:15.0000000"));
+        // An empty text is stored, and reads back as no value.
+        yield return Case(
+            "empty draft text",
+            Draft with { Values = [new RewindValue("a", null, null, "string", "", null)] },
+            Draft with { Values = [] });
+        yield return Case(
+            "empty published text",
+            Live with { Values = [new RewindValue("a", null, null, "string", "1", "")] },
+            Live with { Values = [new RewindValue("a", null, null, "string", "1", null)] });
         yield return Case("decimal", WithValue("decimal", "1.1234567"), WithValue("decimal", "1.123457"));
         yield return Case("culture code", InCulture("en-us"), InCulture("en-US"));
     }
@@ -321,6 +363,7 @@ public class RewindStateTests
 
     [TestCase("date", "2026-12-23T13:14:15.0000000Z", "2026-12-23T13:15:15.0000000")]
     [TestCase("decimal", "1.123", "1.124")]
+    [TestCase("string", "   ", "")]
     public void A_real_change_still_counts(string kind, string before, string after)
     {
         var first = WithValue(kind, before);

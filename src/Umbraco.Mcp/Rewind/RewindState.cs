@@ -98,7 +98,7 @@ public sealed record RewindState(
             what |= RewindWhat.Edited;
         }
 
-        if (after.Published && !before.PublishedPartEquals(after))
+        if (PublishedSomething(before.Comparable(), after.Comparable()))
         {
             what |= RewindWhat.Published;
         }
@@ -121,6 +121,40 @@ public sealed record RewindState(
         }
 
         return what;
+    }
+
+    // Whether something went live: taking a culture offline changes what visitors see, but publishes nothing. Both states
+    // are in the comparable form.
+    private static bool PublishedSomething(RewindState before, RewindState after)
+    {
+        if (!after.Published)
+        {
+            return false;
+        }
+
+        if (!before.Published)
+        {
+            return true;
+        }
+
+        var cultures = after.PublishedCultureNames;
+        var earlier = before.PublishedCultureNames;
+        if (cultures.Any(culture => !earlier.TryGetValue(culture.Key, out var name) || name != culture.Value))
+        {
+            return true;
+        }
+
+        // With cultures, the item's own published name follows them, also when one is taken offline.
+        if (cultures.Count == 0 && earlier.Count == 0 && before.PublishedName != after.PublishedName)
+        {
+            return true;
+        }
+
+        bool StillLive(RewindValue value) =>
+            value.Culture is null || (earlier.ContainsKey(value.Culture) && cultures.ContainsKey(value.Culture));
+
+        return !Side(before.Values.Where(StillLive), value => value.Published)
+            .SequenceEqual(Side(after.Values.Where(StillLive), value => value.Published));
     }
 
     /// <summary>Whether what visitors see is the same in both states.</summary>
@@ -154,20 +188,22 @@ public sealed record RewindState(
         select (value.Alias, value.Culture, value.Segment, value.Kind, text);
 
     // The one form every comparison and the fingerprint read, so they can't disagree. It drops what a trip through the
-    // database changes: Umbraco ignores case in culture codes, aliases and segments and gives back its own casing, and
-    // dates and decimals are rounded by their columns.
+    // database changes: Umbraco ignores case in culture codes, aliases and segments and gives back its own casing, stores
+    // a date without its fraction of a second, rounds a decimal to its column and reads an empty text back as no value.
     private RewindState Comparable() => this with
     {
         CultureNames = Comparable(CultureNames),
         PublishedCultureNames = Comparable(PublishedCultureNames),
-        Values = Sorted(Values.Select(value => value with
-        {
-            Alias = value.Alias.ToUpperInvariant(),
-            Culture = value.Culture?.ToUpperInvariant(),
-            Segment = value.Segment?.ToUpperInvariant(),
-            Draft = Comparable(value.Kind, value.Draft),
-            Published = Comparable(value.Kind, value.Published),
-        })),
+        Values = Sorted(Values
+            .Select(value => value with
+            {
+                Alias = value.Alias.ToUpperInvariant(),
+                Culture = value.Culture?.ToUpperInvariant(),
+                Segment = value.Segment?.ToUpperInvariant(),
+                Draft = Comparable(value.Kind, value.Draft),
+                Published = Comparable(value.Kind, value.Published),
+            })
+            .Where(value => value.Draft is not null || value.Published is not null)),
     };
 
     private static SortedDictionary<string, string> Comparable(IReadOnlyDictionary<string, string> names) =>
@@ -177,12 +213,14 @@ public sealed record RewindState(
     {
         var invariant = CultureInfo.InvariantCulture;
 
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
         if (kind == "date" && DateTime.TryParse(text, invariant, DateTimeStyles.RoundtripKind, out var date))
         {
-            // Whole seconds. SQL Server first rounds to 1/300 s, which lifts anything from .498333 to .500, so the
-            // turning point has to sit there for a date to round the same way before and after.
-            var roundUpFrom = TimeSpan.TicksPerSecond / 2 + TimeSpan.TicksPerSecond / 600;
-            return ((date.Ticks + roundUpFrom) / TimeSpan.TicksPerSecond).ToString(invariant);
+            return (date.Ticks / TimeSpan.TicksPerSecond).ToString(invariant);
         }
 
         if (kind == "decimal" && decimal.TryParse(text, NumberStyles.Number, invariant, out var number))
