@@ -44,6 +44,23 @@ public class MarkingViewEngineTests
         Assert.That(html, Is.EqualTo($"<!--umb {Outer:D} row--><!--umb {Inner:D} text-->Hi<!--/umb--><!--/umb-->"));
     }
 
+    /// <summary>Umbraco's own views for grid areas and single blocks hand the same block on to another view.</summary>
+    [Test]
+    public async Task A_block_that_passes_through_two_views_gets_one_comment()
+    {
+        IHttpContextAccessor http = Accessor(true);
+        var outer = new BlockGridItem(Outer, Element(Outer, "row"), null, null);
+        var inner = new BlockGridItem(Inner, Element(Inner, "text"), null, null);
+
+        string html = await Render(outer, async w =>
+        {
+            await w.WriteAsync(await Render(outer, async x => await x.WriteAsync(await Render(inner, y => y.WriteAsync("Hi"), http: http)), http: http));
+            await w.WriteAsync(await Render(outer, x => x.WriteAsync("!"), http: http));
+        }, http: http);
+
+        Assert.That(html, Is.EqualTo($"<!--umb {Outer:D} row--><!--umb {Inner:D} text-->Hi<!--/umb-->!<!--/umb-->"));
+    }
+
     [Test]
     public async Task Writes_nothing_when_the_request_is_not_active() => Assert.That(
         await Render(new BlockListItem(Outer, Element(Outer, "hero"), null, null), w => w.WriteAsync("Hi"), active: false),
@@ -70,9 +87,9 @@ public class MarkingViewEngineTests
         Assert.That(engine.ViewEngines, Is.Empty);
     }
 
-    private static async Task<string> Render(object? model, Func<TextWriter, Task> write, bool active = true)
+    private static async Task<string> Render(object? model, Func<TextWriter, Task> write, bool active = true, IHttpContextAccessor? http = null)
     {
-        IHttpContextAccessor accessor = Accessor(active);
+        IHttpContextAccessor accessor = http ?? Accessor(active);
         var action = new ActionContext(accessor.HttpContext!, new RouteData(), new ActionDescriptor());
         IView view = new MarkingViewEngine(new FakeEngine(write), accessor).FindView(action, "block", false).View!;
         var writer = new StringWriter();

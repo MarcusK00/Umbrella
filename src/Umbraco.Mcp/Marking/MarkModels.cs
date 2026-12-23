@@ -15,7 +15,10 @@ public sealed record MarkBlock(Guid Key, string? TypeAlias, Guid? DocumentKey, s
 public sealed record MarkElement(
     string Tag, string? Id, string? Classes, string? Label, string? Text, IReadOnlyDictionary<string, string> Styles);
 
-/// <summary>One marked place. <paramref name="Number"/> is what the wish calls it: "make 2 look like 1".</summary>
+/// <summary>
+/// One marked place. <paramref name="Number"/> is what the wish calls it: "make 2 look like 1". An empty spot lies below
+/// the section <paramref name="Before"/> and above the section <paramref name="After"/>; one of them is null at an end.
+/// </summary>
 public sealed record MarkPlace(
     int Number,
     [property: JsonConverter(typeof(CamelCaseEnumConverter<MarkKind>))] MarkKind Kind,

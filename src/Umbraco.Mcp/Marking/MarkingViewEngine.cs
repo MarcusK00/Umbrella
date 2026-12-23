@@ -28,18 +28,33 @@ internal sealed class MarkingViewEngine(ICompositeViewEngine inner, IHttpContext
 
     private sealed class CommentedView(IView inner) : IView, IDisposable
     {
+        /// <summary>Holds the block that is being written, so a block that passes through two views is one section.</summary>
+        private static readonly object OpenBlock = new();
+
         public string Path => inner.Path;
 
         public async Task RenderAsync(ViewContext context)
         {
-            if (context.ViewData.Model is not IBlockReference<IPublishedElement, IPublishedElement> { Content: { } block })
+            IDictionary<object, object?> items = context.HttpContext.Items;
+            items.TryGetValue(OpenBlock, out object? open);
+            if (context.ViewData.Model is not IBlockReference<IPublishedElement, IPublishedElement> { Content: { } block }
+                || block.Key.Equals(open))
             {
                 await inner.RenderAsync(context);
                 return;
             }
 
             await context.Writer.WriteAsync($"<!--umb {block.Key:D} {block.ContentType.Alias}-->");
-            await inner.RenderAsync(context);
+            items[OpenBlock] = block.Key;
+            try
+            {
+                await inner.RenderAsync(context);
+            }
+            finally
+            {
+                items[OpenBlock] = open;
+            }
+
             await context.Writer.WriteAsync("<!--/umb-->");
         }
 
