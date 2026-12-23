@@ -2,14 +2,10 @@ import { css, html, nothing } from "@umbraco-cms/backoffice/external/lit";
 import { UMB_AUTH_CONTEXT } from "@umbraco-cms/backoffice/auth";
 import { UmbModalBaseElement } from "@umbraco-cms/backoffice/modal";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
+import { comparisonGroups } from "./umbrella-sessions-logic.js";
 
 /** The fields that aren't properties; a property can have one of these aliases too (`isProperty`). */
 const FIELD_LABELS = { name: "Name", template: "Template", parent: "Location", published: "Published" };
-
-const PARTS = [
-  { id: "draft", headline: "Draft" },
-  { id: "published", headline: "Published version" },
-];
 
 function languageName(culture) {
   try {
@@ -21,7 +17,8 @@ function languageName(culture) {
 }
 
 /**
- * What an item was before a session next to what it is now, field by field. Values are only ever rendered as text.
+ * What an item was before a session next to what it is now, field by field; once for the draft and the published version
+ * when both differ alike. Values are only ever rendered as text.
  * Data: `{ sessionId, changeId, name }`. Read-only; it only closes.
  */
 export class UmbrellaSessionCompareModalElement extends UmbModalBaseElement {
@@ -89,7 +86,7 @@ export class UmbrellaSessionCompareModalElement extends UmbModalBaseElement {
           ["Before", difference.before],
           ["Now", difference.now],
         ].map(
-          ([side, value]) => html`<div class="side">
+          ([side, value]) => html`<div class="side is-${side.toLowerCase()}">
             <span class="side-label">${side}</span>
             <div class="value">${this.#renderValue(difference, value)}</div>
           </div>`,
@@ -106,10 +103,9 @@ export class UmbrellaSessionCompareModalElement extends UmbModalBaseElement {
       return html`<uui-box><p>No differences: the item is as it was before this session.</p></uui-box>`;
     }
     return html`<p class="muted intro">What it was before this session, and what it is now.</p>
-      ${PARTS.map((part) => {
-        const own = differences.filter((d) => d.part === part.id);
-        return own.length ? html`<uui-box headline=${part.headline}>${own.map((d) => this.#renderDifference(d))}</uui-box>` : nothing;
-      })}`;
+      ${comparisonGroups(differences).map(
+        (group) => html`<uui-box headline=${group.headline}>${group.differences.map((d) => this.#renderDifference(d))}</uui-box>`,
+      )}`;
   }
 
   render() {
@@ -172,11 +168,18 @@ export class UmbrellaSessionCompareModalElement extends UmbModalBaseElement {
       .value {
         flex: 1;
         padding: var(--uui-size-space-2) var(--uui-size-space-3);
-        border: 1px solid var(--uui-color-divider);
+        border: 1px solid var(--uui-color-border);
         border-radius: var(--uui-border-radius);
-        background: var(--uui-color-surface-alt);
         white-space: pre-wrap;
         overflow-wrap: anywhere;
+      }
+      /* Told apart by more than colour: what was is dashed, what is now is filled in. */
+      .is-before .value {
+        border-style: dashed;
+      }
+      .is-now .value {
+        background: var(--uui-color-surface-alt);
+        border-color: var(--uui-color-border-emphasis);
       }
       .none {
         color: var(--uui-color-text-alt);

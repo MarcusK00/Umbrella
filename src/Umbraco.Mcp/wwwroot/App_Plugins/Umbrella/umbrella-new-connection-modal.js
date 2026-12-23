@@ -44,7 +44,7 @@ const sectionLabel = (name) => name.replace(/^[A-Za-z]+\.Section\./, "");
 /** What each create step leaves missing when it fails after the user exists. */
 const MISSING = {
   recorded: "The user isn't listed in Access per API user until its MCP server first connects.",
-  settings: "Its access per product isn't saved. Set it on Tool Permissions.",
+  settings: "Its access per product isn't saved. Set it on Permissions.",
 };
 
 /**

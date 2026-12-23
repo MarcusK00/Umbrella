@@ -1,7 +1,8 @@
 /**
  * The words and rules of the Sessions tab. No imports, so plain `node` can load and check it.
  *
- * A change is an entry of `GET mcp/sessions/{id}`, a result the answer of `POST mcp/sessions/{id}/undo`.
+ * A session is an item of `GET mcp/sessions`, a change an entry of `GET mcp/sessions/{id}`, a result the answer of
+ * `POST mcp/sessions/{id}/undo`, a difference one of `GET mcp/sessions/{id}/changes/{changeId}`.
  * `by` can name the session's own API user (`byIsSession`, on changes and on outcomes), which is never presented as a
  * person. `laterBy` (with `laterByIsSession`) is who wrote the item last, where `by` only says who edited it during the
  * session: null when it wasn't written since, empty for a writer without a name. An older server sends none of the
@@ -228,3 +229,74 @@ export function rangeText(first, last) {
 }
 
 export const countText = (n) => `${n} ${n === 1 ? "change" : "changes"}`;
+
+/** "4 changes, 2 can be undone", above an open session's changes. */
+export function summaryText(changes) {
+  const undoable = undoSummary(changes).ids.length;
+  return undoable
+    ? `${countText(changes.length)}, ${undoable} can be undone`
+    : `${countText(changes.length)}. Nothing here can be undone.`;
+}
+
+/** The given names of what a session changed, all of them; "" when it has none. */
+export const namesText = (session) => (session.names ?? []).join(", ");
+
+/** A row's title: what was changed, "Home, News + 2 more"; without any name, the number of changes. */
+export function titleText(session) {
+  const names = session.names ?? [];
+  if (!names.length) return countText(session.changes);
+  const more = (session.items ?? names.length) - names.length;
+  return more > 0 ? `${namesText(session)} + ${more} more` : namesText(session);
+}
+
+const pad = (n) => String(n).padStart(2, "0");
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/** The heading over a day's sessions: "Today", "Yesterday", else DD-MM-YYYY, in the browser's time zone. */
+export function dayHeading(date, now) {
+  if (sameDay(date, now)) return "Today";
+  if (sameDay(date, new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "Yesterday";
+  return `${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${date.getFullYear()}`;
+}
+
+/** The list's sessions, newest first as they come, under the day of their last change. */
+export function groupByDay(sessions, now) {
+  const groups = [];
+  for (const session of sessions) {
+    const day = dayHeading(new Date(session.lastChange), now);
+    if (groups.at(-1)?.day !== day) groups.push({ day, sessions: [] });
+    groups.at(-1).sessions.push(session);
+  }
+  return groups;
+}
+
+/** A row's time from two formatted dates; the day is in the heading, except for a session over midnight. */
+export function timeText(first, last) {
+  const [firstDay, firstTime] = first.split(" ");
+  const [lastDay, lastTime] = last.split(" ");
+  if (firstDay !== lastDay) return rangeText(first, last);
+  return firstTime === lastTime ? firstTime : `${firstTime}–${lastTime}`;
+}
+
+// Everything that tells two differences apart. A shortened value can differ past the cut, so it matches nothing.
+const differenceKey = (d) =>
+  d.truncated ? null : JSON.stringify([d.field, d.isProperty, d.culture, d.segment, d.before, d.now]);
+
+/**
+ * A comparison's differences under their headlines: the draft's and the published version's apart, or once when both
+ * differ in exactly the same way.
+ */
+export function comparisonGroups(differences) {
+  const draft = differences.filter((d) => d.part === "draft");
+  const published = differences.filter((d) => d.part === "published");
+  const keys = new Set(published.map(differenceKey));
+  const same =
+    draft.length > 0 &&
+    draft.length === published.length &&
+    draft.every((d) => differenceKey(d) !== null && keys.has(differenceKey(d)));
+  if (same) return [{ headline: "Draft and published version", differences: draft }];
+  return [
+    { headline: "Draft", differences: draft },
+    { headline: "Published version", differences: published },
+  ].filter((g) => g.differences.length);
+}

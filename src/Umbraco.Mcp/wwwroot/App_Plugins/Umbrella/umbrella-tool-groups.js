@@ -29,7 +29,7 @@ const REQUIRED_PRODUCT = "cms";
 const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
 
 /**
- * Settings → Umbrella → Tool Permissions.
+ * Settings → Umbrella → Permissions.
  * Left sidebar: who is being edited (Defaults or an active API user).
  * Right workspace: compact target header, stretching product boxes, and the active product's permission editor.
  */
