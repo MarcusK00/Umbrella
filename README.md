@@ -29,6 +29,7 @@ Then run `/plugin configure umbrella@umbrella` in Claude Code to add the client 
 - [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)
 - [Configuration](#configuration)
 - [Tool permissions](#tool-permissions)
+- [Recipes](#recipes)
 - [Health checks](#health-checks)
 - [Troubleshooting](#troubleshooting)
 - [Compatibility](#compatibility)
@@ -304,6 +305,12 @@ When each developer has their own API user, the tool settings can differ per use
 - **When it applies:** the next time that user's MCP server starts, so they reconnect it in their AI tool. `get-mcp-health` says when the settings are the user's own ("for this API user").
 - **Counts:** for a single API user, the tool counts come from that user's own last start. A user whose MCP server hasn't started yet shows its groups and access without counts until it has, because the counts depend on each API user's permissions (the CMS tools in particular). A product that was off for the user isn't in its last report, so its groups come from the defaults until the user's server starts with it on. Under **Defaults**, each group shows the highest count any API user's MCP server reported.
 - **Overview:** Settings → Umbrella → **Overview** starts with a status banner (**Everything is working**, **Ready to connect**, or how many things need attention, grouped by products, MCP server and API users, with info notes such as an older `umbrella-mcp` behind an info toggle). Below it, **Default permissions** shows one card per installed product with its version, default access level and tool count, plus **Edit default permissions**. **Connections** lists each connected API user (and users created with **New connection**, marked **Not connected** until first start) with **Default**, **Custom**, **Off** or **No access** per product, its last connected date and time, and an **Actions** menu (**Edit permissions**, **Info**, **New secret**, **Disable API user** / **Enable API user** and **Forget connection**; see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)). A product that is installed but that an API user's MCP server didn't load at its last start (although it is on for that user and the user has its section) is a warning under products; ask the AI to call `get-mcp-health` for the reason.
+
+## Recipes
+
+Ask your AI to build a landing page, add a signup form, or handle a visual mark. The server points it to `get-recipe`, which provides a short workflow and checks for common mistakes. You can also ask it to list the recipes first.
+
+The book covers pages, forms and follow-ups, blocks, page types, translation, bulk edits, moving or retiring pages, broken pages, approval flows, A/B tests and Marking. Recipes depend on the tools available to the connected API user. Marking guidance is for sites where Marking is enabled. Some checks need a browser, a site preview, or a test submission.
 
 ## Health checks
 

@@ -57,7 +57,7 @@ export function prefixToolReferences(
 export function buildRoutingInstructions(modules: McpProductModule[], extras: Array<string | null> = []): string {
   const routing = [
     "This server exposes tools for several Umbraco products. Every product tool name starts with its product prefix.",
-    "Pick the product from the user's request first, then only use tools with that prefix:",
+    "Pick the product tools for each part of the request:",
     "",
     ...modules.map((m) => `- \`${m.toolPrefix}\` ${m.description} Use for: ${m.useWhen.join("; ")}.`),
     "",

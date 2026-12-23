@@ -19,6 +19,7 @@ import { buildEffectiveFilterInput, envNoDestructive, envReadOnly, removedCollec
 import { HEALTH_TOOL_NAME, registerHealthTool, type HealthState, type ModuleRuntimeState } from "./health.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { parseForcedModules, selectModules } from "./module-selection.js";
+import { RECIPE_INSTRUCTIONS, RECIPE_TOOL_NAME, registerRecipeTool } from "./recipes.js";
 import { buildRoutingInstructions, buildToolNameIndex } from "./routing.js";
 import { checkPackageInstalled, checkPackageMajor, checkSingleSdk } from "./sdk-instance.js";
 import { describeStartupError } from "./startup-error.js";
@@ -136,7 +137,7 @@ export async function startServer(options: {
 
   const server = new McpServer(
     { name: "Umbrella MCP", version },
-    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage]) },
+    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage, RECIPE_INSTRUCTIONS]) },
   );
 
   // Phase 2: work out which tools each loaded module offers, for all modules before any is registered:
@@ -181,7 +182,7 @@ export async function startServer(options: {
   const ctx: RegistrationContext = {
     server,
     user,
-    registered: new Map([[HEALTH_TOOL_NAME, "core"]]),
+    registered: new Map([[HEALTH_TOOL_NAME, "core"], [RECIPE_TOOL_NAME, "core"]]),
     toolNames: buildToolNameIndex(ready.flatMap(({ state, loaded }) => {
       // A module whose tools can't be listed already reported that above.
       try {
@@ -244,6 +245,7 @@ export async function startServer(options: {
     apiUserName: typeof apiUserName === "string" && apiUserName.length > 0 ? apiUserName : null,
   };
   registerHealthTool(server, () => healthState);
+  registerRecipeTool(server, ctx.registered);
 
   // Must run after every registerTool call.
   useDraft202012ToolSchemas(server);

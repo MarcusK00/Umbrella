@@ -1,3 +1,4 @@
+import { preservePartialViewLineBreaks } from "./cms-patches.js";
 import type { LoadedModule, McpProductModule } from "../core/module-contract.js";
 
 export const cmsModule: McpProductModule = {
@@ -7,6 +8,7 @@ export const cmsModule: McpProductModule = {
   packageName: "@umbraco-cms/mcp-dev",
   expectedMajor: "19",
   required: true,
+  toolPatches: { "create-partial-view": preservePartialViewLineBreaks },
   description: "Umbraco CMS: the site's content, structure, media, members and settings.",
   useWhen: [
     "content/documents, elements, publishing, blueprints and the content, element and media recycle bins",
