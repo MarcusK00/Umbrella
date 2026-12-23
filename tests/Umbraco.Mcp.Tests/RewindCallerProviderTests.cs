@@ -11,9 +11,10 @@ public class RewindCallerProviderTests
 {
     private static readonly Guid UserKey = Guid.NewGuid();
     private static readonly Guid ClientSession = Guid.NewGuid();
+    private const int UserId = 7;
 
     private static IUser User(UserKind kind) =>
-        Stub.Create<IUser>(new() { [nameof(IUser.Kind)] = kind, [nameof(IUser.Key)] = UserKey });
+        Stub.Create<IUser>(new() { [nameof(IUser.Kind)] = kind, [nameof(IUser.Key)] = UserKey, [nameof(IUser.Id)] = UserId });
 
     private static RewindCallerProvider Provider(
         IUser? current,
@@ -52,7 +53,7 @@ public class RewindCallerProviderTests
     {
         var caller = Provider(User(UserKind.Api), connected: true, client: "  claude-code  ").Current();
 
-        Assert.That(caller, Is.EqualTo(new RewindCaller(UserKey, null, "claude-code")));
+        Assert.That(caller, Is.EqualTo(new RewindCaller(UserKey, UserId, null, "claude-code")));
     }
 
     [Test]
@@ -60,7 +61,7 @@ public class RewindCallerProviderTests
     {
         var caller = Provider(User(UserKind.Api), session: ClientSession.ToString()).Current();
 
-        Assert.That(caller, Is.EqualTo(new RewindCaller(UserKey, ClientSession, null)));
+        Assert.That(caller, Is.EqualTo(new RewindCaller(UserKey, UserId, ClientSession, null)));
     }
 
     [Test]
@@ -107,9 +108,9 @@ public class RewindCallerProviderTests
     [Test]
     public void FromWriter_gives_a_connected_API_user()
     {
-        var caller = Provider(current: null, connected: true, writer: User(UserKind.Api)).FromWriter(1);
+        var caller = Provider(current: null, connected: true, writer: User(UserKind.Api)).FromWriter(UserId);
 
-        Assert.That(caller, Is.EqualTo(new RewindCaller(UserKey, null, null)));
+        Assert.That(caller, Is.EqualTo(new RewindCaller(UserKey, UserId, null, null)));
     }
 
     [Test]

@@ -10,7 +10,8 @@ public class RewindRecorderTests
     private const RewindItemType Document = RewindItemType.Document;
     private const string AiName = "MCP API User";
 
-    private static readonly RewindCaller Ai = new(Guid.NewGuid(), Guid.NewGuid(), "claude-code");
+    // The user id is the writer of the items the AI saves; Current() gives everybody else another one.
+    private static readonly RewindCaller Ai = new(Guid.NewGuid(), 1, Guid.NewGuid(), "claude-code");
     private static readonly Guid Page = Guid.NewGuid();
 
     private FakeRewindRepository _repository = null!;
@@ -21,6 +22,16 @@ public class RewindRecorderTests
     private RewindOptions _options = null!;
     private RewindRecorder _recorder = null!;
 
+    // A new process: what is stored stays, what was in memory is gone.
+    private void Restart() => _recorder = new RewindRecorder(
+        _repository,
+        _content,
+        _scope,
+        _callers,
+        Options.Create(_options),
+        _clock,
+        NullLogger<RewindRecorder>.Instance);
+
     [SetUp]
     public void SetUp()
     {
@@ -30,14 +41,7 @@ public class RewindRecorderTests
         _callers = new FakeRewindCallerProvider { Caller = Ai };
         _clock = new FakeClock();
         _options = new RewindOptions();
-        _recorder = new RewindRecorder(
-            _repository,
-            _content,
-            _scope,
-            _callers,
-            Options.Create(_options),
-            _clock,
-            NullLogger<RewindRecorder>.Instance);
+        Restart();
     }
 
     private static RewindCurrent Current(string title, string writer = AiName, bool published = false) =>
@@ -463,20 +467,240 @@ public class RewindRecorderTests
     public void Parallel_changes_to_one_item_make_one_entry()
     {
         Set("original");
+        // Each write finds what the one before it left.
         var commits = Enumerable.Range(0, 20)
-            .Select(_ =>
-            {
-                _recorder.Touching(Document, [Page], []);
-                return _scope.Detach();
-            })
+            .Select(i => Write($"v{i}"))
             .ToArray();
-        Set("changed");
 
         Parallel.ForEach(commits, new ParallelOptions { MaxDegreeOfParallelism = 20 }, commit => commit());
 
         Assert.That(_repository.Sessions, Has.Count.EqualTo(1));
         Assert.That(_repository.Sessions.Values.Single().Incomplete, Is.False);
         Assert.That(Title(Change.Snapshot), Is.EqualTo("original"));
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+        Assert.That(Change.Fingerprint, Is.EqualTo(Current("v19").State.Fingerprint()));
+    }
+
+    // A save that has committed but is not recorded yet: the result is its callback.
+    private Action Write(string title, Guid? key = null)
+    {
+        _recorder.Touching(Document, [key ?? Page], []);
+        Set(title, key: key);
+        return _scope.Detach();
+    }
+
+    private static void Run(bool reversed, params Action[] commits)
+    {
+        foreach (Action commit in reversed ? commits.Reverse() : commits)
+        {
+            commit();
+        }
+    }
+
+    [Test]
+    public void A_person_saving_right_after_the_AI_is_named([Values] bool existingEntry)
+    {
+        Set("original");
+        if (existingEntry)
+        {
+            Edit("first");
+        }
+
+        Action commit = Write("ai");
+        Set("anna", "Anna");
+        commit();
+
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("original"));
+    }
+
+    [Test]
+    public void A_person_saving_right_after_a_background_publish_is_named()
+    {
+        _callers.Writers[1] = Ai with { ClientSessionId = null };
+        _callers.Caller = null;
+        _recorder.Touching(Document, [Page], [], background: true);
+        Set("original", published: true);
+        _scope.Commit();
+        Set("anna", "Anna", published: true);
+
+        _recorder.BackgroundPublished([(Page, 1)], includeDescendants: true);
+
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+    }
+
+    [Test]
+    public void Parallel_changes_by_the_AI_are_not_flagged([Values] bool reversed)
+    {
+        Set("S0");
+        Action first = Write("S1");
+        Action second = Write("S2");
+
+        Run(reversed, first, second);
+
+        Assert.That(_repository.Sessions, Has.Count.EqualTo(1));
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("S0"));
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+        Assert.That(Change.Fingerprint, Is.EqualTo(Current("S2").State.Fingerprint()));
+    }
+
+    [Test]
+    public void A_person_between_two_parallel_AI_writes_is_named([Values] bool reversed)
+    {
+        Set("S0");
+        Action first = Write("S1");
+        Set("S2", "Anna");
+        Action second = Write("S3");
+
+        Run(reversed, first, second);
+
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("S0"));
+    }
+
+    [Test]
+    public void A_person_before_a_parallel_AI_save_that_changes_nothing_is_named([Values] bool reversed)
+    {
+        Set("S0");
+        Action first = Write("S1");
+        Set("S2", "Anna");
+        Action second = Write("S2");
+
+        Run(reversed, first, second);
+
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("S0"));
+    }
+
+    [Test]
+    public void A_persons_edit_followed_by_an_identical_AI_save_is_still_flagged()
+    {
+        Set("original");
+        Edit("ai");
+        Set("anna", "Anna");
+        Edit("anna");
+
+        Edit("ai again");
+
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+    }
+
+    [Test]
+    public void Another_AI_sessions_write_between_two_parallel_ones_is_flagged()
+    {
+        Set("S0");
+        Action first = Write("S1");
+        _callers.Caller = Ai with { ClientSessionId = Guid.NewGuid() };
+        Action other = Write("S2");
+        _callers.Caller = Ai;
+        Action second = Write("S3");
+
+        Run(false, first, other, second);
+
+        RewindChange mine = _repository.Changes.Values.Single(c => _repository.Sessions[c.SessionId].ClientSessionId == Ai.ClientSessionId);
+        Assert.That(mine.EditedInBetweenBy, Is.EqualTo(AiName));
+    }
+
+    [Test]
+    public void An_earlier_write_that_arrives_last_can_have_created_the_item()
+    {
+        _recorder.Touching(Document, [], [Page]);
+        Set("new");
+        Action create = _scope.Detach();
+        Action edit = Write("edited");
+
+        Run(true, create, edit);
+
+        Assert.That(Change.Snapshot, Is.Null);
+        Assert.That(Change.What, Is.EqualTo(RewindWhat.Created | RewindWhat.Edited));
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+    }
+
+    [Test]
+    public void An_earlier_write_that_arrives_last_can_be_too_large_to_keep()
+    {
+        Set(new string('a', 3 * 1024 * 1024));
+        Action first = Write("S1");
+        Action second = Write("S2");
+
+        Run(true, first, second);
+
+        Assert.That(Change.TooLarge, Is.True);
+        Assert.That(Change.Snapshot, Is.Null);
+    }
+
+    [Test]
+    public void An_earlier_write_that_was_undone_again_still_gives_the_snapshot()
+    {
+        Set("S0");
+        Action first = Write("S1");
+        Action second = Write("S0");
+
+        Run(true, first, second);
+
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("S0"));
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+    }
+
+    [Test]
+    public void A_snapshot_from_before_a_restart_is_never_replaced()
+    {
+        Set("original");
+        Edit("ai");
+        Restart();
+
+        Action first = Write("S1");
+        Action second = Write("S2");
+        Run(true, first, second);
+
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("original"));
+    }
+
+    [Test]
+    public void A_persons_edit_from_before_a_restart_is_still_named()
+    {
+        Set("original");
+        Edit("ai");
+        Restart();
+
+        Set("anna", "Anna");
+        Edit("ai again");
+
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+    }
+
+    [Test]
+    public void A_delete_while_a_change_is_being_stored_leaves_no_snapshot([Values] bool existingEntry)
+    {
+        Set("original");
+        if (existingEntry)
+        {
+            Edit("first");
+        }
+
+        _repository.BeforeSaveChange = () =>
+        {
+            _content.Items.Remove((Document, Page));
+            _callers.Person = true;
+            _recorder.Deleted(Document, [(Page, "Page")]);
+            _callers.Person = false;
+        };
+        Edit("ai");
+
+        Assert.That(Change.Snapshot, Is.Null);
+        Assert.That(Change.What.HasFlag(RewindWhat.Deleted), Is.True);
+    }
+
+    [Test]
+    public void An_item_created_again_after_a_delete_is_recorded_as_usual()
+    {
+        _callers.Person = true;
+        _recorder.Deleted(Document, [(Page, "Page")]);
+        _callers.Person = false;
+
+        Create("new", Page);
+
+        Assert.That(Change.What, Is.EqualTo(RewindWhat.Created));
     }
 
     [Test]

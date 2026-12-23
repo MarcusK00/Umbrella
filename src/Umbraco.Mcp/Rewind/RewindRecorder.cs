@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -20,12 +19,11 @@ public sealed class RewindRecorder(
     TimeProvider time,
     ILogger<RewindRecorder> logger)
 {
-    private const int MaxSnapshotBytes = 2 * 1024 * 1024;
-    private const string UnknownWriter = "Unknown user";
-
     private static readonly TimeSpan Pause = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan MaxSessionLength = TimeSpan.FromHours(24);
-    private static readonly TimeSpan BackgroundStateLifetime = TimeSpan.FromMinutes(10);
+    // No callback runs this long after its write, so nothing older is needed to put writes in order.
+    private static readonly TimeSpan MemoryLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Tidying = TimeSpan.FromMinutes(1);
 
     // Held while entries are read and written, so parallel changes to one item end up in one entry. A person's save
     // never waits for it.
@@ -33,8 +31,34 @@ public sealed class RewindRecorder(
 
     private readonly ConcurrentDictionary<Guid, (RewindTouch Touch, DateTime At)> _background = new();
 
-    /// <summary>One thing to store: gives the row to save from the session's entry for the item, or null for none.</summary>
-    private sealed record Pending(RewindItemType Type, Guid Key, Func<RewindChange?, Guid, DateTime, RewindChange?> Apply);
+    // Numbers writes and deletes in the order they happen.
+    private long _sequence;
+
+    // The caller of each item's latest write, to tell a session's own next write from another session's.
+    private readonly ConcurrentDictionary<(RewindItemType Type, Guid Key), (Guid? User, Guid? Client, DateTime At)> _lastWrite = new();
+
+    // By user, client session and item. Only used under the lock.
+    private readonly ConcurrentDictionary<(Guid User, Guid? Client, RewindItemType Type, Guid Key), RewindSeen> _seen = new();
+
+    // Items deleted for good, noted without the lock.
+    private readonly ConcurrentDictionary<(RewindItemType Type, Guid Key), (long Sequence, DateTime At)> _deleted = new();
+
+    private DateTime _tidied;
+
+    /// <summary>
+    /// One thing to store. <paramref name="Apply"/> gives the row to save, or null for none, from the session's entry for
+    /// the item and what is remembered about it, and what to remember from now on. <paramref name="Sequence"/> is the
+    /// write's number.
+    /// </summary>
+    private sealed record Pending(
+        RewindItemType Type,
+        Guid Key,
+        long Sequence,
+        Func<RewindChange?, RewindSeen?, Guid, DateTime, (RewindChange? Change, RewindSeen? Seen)> Apply);
+
+    // For entries without content: there is nothing to remember about them, and nothing to forget after a delete.
+    private static Pending Plain(RewindItemType type, Guid key, Func<RewindChange?, Guid, DateTime, RewindChange> apply) =>
+        new(type, key, long.MaxValue, (entry, _, sessionId, now) => (apply(entry, sessionId, now), null));
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -82,9 +106,9 @@ public sealed class RewindRecorder(
                 ReadBefore(buffer, type, unseen, caller);
             }
 
-            foreach (Guid key in created)
+            foreach (Guid key in created.Where(key => !buffer.Has(type, key)))
             {
-                buffer.Add(type, key, new RewindTouch(caller, null));
+                buffer.Add(type, key, Touch(type, key, caller, null));
             }
 
             buffer.Filled();
@@ -143,8 +167,8 @@ public sealed class RewindRecorder(
 
             lock (_gate)
             {
-                Store(caller, anyClient: false, [new Pending(type, key, (entry, sessionId, now) => entry is null
-                    ? NewChange(sessionId, type, key, name, what, now)
+                Store(caller, anyClient: false, [Plain(type, key, (entry, sessionId, now) => entry is null
+                    ? RewindEntries.New(sessionId, type, key, name, what, now)
                     : entry with { Name = name, What = entry.What | what, LastAt = now })]);
             }
         }
@@ -168,8 +192,11 @@ public sealed class RewindRecorder(
             }
 
             // Also while recording is off, and without the lock: a person's delete must not wait.
+            DateTime at = Now;
             foreach ((Guid key, _) in items)
             {
+                // Noted first: a change being stored right now is forgotten by whoever stores it.
+                _deleted[(type, key)] = (Interlocked.Increment(ref _sequence), at);
                 try
                 {
                     repository.ForgetItem(type, key);
@@ -180,6 +207,8 @@ public sealed class RewindRecorder(
                 }
             }
 
+            Tidy(at);
+
             if (!options.Value.Enabled || callers.Current() is not { } caller)
             {
                 return;
@@ -187,8 +216,8 @@ public sealed class RewindRecorder(
 
             lock (_gate)
             {
-                Store(caller, anyClient: false, items.Select(item => new Pending(type, item.Key, (entry, sessionId, now) => entry is null
-                    ? NewChange(sessionId, type, item.Key, item.Name, RewindWhat.Deleted, now)
+                Store(caller, anyClient: false, items.Select(item => Plain(type, item.Key, (entry, sessionId, now) => entry is null
+                    ? RewindEntries.New(sessionId, type, item.Key, item.Name, RewindWhat.Deleted, now)
                     : entry with
                     {
                         Name = item.Name,
@@ -219,8 +248,47 @@ public sealed class RewindRecorder(
         foreach (Guid key in keys)
         {
             buffer.Add(type, key, before is null
-                ? new RewindTouch(caller, null, Unreadable: true)
-                : new RewindTouch(caller, before.GetValueOrDefault(key)));
+                ? Touch(type, key, caller, null) with { Unreadable = true }
+                : Touch(type, key, caller, before.GetValueOrDefault(key)));
+        }
+    }
+
+    // Numbers a write. Called while its transaction holds the tree's write lock, so no other write of the item gets in
+    // between.
+    private RewindTouch Touch(RewindItemType type, Guid key, RewindCaller? caller, RewindCurrent? before)
+    {
+        bool followsOwn = caller is not null
+            && _lastWrite.TryGetValue((type, key), out (Guid? User, Guid? Client, DateTime At) last)
+            && last.User == caller.UserKey
+            && last.Client == caller.ClientSessionId;
+        _lastWrite[(type, key)] = (caller?.UserKey, caller?.ClientSessionId, Now);
+
+        return new RewindTouch(caller, before, Sequence: Interlocked.Increment(ref _sequence), FollowsOwn: followsOwn);
+    }
+
+    // What is kept in memory stays small: entries older than any write still on its way are dropped, now and then.
+    private void Tidy(DateTime now)
+    {
+        if (now - _tidied < Tidying)
+        {
+            return;
+        }
+
+        _tidied = now;
+        DateTime oldest = now - MemoryLifetime;
+        Drop(_background, state => state.At < oldest);
+        Drop(_lastWrite, write => write.At < oldest);
+        Drop(_seen, seen => seen.At < oldest);
+        Drop(_deleted, gone => gone.At < oldest);
+    }
+
+    private static void Drop<TKey, TValue>(ConcurrentDictionary<TKey, TValue> memory, Func<TValue, bool> old)
+        where TKey : notnull
+    {
+        // Removed only if it is still the value that was looked at.
+        foreach (KeyValuePair<TKey, TValue> item in memory.Where(item => old(item.Value)))
+        {
+            memory.TryRemove(item);
         }
     }
 
@@ -229,14 +297,8 @@ public sealed class RewindRecorder(
         try
         {
             DateTime now = Now;
-            if (buffer.Items.Any(item => item.Value.Caller is null))
-            {
-                // Publishes that never said who they were for.
-                foreach (var state in _background.Where(state => now - state.Value.At > BackgroundStateLifetime))
-                {
-                    _background.TryRemove(state);
-                }
-            }
+            // Publishes that never said who they were for go too.
+            Tidy(now);
 
             foreach (var ((_, key), touch) in buffer.Items.Where(item => item.Value.Caller is null))
             {
@@ -270,12 +332,14 @@ public sealed class RewindRecorder(
                 try
                 {
                     IReadOnlyDictionary<Guid, RewindCurrent> after = content.Read(type.Key, type.Select(item => item.Key).ToArray());
+                    // Taken after the read: a write numbered by now may be in what was read.
+                    long readAt = Interlocked.Read(ref _sequence);
                     foreach ((RewindItemType itemType, Guid key, RewindTouch touch) in type)
                     {
                         if (after.TryGetValue(key, out RewindCurrent? current))
                         {
-                            pending.Add(new Pending(itemType, key, (entry, sessionId, now) =>
-                                Changed(entry, sessionId, itemType, key, touch.Before, current, now)));
+                            pending.Add(new Pending(itemType, key, touch.Sequence, (entry, seen, sessionId, now) =>
+                                RewindEntries.Write(entry, seen, sessionId, itemType, key, caller, touch, current, readAt, now)));
                         }
                     }
                 }
@@ -289,64 +353,6 @@ public sealed class RewindRecorder(
             Store(caller, anyClient, pending, incomplete);
         }
     }
-
-    private static RewindChange? Changed(
-        RewindChange? entry,
-        Guid sessionId,
-        RewindItemType type,
-        Guid key,
-        RewindCurrent? before,
-        RewindCurrent after,
-        DateTime now)
-    {
-        string fingerprint = after.State.Fingerprint();
-        string? previous = before?.State.Fingerprint();
-        RewindWhat what = before is null
-            ? RewindWhat.Created | (after.State.Published ? RewindWhat.Published : RewindWhat.None)
-            : RewindState.Compare(before.State, after.State);
-
-        if (what == RewindWhat.None)
-        {
-            // Nothing an editor would notice, but an entry that matched the item must go on matching it.
-            return entry is not null && previous == entry.Fingerprint && fingerprint != previous
-                ? entry with { Fingerprint = fingerprint, LastAt = now }
-                : null;
-        }
-
-        if (entry is null)
-        {
-            string? snapshot = before?.State.ToJson();
-            bool tooLarge = snapshot is not null && Encoding.UTF8.GetByteCount(snapshot) > MaxSnapshotBytes;
-
-            return NewChange(sessionId, type, key, after.Name, what, now) with
-            {
-                Snapshot = tooLarge ? null : snapshot,
-                TooLarge = tooLarge,
-                Fingerprint = fingerprint,
-            };
-        }
-
-        // The session left the item one way and now finds it another: somebody else has been there.
-        bool editedInBetween = entry.Fingerprint is not null && previous is not null && previous != entry.Fingerprint;
-
-        return entry with
-        {
-            Name = after.Name,
-            What = entry.What | what,
-            EditedInBetweenBy = entry.EditedInBetweenBy ?? (editedInBetween ? before!.WriterName ?? UnknownWriter : null),
-            Fingerprint = fingerprint,
-            LastAt = now,
-        };
-    }
-
-    private static RewindChange NewChange(
-        Guid sessionId,
-        RewindItemType type,
-        Guid key,
-        string name,
-        RewindWhat what,
-        DateTime now) =>
-        new(Guid.NewGuid(), sessionId, type, key, name, what, null, null, false, null, now, now, null, null);
 
     // Only under the lock. One item that can't be stored doesn't stop the others, but the session then says it is
     // missing some.
@@ -364,19 +370,32 @@ public sealed class RewindRecorder(
         {
             try
             {
-                RewindChange? change = item.Apply(repository.FindChange(session.Id, item.Type, item.Key), session.Id, now);
-                if (change is null)
+                var remembered = (session.UserKey, session.ClientSessionId, item.Type, item.Key);
+                RewindSeen? seen = _seen.GetValueOrDefault(remembered);
+                (RewindChange? change, RewindSeen? next) = item.Apply(
+                    repository.FindChange(session.Id, item.Type, item.Key), seen, session.Id, now);
+                if (change is not null)
                 {
-                    continue;
+                    if (!saved)
+                    {
+                        repository.SaveSession(session);
+                        saved = true;
+                    }
+
+                    next = Save(change, next, seen, item, now);
+
+                    // Deleted for good after this write: the delete may have looked before there was anything to forget.
+                    if (_deleted.TryGetValue((item.Type, item.Key), out (long Sequence, DateTime At) gone)
+                        && item.Sequence < gone.Sequence)
+                    {
+                        repository.ForgetItem(item.Type, item.Key);
+                    }
                 }
 
-                if (!saved)
+                if (next is not null)
                 {
-                    repository.SaveSession(session);
-                    saved = true;
+                    _seen[remembered] = next;
                 }
-
-                Save(change, item, now);
             }
             catch (Exception ex)
             {
@@ -401,11 +420,12 @@ public sealed class RewindRecorder(
     }
 
     // Another server can have added the entry since it was looked for: then that one is updated, once.
-    private void Save(RewindChange change, Pending item, DateTime now)
+    private RewindSeen? Save(RewindChange change, RewindSeen? next, RewindSeen? seen, Pending item, DateTime now)
     {
         try
         {
             repository.SaveChange(change);
+            return next;
         }
         catch (Exception)
         {
@@ -414,10 +434,13 @@ public sealed class RewindRecorder(
                 throw;
             }
 
-            if (item.Apply(other, change.SessionId, now) is { } again)
+            (RewindChange? again, RewindSeen? remember) = item.Apply(other, seen, change.SessionId, now);
+            if (again is not null)
             {
                 repository.SaveChange(again);
             }
+
+            return remember;
         }
     }
 

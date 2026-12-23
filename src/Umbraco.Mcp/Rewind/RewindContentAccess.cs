@@ -35,7 +35,7 @@ public sealed class RewindContentAccess(
             }
 
             result[item.Key] = new RewindCurrent(
-                RewindState.From(item, ParentKey(type, item.ParentId)),
+                RewindState.From(item, ParentKey(type, item.ParentId, ids.GetKeyForId)),
                 item.Name ?? string.Empty,
                 item.WriterId,
                 writer,
@@ -45,8 +45,12 @@ public sealed class RewindContentAccess(
         return result;
     }
 
-    // Null is the root. The bins have no node of their own to look up.
-    private Guid? ParentKey(RewindItemType type, int parentId)
+    /// <summary>
+    /// The key of the parent with this id: null for the root, and the bin's own key for an item directly in a bin, as the
+    /// bins have no node to look up. A parent that isn't found throws, as it must not read as the root: an undo would
+    /// move the item there.
+    /// </summary>
+    internal static Guid? ParentKey(RewindItemType type, int parentId, Func<int, UmbracoObjectTypes, Attempt<Guid>> keyForId)
     {
         switch (parentId)
         {
@@ -68,8 +72,7 @@ public sealed class RewindContentAccess(
             _ => UmbracoObjectTypes.Document,
         };
 
-        // Not found must not read as the root: an undo would move the item there.
-        Attempt<Guid> key = ids.GetKeyForId(parentId, parent);
+        Attempt<Guid> key = keyForId(parentId, parent);
         return key.Success
             ? key.Result
             : throw new InvalidOperationException($"No key for the parent {parentId} of an item.");

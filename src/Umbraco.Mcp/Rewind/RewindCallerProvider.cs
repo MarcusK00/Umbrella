@@ -7,8 +7,11 @@ using Umbraco.Mcp.Connections;
 
 namespace Umbraco.Mcp.Rewind;
 
-/// <summary>An API user whose changes are recorded, with the AI client's session and name when it sends them.</summary>
-public sealed record RewindCaller(Guid UserKey, Guid? ClientSessionId, string? ClientName);
+/// <summary>
+/// An API user whose changes are recorded, with the AI client's session and name when it sends them.
+/// <paramref name="UserId"/> is what Umbraco stores as the writer of the items it saves.
+/// </summary>
+public sealed record RewindCaller(Guid UserKey, int UserId, Guid? ClientSessionId, string? ClientName);
 
 /// <summary>Tells whose changes are recorded. No member throws.</summary>
 public interface IRewindCallerProvider
@@ -69,7 +72,7 @@ public sealed class RewindCallerProvider(
 
             return session is null && !HasConnected(user.Key)
                 ? null
-                : new RewindCaller(user.Key, session, ClientName(headers?[ClientHeader].ToString()));
+                : new RewindCaller(user.Key, user.Id, session, ClientName(headers?[ClientHeader].ToString()));
         }
         catch (Exception ex)
         {
@@ -83,7 +86,7 @@ public sealed class RewindCallerProvider(
         try
         {
             return users.GetUserById(writerId) is { Kind: UserKind.Api } user && HasConnected(user.Key)
-                ? new RewindCaller(user.Key, null, null)
+                ? new RewindCaller(user.Key, writerId, null, null)
                 : null;
         }
         catch (Exception ex)

@@ -259,6 +259,9 @@ internal sealed class FakeRewindRepository : IRewindRepository
     /// <summary>Makes only the changes it matches fail, so the session can still be saved.</summary>
     public Func<RewindChange, bool>? FailChange { get; set; }
 
+    /// <summary>Runs once, just before the next change is stored: what happens elsewhere in the meantime.</summary>
+    public Action? BeforeSaveChange { get; set; }
+
     public RewindSession? GetSession(Guid id) => Sessions.GetValueOrDefault(id);
 
     public RewindSession? FindLatestSession(Guid userKey, Guid? clientSessionId, bool anyClient) =>
@@ -282,6 +285,8 @@ internal sealed class FakeRewindRepository : IRewindRepository
 
     public void SaveChange(RewindChange change)
     {
+        (Action? meanwhile, BeforeSaveChange) = (BeforeSaveChange, null);
+        meanwhile?.Invoke();
         ThrowIfAsked();
         if (FailChange?.Invoke(change) == true)
         {
