@@ -303,7 +303,6 @@ public class McpSessionsControllerTests
         await Controller().GetSessions(
             userKey: Claude.Key,
             search: "  Home ",
-            client: "Cursor",
             kind: "moved",
             status: "partlyUndone",
             from: new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.FromHours(1)),
@@ -313,7 +312,6 @@ public class McpSessionsControllerTests
             _repository.Filter,
             Is.EqualTo(new RewindSessionFilter(
                 Claude.Key,
-                "Cursor",
                 "Home",
                 RewindKind.Moved,
                 RewindUndoState.PartlyUndone,
@@ -323,9 +321,9 @@ public class McpSessionsControllerTests
     }
 
     [Test]
-    public async Task Blank_search_and_client_and_status_all_filter_nothing()
+    public async Task Blank_search_and_status_all_filter_nothing()
     {
-        await Controller().GetSessions(search: "  ", client: "", status: "all");
+        await Controller().GetSessions(search: "  ", status: "all");
 
         Assert.That(_repository.Filter, Is.EqualTo(new RewindSessionFilter()));
     }
@@ -404,7 +402,8 @@ public class McpSessionsControllerTests
     {
         Stored("A", RewindWhat.Created | RewindWhat.Published, minute: 1);
         Stored("B", RewindWhat.Trashed, minute: 61);
-        Guid other = Session(Guid.NewGuid(), Start.AddHours(3));
+        var gone = Guid.NewGuid();
+        Guid other = Session(gone, Start.AddHours(3));
         Stored("C", RewindWhat.Edited, session: other, minute: 62);
 
         McpSessionActivity summary = Value<McpSessionActivity>(await Controller().GetSummary());
@@ -412,7 +411,9 @@ public class McpSessionsControllerTests
         Assert.That((summary.Ready, summary.Enabled, summary.RetentionDays), Is.EqualTo((true, true, 14)));
         Assert.That((summary.Sessions, summary.Changes), Is.EqualTo((2, 3)));
         Assert.That(summary.Kinds, Is.EqualTo(new RewindKinds(1, 1, 1, 1)));
-        Assert.That(summary.Clients, Is.EqualTo(new[] { "claude-code" }));
+        Assert.That(
+            summary.Users,
+            Is.EqualTo(new[] { new McpSessionUser(Claude.Key, "Claude"), new McpSessionUser(gone, "Deleted user") }));
         Assert.That(summary.Latest, Is.EqualTo(new McpLatestSession("Deleted user", "claude-code", Start.AddHours(3))));
         Assert.That(summary.Hours.Select(hour => (hour.Hour, hour.Changes, hour.Sessions.Count)), Is.EqualTo(new[]
         {
@@ -420,6 +421,16 @@ public class McpSessionsControllerTests
             (Start.AddHours(1), 2, 2),
         }));
         Assert.That(JsonSerializer.Serialize(summary), Does.Not.Contain("\"A\""));
+    }
+
+    [Test]
+    public async Task The_summary_lists_an_API_user_without_sessions()
+    {
+        _repository.Sessions.Clear();
+
+        McpSessionActivity summary = Value<McpSessionActivity>(await Controller().GetSummary());
+
+        Assert.That(summary.Users, Is.EqualTo(new[] { new McpSessionUser(Claude.Key, "Claude") }));
     }
 
     [Test]

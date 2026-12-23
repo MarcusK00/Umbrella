@@ -13,7 +13,7 @@ public sealed record McpSessionList(
     IReadOnlyList<McpSessionSummary> Items);
 
 /// <summary>
-/// What Rewind has stored, summed up. <paramref name="Clients"/> are the AI tools that occur, and <paramref name="Hours"/>
+/// What Rewind has stored, summed up. <paramref name="Users"/> are the API users to filter by, and <paramref name="Hours"/>
 /// the changes per UTC hour, for the dashboard to make days of. Not ready means the tables aren't there yet.
 /// </summary>
 public sealed record McpSessionActivity(
@@ -24,8 +24,11 @@ public sealed record McpSessionActivity(
     int Changes,
     McpLatestSession? Latest,
     RewindKinds Kinds,
-    IReadOnlyList<string> Clients,
+    IReadOnlyList<McpSessionUser> Users,
     IReadOnlyList<RewindHour> Hours);
+
+/// <summary>An API user that has sessions, or could have.</summary>
+public sealed record McpSessionUser(Guid Key, string Name);
 
 /// <summary>The session with the newest change.</summary>
 public sealed record McpLatestSession(string UserName, string? ClientName, DateTime At);

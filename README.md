@@ -327,8 +327,8 @@ Nothing else is listed: not Forms, Automate or Engage, and not sorting, members,
 
 ### The tab
 
-- **At the top:** the number of sessions, a card each for **Created**, **Edited**, **Published or unpublished** and **Moved or deleted**, and changes by day. Press a card or a day to filter the list.
-- **The list:** sessions by day, each named after what it changed, with its AI tool and API user. Search by item name, and filter by API user, AI tool and status (**Not undone**, **Partly undone**, **Undone**). A session marked **Incomplete** has a change that couldn't be recorded.
+- **At the top:** the number of sessions, the changes counted as **Created**, **Edited**, **Published or unpublished** and **Moved or deleted**, and changes by day. Press a count or a day to filter the list.
+- **The list:** sessions by day, each named after what it changed, with its API user (the avatar is that user's) and AI tool. Search by item name, and filter by API user and status (**Not undone**, **Partly undone**, **Undone**). A session marked **Incomplete** has a change that couldn't be recorded.
 - **An open session:** its changes, oldest first. **Open** goes to the item, **Compare** shows it before the session next to now, **Undo** puts that one back, and **Undo session** everything that can be.
 
 ### What undo does

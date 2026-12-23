@@ -21,7 +21,7 @@ export const STATUSES = [
   { value: "undone", name: "Undone" },
 ];
 
-export const NO_FILTERS = Object.freeze({ userKey: "", client: "", kind: "", status: "", search: "", day: "" });
+export const NO_FILTERS = Object.freeze({ userKey: "", kind: "", status: "", search: "", day: "" });
 
 export const isFiltered = (filters) => Object.values(filters).some((value) => value !== "");
 
@@ -71,7 +71,7 @@ export const dayName = (key) => key.split("-").reverse().join("-");
 /** The query of one page of the list; a day becomes the instants it starts and ends here. */
 export function listQuery(filters, skip, take) {
   const query = new URLSearchParams({ skip, take });
-  for (const key of ["userKey", "client", "kind", "status"]) {
+  for (const key of ["userKey", "kind", "status"]) {
     if (filters[key]) query.set(key, filters[key]);
   }
   if (filters.search.trim()) query.set("search", filters.search.trim());
@@ -90,7 +90,6 @@ export function activeFilters(filters, userName) {
     ["day", "Day", filters.day && dayName(filters.day)],
     ["search", "Search", filters.search.trim() && `“${filters.search.trim()}”`],
     ["userKey", "API user", filters.userKey && (userName || "Selected API user")],
-    ["client", "AI tool", filters.client],
     ["status", "Status", filters.status && STATUSES.find((s) => s.value === filters.status)?.name],
   ]
     .filter(([, , label]) => label)

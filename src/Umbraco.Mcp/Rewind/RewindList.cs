@@ -14,7 +14,6 @@ public enum RewindUndoState { Any, NotUndone, PartlyUndone, Undone }
 /// </summary>
 public sealed record RewindSessionFilter(
     Guid? UserKey = null,
-    string? Client = null,
     string? Search = null,
     RewindKind? Kind = null,
     RewindUndoState State = RewindUndoState.Any,
@@ -94,13 +93,16 @@ public sealed record RewindActivityChange(Guid SessionId, RewindWhat What, DateT
 /// </summary>
 public sealed record RewindHour(DateTime Hour, int Changes, IReadOnlyList<int> Sessions);
 
-/// <summary>Everything stored, summed up for the dashboard. It holds no item names.</summary>
+/// <summary>
+/// Everything stored, summed up for the dashboard. <paramref name="UserKeys"/> are the API users that have sessions. It
+/// holds no item names.
+/// </summary>
 public sealed record RewindSummary(
     int Sessions,
     int Changes,
     RewindSession? Latest,
     RewindKinds Kinds,
-    IReadOnlyList<string> Clients,
+    IReadOnlyList<Guid> UserKeys,
     IReadOnlyList<RewindHour> Hours)
 {
     public static RewindSummary Of(IReadOnlyList<RewindSession> sessions, IReadOnlyList<RewindActivityChange> changes)
@@ -126,12 +128,7 @@ public sealed record RewindSummary(
             changes.Count,
             sessions.MaxBy(session => session.LastChange),
             RewindKinds.Of(changes.Select(change => change.What)),
-            sessions
-                .Select(session => session.ClientName)
-                .Where(client => !string.IsNullOrWhiteSpace(client))
-                .Distinct()
-                .Order(StringComparer.OrdinalIgnoreCase)
-                .ToList()!,
+            sessions.Select(session => session.UserKey).Distinct().ToList(),
             hours);
     }
 }

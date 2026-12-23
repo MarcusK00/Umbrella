@@ -204,11 +204,6 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
             sql = sql.Where<RewindSessionDto>(x => x.UserKey == user);
         }
 
-        if (filter.Client is { } client)
-        {
-            sql = sql.Where<RewindSessionDto>(x => x.ClientName == client);
-        }
-
         // One subquery, so that one change has to match all of these.
         var conditions = new List<string>();
         var values = new List<object>();

@@ -1005,8 +1005,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace the defaults. A product in two level lists, or <code>cms</code> as Off, is a 400.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One API user's overrides, its catalogue and where that catalogue came from.</td></tr>
         <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace that user's overrides. An empty map means "follow the defaults".</td></tr>
-        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One page of AI sessions, filtered by API user, AI tool, item name, kind, undone state and time. People only: API users get 403.</td></tr>
-        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/summary</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Totals, counts per kind, AI tools and changes per hour, for the top of the Sessions tab. No item names.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One page of AI sessions, filtered by API user, item name, kind, undone state and time. People only: API users get 403.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/summary</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Totals, counts per kind, the API users to filter by and changes per hour, for the top of the Sessions tab. No item names.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/{id}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>A session's changes and what blocks undoing each one.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/{id}/changes/{changeId}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Compare: the item before the session next to now. Needs read permission on it.</td></tr>
         <tr data-who="settings"><td><span class="verb POST">POST</span><code>sessions/{id}/undo</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Undo some changes or all, as the signed-in person with their own permissions.</td></tr>
@@ -1194,7 +1194,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <h4>Sessions</h4>
         <ul style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
           <li>umbrella-sessions.js<small>banner, filters, list, undo</small></li>
-          <li>umbrella-session-activity.js<small>cards per kind, changes by day</small></li>
+          <li>umbrella-session-activity.js<small>counts per kind, changes by day</small></li>
           <li>umbrella-session-compare-modal.js<small>before and now</small></li>
           <li>umbrella-session-modals.js<small>its modal token</small></li>
           <li>umbrella-sessions-logic.js<small>words and rules, no imports</small></li>

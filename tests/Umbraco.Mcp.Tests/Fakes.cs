@@ -346,7 +346,6 @@ internal sealed class FakeRewindRepository : IRewindRepository
         var byChange = filter.Kind is not null || filter.Search is not null || filter.From is not null || filter.To is not null;
 
         return (filter.UserKey is null || session.UserKey == filter.UserKey)
-            && (filter.Client is null || session.ClientName == filter.Client)
             && filter.State switch
             {
                 RewindUndoState.NotUndone => undone == 0,

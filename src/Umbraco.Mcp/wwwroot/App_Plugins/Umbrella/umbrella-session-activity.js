@@ -1,15 +1,18 @@
 import { css, html, nothing, repeat } from "@umbraco-cms/backoffice/external/lit";
 import { UmbLitElement } from "@umbraco-cms/backoffice/lit-element";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
-import { PRODUCT_COLORS } from "./umbrella-tool-share.js";
 import { KINDS, activityDays, dayName } from "./umbrella-sessions-filters.js";
 
-/** One colour per kind of change, the same on the cards, the rows' badges and the timeline. */
+/**
+ * A colour per kind of change, the same in the panel, on the rows' badges and on the timeline, in UUI's own meanings:
+ * created is positive, moved or deleted danger, the rest neutral and told apart by their icons. The products' colours
+ * mean products, so none is used here.
+ */
 export const KIND_COLORS = {
   created: "var(--uui-color-positive-standalone)",
-  edited: "var(--uui-color-default)",
-  published: PRODUCT_COLORS.automate,
-  moved: PRODUCT_COLORS.forms,
+  edited: "var(--uui-color-text)",
+  published: "var(--uui-color-text)",
+  moved: "var(--uui-color-danger-standalone)",
 };
 
 /** `style` for an element that shows a kind: its colour, for `kindStyles`. */
@@ -21,13 +24,13 @@ export const kindStyles = css`
     color: color-mix(in srgb, var(--kind) 75%, var(--uui-color-text));
   }
   .kind-tint {
-    background: color-mix(in srgb, var(--kind) 16%, var(--uui-color-surface));
+    background: color-mix(in srgb, var(--kind) 12%, var(--uui-color-surface));
   }
 `;
 
 /**
- * Sessions' "What AI changed": a card per kind of change and a bar per day, each also a filter. A change can be of several
- * kinds, so the cards are never added up.
+ * Sessions' "What AI changed": one panel with a part per kind of change, and a bar per day, each also a filter. A change
+ * can be of several kinds, so the parts are never added up.
  *
  * Properties: `summary` (the answer of `GET mcp/sessions/summary`), `kind` and `day` (the filters in use, "" for none).
  * Events: `pick` with `{ kind }` or `{ day }`, "" to take the filter off.
@@ -52,7 +55,7 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
     this.summary = null;
     this.kind = "";
     this.day = "";
-    // The strips and bars grow once; without this they would again each time the tab is shown.
+    // The bars grow once; without this they would again each time the tab is shown.
     this._grown = false;
   }
 
@@ -84,27 +87,20 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
     this.dispatchEvent(new CustomEvent("pick", { detail }));
   }
 
-  #renderCard(k) {
+  #renderKind(k) {
     const count = this.summary.kinds[k.id];
     const pressed = this.kind === k.id;
     return html`<button
       type="button"
-      class="card ${pressed ? "is-pressed" : ""}"
+      class="kind"
       style=${kindColor(k.id)}
       aria-pressed=${pressed ? "true" : "false"}
       ?disabled=${!count && !pressed}
       @click=${() => this.#pick({ kind: pressed ? "" : k.id })}
     >
-      <span class="strip-clip" aria-hidden="true"><span class="strip"></span></span>
-      <span class="card-head">
-        <span class="card-icon kind-tint"><umb-icon class="kind-icon" name=${k.icon} aria-hidden="true"></umb-icon></span>
-        <span class="card-name">${k.label}</span>
-        ${pressed ? html`<umb-icon class="check" name="icon-check" aria-hidden="true"></umb-icon>` : nothing}
-      </span>
-      <span class="card-foot">
-        <strong class="number">${count}</strong>
-        <span class="muted small">${count === 1 ? "change" : "changes"}</span>
-      </span>
+      <span class="kind-circle kind-tint"><umb-icon class="kind-icon" name=${k.icon} aria-hidden="true"></umb-icon></span>
+      <strong class="number">${count}</strong>
+      <span class="kind-name">${k.label}</span>
     </button>`;
   }
 
@@ -144,7 +140,7 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
     const days = this.summary.retentionDays;
     return html`<uui-box headline="What AI changed" headline-variant="h2" class=${this._grown ? "" : "grow"}>
       <span slot="header-actions" class="muted small">${days === 1 ? "Last day" : `Last ${days} days`}</span>
-      <div class="cards">${KINDS.map((k) => this.#renderCard(k))}</div>
+      <div class="kinds" role="group" aria-label="Changes by kind">${KINDS.map((k) => this.#renderKind(k))}</div>
       ${this.#renderDays()}
     </uui-box>`;
   }
@@ -163,106 +159,79 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
       .small {
         font-size: var(--uui-type-small-size);
       }
-      .cards {
+      /* One panel: the gaps let the border colour through as dividers, also when the parts are two by two. */
+      .kinds {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: var(--uui-size-space-3);
+        gap: 1px;
+        border: 1px solid var(--uui-color-border);
+        border-radius: calc(var(--uui-border-radius) * 3);
+        background: var(--uui-color-border);
+        overflow: hidden;
       }
-      @container (max-width: 52rem) {
-        .cards {
+      @container (max-width: 40rem) {
+        .kinds {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
-      /* As the Overview's product tiles: a coloured strip on top, the name, and what it holds. */
-      .card {
-        position: relative;
+      .kind {
         display: flex;
         flex-direction: column;
-        align-items: stretch;
-        gap: var(--uui-size-space-3);
+        align-items: center;
+        gap: var(--uui-size-space-2);
         min-width: 0;
-        padding: calc(var(--uui-size-space-3) + 2px) var(--uui-size-space-4) var(--uui-size-space-3);
-        border: 1px solid var(--uui-color-border);
-        border-radius: var(--uui-border-radius);
-        background: var(--uui-color-surface-alt);
+        padding: var(--uui-size-space-5) var(--uui-size-space-3) var(--uui-size-space-4);
+        border: 0;
+        background: var(--uui-color-surface);
         font: inherit;
         color: var(--uui-color-text);
-        text-align: left;
+        text-align: center;
         cursor: pointer;
-        transition: background-color 120ms ease, border-color 120ms ease;
+        transition: background-color 120ms ease, color 120ms ease;
       }
-      .card:hover:not(:disabled) {
-        border-color: var(--kind);
+      .kind:hover:not(:disabled) {
+        background: var(--uui-color-surface-alt);
       }
-      .card:focus-visible {
+      /* Inside the part: the panel clips what sticks out. */
+      .kind:focus-visible {
         outline: 2px solid var(--uui-color-focus);
-        outline-offset: 2px;
+        outline-offset: -3px;
       }
-      .card.is-pressed {
-        border-color: var(--kind);
-        box-shadow: inset 0 0 0 1px var(--kind);
-        background: color-mix(in srgb, var(--kind) 14%, var(--uui-color-surface));
+      /*
+       * As the view switcher shows what is chosen, a tenth of the way to the surface: in the dark theme white text on
+       * the current colour alone is just under 4.5:1.
+       */
+      .kind[aria-pressed="true"],
+      .kind[aria-pressed="true"]:hover {
+        background: color-mix(in srgb, var(--uui-color-current) 90%, var(--uui-color-surface));
+        color: var(--uui-color-current-contrast);
       }
-      .card:disabled {
+      .kind[aria-pressed="true"] .kind-circle {
+        background: var(--uui-color-surface);
+      }
+      .kind:disabled {
         cursor: default;
-      }
-      /* Quiet, and still readable. */
-      .card:disabled .card-name,
-      .card:disabled .number {
         color: color-mix(in srgb, var(--uui-color-text) 65%, var(--uui-color-surface));
       }
-      .card:disabled .strip,
-      .card:disabled .card-icon {
+      .kind:disabled .kind-circle {
         opacity: 0.45;
       }
-      .strip-clip {
-        position: absolute;
-        inset: -1px;
-        border-radius: inherit;
-        overflow: hidden;
-        pointer-events: none;
-      }
-      .strip {
-        position: absolute;
-        inset: 0 0 auto;
-        height: 3px;
-        background: var(--kind);
-        transform-origin: left;
-      }
-      .card-head {
-        display: flex;
-        align-items: center;
-        gap: var(--uui-size-space-3);
-        min-width: 0;
-      }
-      .card-icon {
+      .kind-circle {
         display: inline-grid;
         place-items: center;
-        flex: none;
-        width: 1.75rem;
-        height: 1.75rem;
+        width: 3rem;
+        height: 3rem;
+        margin-bottom: var(--uui-size-space-1);
         border-radius: 50%;
-      }
-      .card-name {
-        flex: 1;
-        min-width: 0;
-        font-weight: 700;
-        line-height: 1.2;
-      }
-      .check {
-        flex: none;
-      }
-      /* At the bottom, so the numbers stay in line when a name takes two lines. */
-      .card-foot {
-        margin-top: auto;
-        display: flex;
-        align-items: baseline;
-        gap: var(--uui-size-space-2);
+        font-size: 1.25rem;
       }
       .number {
-        font-size: var(--uui-type-h4-size);
+        font-size: var(--uui-type-h3-size);
         line-height: 1;
         font-variant-numeric: tabular-nums;
+      }
+      .kind-name {
+        line-height: 1.3;
       }
 
       .activity {
@@ -335,7 +304,7 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
       }
       .day.is-pressed,
       .day.is-pressed:hover:not(:disabled) {
-        background: var(--uui-color-current);
+        background: color-mix(in srgb, var(--uui-color-current) 90%, var(--uui-color-surface));
         color: var(--uui-color-current-contrast);
       }
       .day.is-pressed .bar {
@@ -359,16 +328,8 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
       }
 
       @media (prefers-reduced-motion: no-preference) {
-        .grow .strip {
-          animation: grow-x 500ms ease both;
-        }
         .grow .bar {
           animation: grow-y 500ms ease both;
-        }
-      }
-      @keyframes grow-x {
-        from {
-          transform: scaleX(0);
         }
       }
       @keyframes grow-y {
@@ -378,7 +339,7 @@ export class UmbrellaSessionActivityElement extends UmbLitElement {
       }
       @media (prefers-reduced-motion: reduce) {
         .bar,
-        .card {
+        .kind {
           transition: none;
         }
       }

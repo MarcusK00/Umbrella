@@ -53,7 +53,7 @@ const SEARCH_DELAY_MS = 300;
 // Where the list was, kept while the backoffice is open: a link to an item leaves the dashboard and comes back.
 const memory = { filters: NO_FILTERS, page: 1, open: null };
 
-const sessionTitle = (s) => [s.clientName, s.userName].filter(Boolean).join(" · ");
+const sessionTitle = (s) => [s.userName, s.clientName].filter(Boolean).join(" · ");
 const sessionRange = (s) => rangeText(formatDate(s.firstChange), formatDate(s.lastChange));
 
 /** The icon on the timeline: undone and blocked say so, else what was done. */
@@ -89,7 +89,6 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     _loading: { state: true },
     _summary: { state: true },
     _summaryError: { state: true },
-    _users: { state: true },
     _filters: { state: true },
     _page: { state: true },
     _open: { state: true },
@@ -118,7 +117,6 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     this._loading = false;
     this._summary = null;
     this._summaryError = null;
-    this._users = [];
     this._filters = memory.filters;
     this._page = memory.page;
     this._open = memory.open;
@@ -145,7 +143,6 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       this.#wanted = true;
       return;
     }
-    this.#loadUsers();
     this.#loadSummary();
     this.#loadList();
     if (this._open) this.#loadDetails();
@@ -194,14 +191,6 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     } catch (error) {
       if (seq !== this.#summarySeq) return;
       this._summaryError = error.message;
-    }
-  }
-
-  async #loadUsers() {
-    try {
-      this._users = (await request(this.#auth, "GET", "tool-settings")).apiUsers;
-    } catch {
-      // Only the filter's options.
     }
   }
 
@@ -519,11 +508,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     });
   }
 
-  #userName(key) {
-    return this._users.find((u) => u.key === key)?.name;
-  }
-
-  /** A choice is offered only when there is more than one thing to choose; a filter in use is also a tag below. */
+  /** A filter in use is also a tag below. */
   #renderSelect(label, key, all, choices) {
     const value = this._filters[key];
     const options = [{ name: all, value: "" }, ...choices].map((o) => ({ ...o, selected: o.value === value }));
@@ -531,8 +516,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
   }
 
   #renderFilters() {
-    const clients = this._summary?.clients ?? [];
-    const tags = activeFilters(this._filters, this.#userName(this._filters.userKey));
+    const users = this._summary?.users ?? [];
+    const tags = activeFilters(this._filters, users.find((u) => u.key === this._filters.userKey)?.name);
     return html`<div class="filters" role="search" aria-label="Filter sessions">
         <uui-input
           class="search"
@@ -545,12 +530,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         >
           <umb-icon slot="prepend" name="icon-search"></umb-icon>
         </uui-input>
-        ${this._users.length > 1
-          ? this.#renderSelect("API user", "userKey", "All API users", this._users.map((u) => ({ name: u.name, value: u.key })))
-          : nothing}
-        ${clients.length > 1
-          ? this.#renderSelect("AI tool", "client", "All AI tools", clients.map((c) => ({ name: c, value: c })))
-          : nothing}
+        ${this.#renderSelect("API user", "userKey", "All API users", users.map((u) => ({ name: u.name, value: u.key })))}
         ${this.#renderSelect("Status", "status", "All statuses", STATUSES.filter((o) => o.value))}
       </div>
       ${tags.length
@@ -705,10 +685,10 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         aria-controls="session-${s.id}"
         @click=${() => this.#toggle(s.id)}
       >
-        <uui-avatar name=${s.clientName || s.userName} aria-hidden="true"></uui-avatar>
+        <uui-avatar name=${s.userName} aria-hidden="true"></uui-avatar>
         <span class="session-text">
           <strong class="session-title" title=${names}>${titleText(s)}</strong>
-          <span class="muted small">${[s.clientName, s.userName, time].filter(Boolean).join(" · ")}</span>
+          <span class="muted small">${[s.userName, s.clientName, time].filter(Boolean).join(" · ")}</span>
         </span>
         <span class="session-marks">
           ${s.incomplete ? html`<uui-tag class="compact-tag" color="warning" look="primary">Incomplete</uui-tag>` : nothing}

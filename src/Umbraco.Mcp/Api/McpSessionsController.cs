@@ -81,7 +81,6 @@ public sealed class McpSessionsController(
         int take = 20,
         Guid? userKey = null,
         string? search = null,
-        string? client = null,
         string? kind = null,
         string? status = null,
         DateTimeOffset? from = null,
@@ -111,7 +110,6 @@ public sealed class McpSessionsController(
 
         var filter = new RewindSessionFilter(
             userKey,
-            string.IsNullOrWhiteSpace(client) ? null : client,
             search,
             ofKind,
             state ?? RewindUndoState.Any,
@@ -156,7 +154,10 @@ public sealed class McpSessionsController(
             items));
     }
 
-    /// <summary>What is stored, summed up, for the top of the list.</summary>
+    /// <summary>
+    /// What is stored, summed up, for the top of the list, and the API users to filter it by: the site's, then those of
+    /// sessions whose user is gone.
+    /// </summary>
     [HttpGet("sessions/summary")]
     [MapToApiVersion("1.0")]
     [Authorize(Policy = AuthorizationPolicies.SectionAccessSettings)]
@@ -176,6 +177,13 @@ public sealed class McpSessionsController(
             ? new McpLatestSession(
                 (await apiUsers.GetAsync(session.UserKey))?.Name ?? DeletedUser, session.ClientName, session.LastChange)
             : null;
+        List<McpSessionUser> users = (await apiUsers.GetAllAsync())
+            .Select(user => new McpSessionUser(user.Key, user.Name))
+            .ToList();
+        users.AddRange(summary.UserKeys
+            .Except(users.Select(user => user.Key))
+            .Select(key => new McpSessionUser(key, DeletedUser))
+            .ToList());
 
         return Ok(new McpSessionActivity(
             ready,
@@ -185,7 +193,7 @@ public sealed class McpSessionsController(
             summary.Changes,
             latest,
             summary.Kinds,
-            summary.Clients,
+            users,
             summary.Hours));
     }
 

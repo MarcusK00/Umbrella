@@ -92,7 +92,7 @@ public class RewindSessionRowTests
 
         Assert.That((summary.Sessions, summary.Changes, summary.Latest), Is.EqualTo((4, 4, second)));
         Assert.That(summary.Kinds, Is.EqualTo(new RewindKinds(1, 2, 1, 1)));
-        Assert.That(summary.Clients, Is.EqualTo(new[] { "Claude Code", "Cursor" }));
+        Assert.That(summary.UserKeys, Is.EquivalentTo(new[] { first, second, third, unnamed }.Select(s => s.UserKey)));
         // 09:30, 09:50 and 09:55 are in one hour, 10:10 in the next; the first session is the same number in both.
         Assert.That(summary.Hours.Select(hour => (hour.Hour.Hour, hour.Changes)), Is.EqualTo(new[] { (9, 3), (10, 1) }));
         Assert.That(summary.Hours[0].Sessions, Has.Count.EqualTo(2));
@@ -107,6 +107,6 @@ public class RewindSessionRowTests
 
         Assert.That((summary.Sessions, summary.Changes, summary.Latest), Is.EqualTo((0, 0, (RewindSession?)null)));
         Assert.That(summary.Hours, Is.Empty);
-        Assert.That(summary.Clients, Is.Empty);
+        Assert.That(summary.UserKeys, Is.Empty);
     }
 }
