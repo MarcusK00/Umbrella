@@ -1,6 +1,6 @@
 {
   "name": "umbrella",
-  "version": "19.0.0",
+  "version": "19.1.8",
   "description": "Connects Codex to an Umbraco 19 site through the umbrella-mcp server: the CMS tools, plus Forms, Automate and Engage when the site has them.",
   "author": {
     "name": "MarcusK00",
@@ -14,7 +14,7 @@
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@19.0.0"],
+      "args": ["-y", "umbrella-mcp@19.1.8"],
       "env_vars": [
         "UMBRACO_BASE_URL",
         "UMBRACO_CLIENT_ID",

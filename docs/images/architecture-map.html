@@ -480,7 +480,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
   <!-- ================= HERO ================= -->
   <header class="hero">
     <div>
-      <div class="kicker">Architecture map · <b>Umbrella 19.0.0</b> · branch v19/dev · 22-12-2026</div>
+      <div class="kicker">Architecture map · <b>Umbrella 19.1.8</b> · branch v19/dev · 23-12-2026</div>
       <h1 class="riso" data-text="Umbrella, mapped.">Umbrella, <em>mapped.</em></h1>
       <p class="lede">One MCP server per Umbraco site. An <strong>add-on inside the site</strong> reports which Umbraco products are installed and what each API user may do. Your AI tool starts a <strong>server with npx</strong>, and it loads tools for exactly those products.</p>
       <div class="inks" aria-label="Colour key">
@@ -550,7 +550,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <svg viewBox="0 0 200 86" aria-hidden="true"><circle cx="58" cy="30" r="14" fill="#8d55c4" stroke="#2a1230" stroke-width="2.5"/><path d="M34 76 a24 22 0 0 1 48 0" fill="#8d55c4" stroke="#2a1230" stroke-width="2.5"/><rect x="100" y="16" width="86" height="54" rx="8" fill="#2a1230"/><text x="108" y="38" font-size="10" font-family="JetBrains Mono" fill="#ffc23a">$ npx -y</text><text x="108" y="54" font-size="10" font-family="JetBrains Mono" fill="#9ff0c8">umbrella-mcp</text></svg>
         <div class="n">2</div>
         <h4>Connect an AI tool</h4>
-        <p>The dashboard creates an <b>API user</b> and gives a config snippet. The AI tool runs <code>npx -y umbrella-mcp@19.0.0</code> with that user's client id and secret.</p>
+        <p>The dashboard creates an <b>API user</b> and gives a config snippet. The AI tool runs <code>npx -y umbrella-mcp@19.1.8</code> with that user's client id and secret.</p>
       </div>
       <div class="panel">
         <svg viewBox="0 0 200 86" aria-hidden="true"><rect x="16" y="22" width="64" height="44" rx="10" fill="#14a072" stroke="#2a1230" stroke-width="2.5"/><rect x="120" y="22" width="64" height="44" rx="10" fill="#ff5b3a" stroke="#2a1230" stroke-width="2.5"/><path d="M84 36 H116" stroke="#2a1230" stroke-width="2.5" marker-end="url(#ah)"/><path d="M116 54 H84" stroke="#2a1230" stroke-width="2.5" stroke-dasharray="4 4"/><text x="100" y="18" text-anchor="middle" font-size="18" font-weight="900" font-family="Fraunces" fill="#2a1230">?</text><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker></defs></svg>
@@ -634,7 +634,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <g data-node="toolkit" tabindex="0" role="button" aria-label="The shared toolkit">
           <g class="hit"><rect x="340" y="456" width="280" height="56" rx="11" fill="url(#half)" class="chip"/>
           <text x="356" y="480" class="t-mono" font-size="12.5" font-weight="800">@umbraco-cms/mcp-server-sdk</text>
-          <text x="356" y="499" font-size="12">1.2.0 · exactly one copy, shared</text></g>
+          <text x="356" y="499" font-size="12">1.3.0 · exactly one copy, shared</text></g>
         </g>
 
         <!-- server -> site -->
@@ -778,7 +778,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <div class="file"><code>npm/package.json</code> "version"<small>checked by NpmPackageContractTests (also name + bin)</small></div>
         <div class="file"><code>McpClientConfig.NpxArgs(version)</code><small>what the dashboard's snippets run</small></div>
       </div>
-      <div class="bigstamp"><div><span>one version</span><b>19.0.0</b><span>everywhere</span></div></div>
+      <div class="bigstamp"><div><span>one version</span><b>19.1.8</b><span>everywhere</span></div></div>
       <div class="side right">
         <div class="file"><code>.claude-plugin/plugin.json</code><small>ClaudePluginContractTests</small></div>
         <div class="file"><code>.codex-plugin/plugin.json</code><small>CodexPluginContractTests</small></div>
@@ -946,7 +946,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     <div class="grid3" style="margin-top:28px">
       <div class="card contract"><h3>Never call configureApiClient</h3><p>Anywhere else. It would replace the provider for every product.</p></div>
       <div class="card contract"><h3>No clientFactory proxy</h3><p>The toolkit's <code>clientFactory</code> path overwrites the provider too. Don't use it.</p></div>
-      <div class="card contract"><h3>Exactly one toolkit copy</h3><p><code>@umbraco-cms/mcp-server-sdk</code> pinned to <code>1.2.0</code> with <code>overrides</code>. A product with a nested copy is skipped by <code>checkSingleSdk</code>.</p></div>
+      <div class="card contract"><h3>Exactly one toolkit copy</h3><p><code>@umbraco-cms/mcp-server-sdk</code> pinned to <code>1.3.0</code> with <code>overrides</code>. A product with a nested copy is skipped by <code>checkSingleSdk</code>.</p></div>
     </div>
   </section>
 
@@ -1231,7 +1231,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         </ul>
         <pre class="snip"><span class="c">// what every snippet ends up running</span>
 <span class="k">"command"</span>: <span class="s">"npx"</span>,
-<span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"umbrella-mcp@19.0.0"</span>],
+<span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"umbrella-mcp@19.1.8"</span>],
 <span class="k">"env"</span>: { <span class="h">UMBRACO_BASE_URL</span>, <span class="h">UMBRACO_CLIENT_ID</span>, <span class="h">UMBRACO_CLIENT_SECRET</span> }</pre>
       </div>
       <div class="card client">
@@ -1329,7 +1329,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       <div class="sticker"><h4>CMS always loads</h4><p>It can't be Off. A CMS registration failure or a duplicate tool name stops startup; other products fail alone, visibly.</p><div class="guard">NpmPackageContractTests</div></div>
       <div class="sticker"><h4>Instructions are fixed at construction</h4><p>Create the <code>McpServer</code> only after phase 1, so the routing text names just the modules that loaded. Keep it under 2,200 characters.</p><div class="guard">contract.test.ts</div></div>
       <div class="sticker"><h4>useDraft202012ToolSchemas last</h4><p>It must run after every <code>registerTool</code> call, including <code>get-mcp-health</code>.</p><div class="guard">server.ts order</div></div>
-      <div class="sticker"><h4>One toolkit, one provider</h4><p>Exactly <code>1.2.0</code>, deduped. No other <code>configureApiClient</code>, no <code>clientFactory</code> proxy.</p><div class="guard">client-context.test.ts · CI npm</div></div>
+      <div class="sticker"><h4>One toolkit, one provider</h4><p>Exactly <code>1.3.0</code>, deduped. No other <code>configureApiClient</code>, no <code>clientFactory</code> proxy.</p><div class="guard">client-context.test.ts · CI npm</div></div>
       <div class="sticker"><h4>No 401/403 attributes</h4><p>Never declare them with <code>[ProducesResponseType]</code>; Umbraco adds them and throws on duplicates.</p><div class="guard">OpenApiContractTests</div></div>
       <div class="sticker"><h4>Released exports are forever</h4><p>Never remove or rename an export of a released dashboard module. New exports go in new files.</p><div class="guard">dashboard-imports guard</div></div>
       <div class="sticker"><h4>Destructive flags are reviewed</h4><p>When a product package changes which tools are destructive, the snapshot fails. Review the diff, then regenerate it.</p><div class="guard">destructive-tools.snapshot.json</div></div>
@@ -1380,7 +1380,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
   const INK = { site: ["var(--coral)", "var(--coral)", "Umbraco site"], server: ["var(--green)", "var(--green)", "umbrella-mcp"], client: ["var(--violet)", "var(--violet)", "AI tool"], contract: ["var(--sun)", "var(--sun)", "Shared"] };
   const NODES = {
     ai: { ink: "client", title: "Your AI tool", lede: "Any MCP client. It starts umbrella-mcp itself and talks to it over stdio.",
-      does: ["Runs <code>npx -y umbrella-mcp@19.0.0</code> with three variables: <code>UMBRACO_BASE_URL</code>, <code>UMBRACO_CLIENT_ID</code>, <code>UMBRACO_CLIENT_SECRET</code>.", "Lists tools (<code>tools/list</code>) and calls them (<code>tools/call</code>). Every tool name is prefixed, so it knows which product it is using.", "Reads the server <code>instructions</code>: which product to use for what, built from each loaded module's <code>useWhen</code>.", "Never talks to Umbraco directly."],
+      does: ["Runs <code>npx -y umbrella-mcp@19.1.8</code> with three variables: <code>UMBRACO_BASE_URL</code>, <code>UMBRACO_CLIENT_ID</code>, <code>UMBRACO_CLIENT_SECRET</code>.", "Lists tools (<code>tools/list</code>) and calls them (<code>tools/call</code>). Every tool name is prefixed, so it knows which product it is using.", "Reads the server <code>instructions</code>: which product to use for what, built from each loaded module's <code>useWhen</code>.", "Never talks to Umbraco directly."],
       files: ["src/Umbraco.Mcp/Client/McpClientSnippets.cs", "plugins/umbrella/"],
       warn: "The token endpoints reject plain HTTP, so the base URL must be https. Local sites with a self-signed certificate need <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code>." },
     server: { ink: "server", title: "umbrella-mcp", lede: "The npm package. One stdio MCP server that holds the tool collections of every product the site has.",
@@ -1391,15 +1391,15 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       does: ["<code>required: true</code>: always loads, first in the list, and the default module for unprefixed filter entries.", "Its client is the default one, and its <code>getUserCurrent()</code> is the credentials check.", "Gets the site's version with <code>setUmbracoVersion</code> before any tool is listed, so tools that need a newer minor appear.", "<code>setAllowFilePathUploads(true)</code> on load: media tools accept local file paths."],
       files: ["npm/src/modules/cms.ts", "src/Umbraco.Mcp/Detection/Detectors/CmsDetector.cs"],
       warn: "Can't be switched Off: <code>PUT tool-settings</code> with <code>cms</code> in <code>offModules</code> is a 400. <code>McpProducts.RequiredId</code> must equal the module with <code>required: true</code>." },
-    "mod-forms": { ink: "server", title: "forms-- module", lede: "Umbraco Forms tools from @umbraco-forms/mcp 19.0.0.",
+    "mod-forms": { ink: "server", title: "forms-- module", lede: "Umbraco Forms tools from @umbraco-forms/mcp 19.0.1.",
       does: ["Loads when Forms is installed, enabled and on major 19.", "Carries a <b>tool patch</b> for a package bug: <code>update-form</code> keeps the saved form's values for keys the caller left out.", "Needs the API user to have the <code>Umb.Section.Forms</code> section."],
       files: ["npm/src/modules/forms.ts", "npm/src/modules/forms-patches.ts", "src/Umbraco.Mcp/Detection/Detectors/FormsDetector.cs"],
       warn: "Remove a patch once the pinned package fixes the bug. The contract test checks every patched tool still exists." },
-    "mod-automate": { ink: "server", title: "automate-- module", lede: "Umbraco Automate tools from @umbraco-automate/mcp 19.0.0.",
+    "mod-automate": { ink: "server", title: "automate-- module", lede: "Umbraco Automate tools from @umbraco-automate/mcp 19.0.1.",
       does: ["Detected by the assembly <code>Umbraco.Automate.Core</code> and the API <code>automate-management</code>.", "Section: <code>Ua.Section.Automate</code>.", "Its <code>useWhen</code> text disambiguates words other products share, like \"workflow\"."],
       files: ["npm/src/modules/automate.ts", "src/Umbraco.Mcp/Detection/Detectors/AutomateDetector.cs"],
       warn: "In the demo site Automate only boots with <code>Umbraco:Automate:UseNamedConnectionString=umbracoDbDSN</code>." },
-    "mod-engage": { ink: "server", title: "engage-- module", lede: "Umbraco Engage tools from @umbraco-engage/mcp 19.0.0.",
+    "mod-engage": { ink: "server", title: "engage-- module", lede: "Umbraco Engage tools from @umbraco-engage/mcp 19.0.1.",
       does: ["Detected by <code>Umbraco.Engage.Web</code>: Engage 18's Core package has no assembly.", "Section: <code>Umb.Section.Engage</code>.", "New in 19: the <code>start-page</code> tool group."],
       files: ["npm/src/modules/engage.ts", "src/Umbraco.Mcp/Detection/Detectors/EngageDetector.cs"],
       warn: "Engage doesn't run on SQLite: the demo site uses SQL Server." },
@@ -1407,8 +1407,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       does: ["Starts with <code>access</code>: the API user's name and one line on what it can use.", "Then add-on status, Umbraco version check, and per module: detected, installed, enabled, loaded, level, tool count, size, issues.", "Notes for things that are on purpose: switched off, no section access, default-off groups, removed env vars, version mismatch, a failed catalogue report."],
       files: ["npm/src/core/health.ts", "plugins/umbrella/skills/health/SKILL.md"],
       warn: "Every product failure must be visible here. A failure that is only logged is a bug." },
-    toolkit: { ink: "contract", title: "The shared toolkit", lede: "@umbraco-cms/mcp-server-sdk 1.2.0: filters, version check, the API client provider.",
-      does: ["Pinned to exactly <code>1.2.0</code>, the version every product package pins, and forced onto them with <code>overrides</code>.", "Holds the one process-global API client provider that <code>client-context.ts</code> takes over.", "Provides <code>createCollectionConfigLoader</code> and <code>shouldIncludeTool</code>, which Umbrella runs per module."],
+    toolkit: { ink: "contract", title: "The shared toolkit", lede: "@umbraco-cms/mcp-server-sdk 1.3.0: filters, version check, the API client provider.",
+      does: ["Pinned to exactly <code>1.3.0</code>, the version every product package pins, and forced onto them with <code>overrides</code>.", "Holds the one process-global API client provider that <code>client-context.ts</code> takes over.", "Provides <code>createCollectionConfigLoader</code> and <code>shouldIncludeTool</code>, which Umbrella runs per module."],
       files: ["npm/package.json", "npm/src/core/client-context.ts", "npm/src/core/sdk-instance.ts"],
       warn: "npm only applies <code>overrides</code> in the root project. Under <code>npx</code>, single-copy relies on the product packages agreeing; <code>pack-check.sh</code> checks it and <code>checkSingleSdk</code> skips a product with its own copy." },
     site: { ink: "site", title: "The Umbraco site", lede: "An Umbraco 19 site with the add-on installed. Anywhere it runs: locally, on Umbraco Cloud, on your own servers.",
@@ -1652,7 +1652,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     { key: "Umbraco.Mcp.OffModules", body: "Products the server does not load. Never cms.", shape: `["automate"]` },
     { shelf: "Per API user" },
     { key: "Umbraco.Mcp.UserToolSettings.<em>&lt;key&gt;</em>", body: "One API user's overrides. A product present is overridden in full; absent follows the defaults, including later changes.", shape: `{ "forms": { "disabledCollections": [], "level": "readOnly", "disabledTools": [] } }` },
-    { key: "Umbraco.Mcp.UserCatalogue.<em>&lt;key&gt;</em>", body: "That API user's last catalogue report, replaced on every start.", shape: `{ "umbrellaVersion": "19.0.0", "modules": [ … ] }` },
+    { key: "Umbraco.Mcp.UserCatalogue.<em>&lt;key&gt;</em>", body: "That API user's last catalogue report, replaced on every start.", shape: `{ "umbrellaVersion": "19.1.8", "modules": [ … ] }` },
     { key: "Umbraco.Mcp.Connection.<em>&lt;key&gt;</em>", body: "When that API user last fetched capabilities. Feeds the MCP API user check and the Overview.", shape: `"2026-12-04T09:12:00Z"` },
     { key: "Umbraco.Mcp.CreatedApiUser.<em>&lt;key&gt;</em>", body: "When New connection created that API user, so it's listed before it connects. Blanked by Forget connection.", shape: `"2026-12-04T09:10:00Z"` },
     { shelf: "Shared" },
