@@ -3,20 +3,24 @@ using System.Text;
 namespace Umbraco.Mcp.Rewind;
 
 /// <summary>
-/// What is remembered about one session's writes to one item, as callbacks of writes made at nearly the same moment can
-/// run in any order. <paramref name="Touch"/> is the number of the write the snapshot came from (without an entry, of the
-/// first that was found to change nothing; 0 for a snapshot from before anything remembered), and
-/// <paramref name="Writer"/> names somebody else who wrote what that write found. <paramref name="ReadAt"/> is the last
-/// number given out when the entry's fingerprint was read, and <paramref name="Between"/> names somebody else who wrote
-/// between two of the session's writes.
+/// A session's entry for an item, worked out from all the writes kept about the item, so that the order their callbacks
+/// run in makes no difference. The rules:
+/// <list type="number">
+/// <item>A write changed something unless it left the item as it found it. What it left is what was read afterwards, if
+/// no later write had been noted by then, and else what the next write found. If somebody else had written by then, it
+/// can't be told, and counts as a change.</item>
+/// <item>The snapshot is what the first write that changed something found. An entry from before these writes keeps its
+/// own.</item>
+/// <item>The fingerprint is of the item as just read. It stays as it was when the writes changed nothing and the item was
+/// not the session's to begin with, so that undo can still tell.</item>
+/// <item>Somebody else is named when a write after the session's first found them, when they wrote last before a read, or
+/// when the item was not as the session had left it. A session that had an entry before the writes kept is taken to
+/// have written before all of them. A name is never removed.</item>
+/// </list>
 /// </summary>
-internal sealed record RewindSeen(Guid? EntryId, long Touch, string? Writer, long ReadAt, string? Between, DateTime At);
-
-/// <summary>What one write of a recorded caller does to the session's entry for the item.</summary>
 internal static class RewindEntries
 {
     private const int MaxSnapshotBytes = 2 * 1024 * 1024;
-    private const string UnknownWriter = "Unknown user";
 
     public static RewindChange New(
         Guid sessionId,
@@ -28,131 +32,117 @@ internal static class RewindEntries
         new(Guid.NewGuid(), sessionId, type, key, name, what, null, null, false, null, now, now, null, null);
 
     /// <summary>
-    /// <paramref name="after"/> is the item as it was read once the write had committed, when <paramref name="readAt"/>
-    /// was the last number given out: it can hold later writes too, other people's included. Returns the entry to store,
-    /// or null to leave it as it is, and what to remember.
+    /// The entry to store, or null to leave it as it is. <paramref name="stored"/> is the entry now and
+    /// <paramref name="start"/> the entry before the writes kept in full; <paramref name="current"/> is the item as just
+    /// read.
     /// </summary>
-    public static (RewindChange? Change, RewindSeen Seen) Write(
-        RewindChange? entry,
-        RewindSeen? seen,
+    public static RewindChange? Work(
+        RewindChange? stored,
+        RewindChange? start,
         Guid sessionId,
         RewindItemType type,
         Guid key,
         RewindCaller caller,
-        RewindTouch touch,
-        RewindCurrent after,
-        long readAt,
+        IReadOnlyList<RewindWrite> writes,
+        RewindCurrent current,
         DateTime now)
     {
-        // What was remembered about another entry, of an earlier session, says nothing about this one.
-        if (seen?.EntryId is { } id && id != entry?.Id)
+        // A write on its way has no session yet: it is this one's when it is by the same client.
+        bool Mine(RewindWrite write) => write.SessionId is { } id
+            ? id == sessionId
+            : write.Caller.UserKey == caller.UserKey && write.Caller.ClientSessionId == caller.ClientSessionId;
+
+        RewindWrite[] open = writes.Where(write => !write.Folded && Mine(write)).ToArray();
+        RewindWrite[] done = open.Where(write => write.SessionId is not null).ToArray();
+
+        // What a committed write left, or null when somebody else has written since.
+        RewindCurrent? Left(RewindWrite write)
         {
-            seen = null;
+            RewindCurrent? seen = write.Alone
+                ? write.Read
+                : writes.FirstOrDefault(next => next.Sequence > write.Sequence)?.Before ?? write.Read;
+            return seen?.WriterId == write.Caller.UserId ? seen : null;
         }
 
-        RewindCurrent? before = touch.Before;
-        string fingerprint = after.State.Fingerprint();
-        string? previous = before?.State.Fingerprint();
-        RewindWhat what = before is null
-            ? RewindWhat.Created | (after.State.Published ? RewindWhat.Published : RewindWhat.None)
-            : RewindState.Compare(before.State, after.State);
+        RewindWrite[] changed = done
+            .Where(write => write.Before is null
+                || Left(write) is not { } left
+                || RewindState.Compare(write.Before.State, left.State) != RewindWhat.None)
+            .ToArray();
 
-        string? other = before is not null && before.WriterId != caller.UserId ? Name(before) : null;
-        // A write that began before the fingerprint was read is in it already, so comparing the two says nothing.
-        bool concurrent = seen is not null && touch.Sequence <= seen.ReadAt;
-        bool earlier = seen is not null && touch.Sequence < seen.Touch;
-        bool differs = entry?.Fingerprint is not null && previous is not null && previous != entry.Fingerprint;
-
-        RewindSeen next;
-        if (seen is null)
+        if (changed.Length == 0)
         {
-            next = entry is null
-                ? new RewindSeen(null, touch.Sequence, other, 0, null, now)
-                : new RewindSeen(entry.Id, 0, null, 0, differs ? other : null, now);
-        }
-        else if (earlier)
-        {
-            // Whoever wrote what the later write found did so after this one.
-            next = seen with { Touch = touch.Sequence, Writer = other, Between = seen.Between ?? seen.Writer, At = now };
-        }
-        else if (entry is not null)
-        {
-            next = seen with { Between = seen.Between ?? (concurrent || differs ? other : null), At = now };
-        }
-        else
-        {
-            next = seen with
+            // Nothing an editor would notice. An entry that matched the item must still go on matching it.
+            var follows = stored is not null
+                && (start is null || open[0].Before?.State.Fingerprint() == start.Fingerprint)
+                && done.Any(write => write.Before is not null
+                    && Left(write)?.State.Fingerprint() != write.Before.State.Fingerprint());
+            if (!follows)
             {
-                Touch = what == RewindWhat.None ? seen.Touch : touch.Sequence,
-                Writer = seen.Writer ?? other,
-                At = now,
-            };
-        }
-
-        // Somebody else saved before the item was read: what was read is theirs.
-        string? overwrittenBy = after.WriterId != caller.UserId ? Name(after) : null;
-
-        if (entry is null)
-        {
-            if (what == RewindWhat.None)
-            {
-                return (null, next);
+                return null;
             }
-
-            (string? snapshot, bool tooLarge) = Snapshot(before);
-            RewindChange created = New(sessionId, type, key, after.Name, what, now) with
-            {
-                Snapshot = snapshot,
-                TooLarge = tooLarge,
-                Fingerprint = fingerprint,
-                EditedInBetweenBy = next.Between ?? overwrittenBy,
-            };
-
-            return (created, next with { EntryId = created.Id, ReadAt = readAt });
         }
 
-        if (!earlier && what == RewindWhat.None)
+        var what = stored?.What ?? RewindWhat.None;
+        foreach (RewindWrite write in changed)
         {
-            // Nothing an editor would notice. An entry that matched the item must go on matching it, and a person's edit
-            // that the fingerprint already holds can only be told by name.
-            bool matched = previous == entry.Fingerprint && fingerprint != previous;
-            bool unnamed = concurrent && next.Between is not null && entry.EditedInBetweenBy is null;
-            if (!matched && !unnamed)
-            {
-                return (null, next);
-            }
-
-            RewindChange kept = entry with { EditedInBetweenBy = entry.EditedInBetweenBy ?? next.Between, LastAt = now };
-
-            return matched
-                ? (kept with { Fingerprint = fingerprint }, next with { ReadAt = readAt })
-                : (kept, next);
+            RewindState left = (Left(write) ?? write.Read!).State;
+            what |= write.Before is null
+                ? RewindWhat.Created | (left.Published ? RewindWhat.Published : RewindWhat.None)
+                : RewindState.Compare(write.Before.State, left);
         }
 
-        // The session left the item one way and now finds it another: somebody else has been there. Not so when the
-        // difference is this session's own next write, which was in the fingerprint before it was recorded.
-        bool mismatch = !earlier && differs && !(concurrent && touch.FollowsOwn);
+        RewindChange? keeps = start ?? (changed.Length == 0 ? stored : null);
+        var (snapshot, tooLarge) = keeps is null ? Snapshot(changed[0].Before) : (keeps.Snapshot, keeps.TooLarge);
 
-        RewindChange updated = entry with
+        return (stored ?? New(sessionId, type, key, current.Name, what, now)) with
         {
-            Name = after.Name,
-            What = entry.What | what,
-            EditedInBetweenBy = entry.EditedInBetweenBy ?? next.Between ?? (mismatch ? Name(before!) : null) ?? overwrittenBy,
-            Fingerprint = fingerprint,
+            Name = current.Name,
+            What = what,
+            // No copy is kept of what has been deleted for good.
+            Snapshot = stored?.What.HasFlag(RewindWhat.Deleted) == true ? null : snapshot,
+            TooLarge = tooLarge,
+            Fingerprint = current.State.Fingerprint(),
+            EditedInBetweenBy = stored?.EditedInBetweenBy ?? SomebodyElse(),
             LastAt = now,
         };
 
-        if (earlier)
+        string? SomebodyElse()
         {
-            // This is the older state, so it is the one to restore.
-            (string? snapshot, bool tooLarge) = Snapshot(before);
-            updated = updated with { Snapshot = snapshot, TooLarge = tooLarge };
+            // After a restart or a long pause, the session's first write is no longer known, only that there was one.
+            RewindWrite earliest = writes.First(Mine);
+            var first = (earliest.Folded ? earliest.Continues : start is not null) ? 0 : earliest.Sequence;
+            RewindWrite? after = writes.FirstOrDefault(write =>
+                write.Sequence > first && write.Found is not null && write.Found.UserId != caller.UserId);
+            if (after is not null)
+            {
+                return after.Found!.Name;
+            }
+
+            // They saved before the item was read: what was read is theirs.
+            RewindWrite? overwritten = done.FirstOrDefault(write => write.Read!.WriterId != caller.UserId);
+            if (overwritten is not null)
+            {
+                return RewindHistory.Name(overwritten.Read!);
+            }
+
+            // The session left the item one way and then found it another. This one can name the API user itself.
+            if (start?.Fingerprint is { } expected
+                && open[0].Before is { } before
+                && before.State.Fingerprint() != expected)
+            {
+                return RewindHistory.Name(before);
+            }
+
+            // Another client of the API user wrote in between: named by who was found on coming back.
+            RewindWrite? other = writes.FirstOrDefault(write => !write.Folded
+                && !Mine(write)
+                && write.Sequence > open[0].Sequence
+                && write.Sequence < done[^1].Sequence);
+
+            return other is null ? null : open.First(write => write.Sequence > other.Sequence).Found?.Name;
         }
-
-        return (updated, next with { ReadAt = readAt });
     }
-
-    private static string Name(RewindCurrent item) => item.WriterName ?? UnknownWriter;
 
     private static (string? Snapshot, bool TooLarge) Snapshot(RewindCurrent? before)
     {

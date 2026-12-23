@@ -6,15 +6,15 @@ namespace Umbraco.Mcp.Rewind;
 /// An item about to be written. <paramref name="Caller"/> is null for background work, where who did it is only known
 /// afterwards. <paramref name="Before"/> is null for a new item, and also when <paramref name="Unreadable"/>: then the
 /// item had a state that couldn't be read, which must not be mistaken for a new item. <paramref name="Sequence"/> numbers
-/// the writes: they are numbered while the tree's write lock is held, so one item's numbers follow the order the writes
-/// commit in. <paramref name="FollowsOwn"/> says the item's write before this one was by the same caller and client session.
+/// the writes. A save, publish, move or trash is numbered while its tree's write lock is held, so one item's numbers
+/// follow the order the writes commit in. A copy is only known once it has committed and is numbered without the lock; it
+/// is a new item, so there is no earlier write to order it against.
 /// </summary>
 public sealed record RewindTouch(
     RewindCaller? Caller,
     RewindCurrent? Before,
     bool Unreadable = false,
-    long Sequence = 0,
-    bool FollowsOwn = false);
+    long Sequence = 0);
 
 /// <summary>What one transaction is about to write, kept until it has committed.</summary>
 public sealed class RewindBuffer(Action<RewindBuffer>? runNow = null)

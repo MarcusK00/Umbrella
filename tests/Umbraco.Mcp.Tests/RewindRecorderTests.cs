@@ -602,6 +602,71 @@ public class RewindRecorderTests
     }
 
     [Test]
+    public void Parallel_changes_by_the_AI_to_an_item_it_has_changed_before_are_not_flagged(
+        [Values] bool reversed,
+        [Values(0, 11)] int minutes)
+    {
+        Set("S0");
+        Edit("S1");
+        Later(minutes);
+        Action first = Write("S2");
+        Action second = Write("S3");
+
+        Run(reversed, first, second);
+
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("S0"));
+        Assert.That(Change.Fingerprint, Is.EqualTo(Current("S3").State.Fingerprint()));
+    }
+
+    [Test]
+    public void A_person_putting_the_state_back_before_the_AIs_save_is_recorded_is_named()
+    {
+        Set("S0");
+        Edit("S1");
+        Action commit = Write("S2");
+        Set("S1", "Anna");
+
+        commit();
+
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("S0"));
+        Edit("S3");
+        Assert.That(Change.EditedInBetweenBy, Is.EqualTo("Anna"));
+    }
+
+    [Test]
+    public void The_state_from_before_a_write_is_kept_when_the_next_one_puts_it_back([Values] bool reversed)
+    {
+        Set("S0");
+        Action first = Write("S1");
+        Action second = Write("S0");
+
+        Run(reversed, first, second);
+
+        Assert.That(Title(Change.Snapshot), Is.EqualTo("S0"));
+        Assert.That(Change.EditedInBetweenBy, Is.Null);
+        Assert.That(Change.Fingerprint, Is.EqualTo(Current("S0").State.Fingerprint()));
+    }
+
+    [Test]
+    public void A_person_between_two_client_sessions_of_the_AI_is_named([Values] bool reversed)
+    {
+        Set("S0");
+        Action first = Write("S1");
+        Set("S2", "Anna");
+        _callers.Caller = Ai with { ClientSessionId = Guid.NewGuid() };
+        Action second = Write("S3");
+        _callers.Caller = Ai;
+
+        Run(reversed, first, second);
+
+        RewindChange mine = _repository.Changes.Values.Single(c => _repository.Sessions[c.SessionId].ClientSessionId == Ai.ClientSessionId);
+        Assert.That(mine.EditedInBetweenBy, Is.EqualTo("Anna"));
+        Assert.That(Title(mine.Snapshot), Is.EqualTo("S0"));
+    }
+
+    [Test]
     public void An_earlier_write_that_arrives_last_can_have_created_the_item()
     {
         _recorder.Touching(Document, [], [Page]);
