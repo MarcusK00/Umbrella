@@ -1,10 +1,14 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Umbraco.Cms.Core.Actions;
+using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security.Authorization;
 using Umbraco.Cms.Web.Common.Authorization;
 
 namespace Umbraco.Mcp.Rewind;
+
+/// <summary>When permissions are asked for: before anything is written, or once the item is where it ends up.</summary>
+public enum RewindStage { BeforePlacing, AfterPlacing }
 
 /// <summary>Whether the signed-in user may do what undoing an entry takes.</summary>
 public interface IRewindPermissions
@@ -13,7 +17,13 @@ public interface IRewindPermissions
     /// Asks Umbraco's own policies about every action it takes to put the item back to <paramref name="target"/>, or,
     /// when that is null, to move it to the recycle bin.
     /// </summary>
-    Task<bool> AllowedAsync(ClaimsPrincipal principal, RewindChange change, RewindCurrent current, RewindState? target);
+    Task<bool> AllowedAsync(
+        ClaimsPrincipal principal,
+        IUser admin,
+        RewindChange change,
+        RewindCurrent current,
+        RewindState? target,
+        RewindStage stage);
 }
 
 /// <summary>What an undo does to an item, as Umbraco's permissions tell the actions apart.</summary>
@@ -28,15 +38,18 @@ internal sealed record RewindNeed(RewindAction Action, Guid? Key, IReadOnlyList<
 /// <summary>
 /// Checks as Umbraco's document, element and media endpoints do: access to the tree, then the action on the item. Unlike
 /// the update endpoint, which leaves out the languages the user can't edit, a change to one of those is refused: the item
-/// would not be put back.
+/// would not be put back. Where the item goes is checked before anything is written; what is done to its content once it
+/// is there, as Umbraco's permissions follow the place.
 /// </summary>
 public sealed class RewindPermissions(IAuthorizationService authorization) : IRewindPermissions
 {
     public async Task<bool> AllowedAsync(
         ClaimsPrincipal principal,
+        IUser admin,
         RewindChange change,
         RewindCurrent current,
-        RewindState? target)
+        RewindState? target,
+        RewindStage stage)
     {
         RewindItemType type = change.ItemType;
         var tree = type switch
@@ -46,12 +59,15 @@ public sealed class RewindPermissions(IAuthorizationService authorization) : IRe
             RewindItemType.Media => AuthorizationPolicies.SectionAccessMedia,
             _ => throw new ArgumentOutOfRangeException(nameof(change), type, "Rewind undoes documents, elements and media."),
         };
-        if (!(await authorization.AuthorizeAsync(principal, null, tree)).Succeeded)
+        var placing = stage == RewindStage.BeforePlacing;
+        if (placing
+            && (!(await authorization.AuthorizeAsync(principal, null, tree)).Succeeded
+                || (type != RewindItemType.Media && target is not null && !MayChangeShared(admin, current.State, target))))
         {
             return false;
         }
 
-        foreach (RewindNeed need in Needs(type, change.ItemKey, current, target))
+        foreach (RewindNeed need in Needs(type, change.ItemKey, current, target).Where(need => Places(need.Action) == placing))
         {
             (IPermissionResource resource, string policy) = type switch
             {
@@ -68,6 +84,37 @@ public sealed class RewindPermissions(IAuthorizationService authorization) : IRe
         return true;
     }
 
+    private static bool Places(RewindAction action) =>
+        action is RewindAction.Move or RewindAction.New or RewindAction.Restore or RewindAction.Delete;
+
+    // Umbraco keeps the values all languages share for a user without access to them, so an undo that would change them
+    // is refused rather than half done.
+    private static bool MayChangeShared(IUser admin, RewindState now, RewindState target)
+    {
+        if (now.CultureNames.Count == 0 || admin.Groups.Any(group => group.HasAccessToInvariantForVariant))
+        {
+            return true;
+        }
+
+        static RewindState Shared(RewindState state) => state with
+        {
+            Name = null,
+            CultureNames = new Dictionary<string, string>(),
+            Published = true,
+            PublishedName = null,
+            PublishedCultureNames = new Dictionary<string, string>(),
+            TemplateId = null,
+            PublishedTemplateId = null,
+            Values = state.Values.Where(value => value.Culture is null).ToArray(),
+        };
+
+        // What is live only changes when something is published over it.
+        var publishes = target is { Published: true, Trashed: false } && now.Published;
+
+        return Shared(now).DraftPartEquals(Shared(target))
+            && (!publishes || Shared(now).PublishedPartEquals(Shared(target)));
+    }
+
     /// <summary>What it takes to put the item back to <paramref name="target"/>, null for the recycle bin.</summary>
     internal static IReadOnlyList<RewindNeed> Needs(
         RewindItemType type,
@@ -81,7 +128,7 @@ public sealed class RewindPermissions(IAuthorizationService authorization) : IRe
         void Need(RewindAction action, Guid? item, IEnumerable<string>? cultures = null) =>
             needs.Add(new RewindNeed(action, item, cultures?.ToList() ?? []));
 
-        if (target is null || (target.Trashed && !now.Trashed))
+        if (target is null || (target.Trashed && (!now.Trashed || now.ParentKey != target.ParentKey)))
         {
             Need(RewindAction.Delete, key);
         }
@@ -103,9 +150,7 @@ public sealed class RewindPermissions(IAuthorizationService authorization) : IRe
 
         var restored = now.Trashed && !target.Trashed;
         // Restoring from the bin takes a page offline, so what was live has to be published again.
-        var publishedDiffers = !now.PublishedPartEquals(target)
-            || (restored && target.Published)
-            || (target.Published && now.Published && now.TemplateId != target.TemplateId);
+        var publishedDiffers = !now.PublishedPartEquals(target) || (restored && target.Published);
         if (!target.Trashed && target.Published && publishedDiffers)
         {
             Need(RewindAction.Publish, key, target.PublishedCultureNames.Keys);

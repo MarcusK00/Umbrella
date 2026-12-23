@@ -162,6 +162,31 @@ public class RewindUndoPlannerTests
     }
 
     [Test]
+    public void What_goes_back_into_the_bin_comes_last_the_deepest_first_and_then_what_stays_in_it()
+    {
+        Guid page = Guid.NewGuid(), moved = Guid.NewGuid(), stays = Guid.NewGuid(), made = Guid.NewGuid();
+        var bin = Constants.System.RecycleBinContentKey;
+        var changes = new[]
+        {
+            Change(State(parent: page, trashed: true), State(parent: page, trashed: true), RewindWhat.Edited, key: stays),
+            Change(State(), State(parent: bin, trashed: true), RewindWhat.Moved, key: page),
+            Change(State(parent: page), State(parent: bin, trashed: true), RewindWhat.Moved, key: moved),
+            Change(State(parent: page), null, RewindWhat.Created, key: made),
+        };
+        var current = new Dictionary<Guid, RewindCurrent>
+        {
+            [page] = Current(State()),
+            [moved] = Current(State(parent: page), level: 2),
+            [stays] = Current(State(parent: page), level: 2),
+            [made] = Current(State(parent: page), level: 2),
+        };
+
+        Assert.That(
+            RewindUndoPlanner.Order(changes, current).Select(change => change.ItemKey),
+            Is.EqualTo(new[] { made, moved, page, stays }));
+    }
+
+    [Test]
     public void Created_parents_come_before_their_created_children()
     {
         Guid parent = Guid.NewGuid(), child = Guid.NewGuid();

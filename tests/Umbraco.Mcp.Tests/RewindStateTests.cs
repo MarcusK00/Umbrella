@@ -84,6 +84,28 @@ public class RewindStateTests
     }
 
     [Test]
+    public void The_template_of_the_published_page_counts_while_it_is_published()
+    {
+        var content = TextItem("text");
+        content.TemplateId = 1;
+        Publish(content);
+        var before = RewindState.From(content, Parent, 1);
+
+        var after = RewindState.From(content, Parent, 2);
+        content.Published = false;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(after.PublishedTemplateId, Is.EqualTo(2));
+            Assert.That(after.Fingerprint(), Is.Not.EqualTo(before.Fingerprint()));
+            Assert.That(after.PublishedPartEquals(before), Is.False);
+            Assert.That(after.DraftPartEquals(before), Is.True);
+            Assert.That(RewindState.Compare(before, after), Is.EqualTo(RewindWhat.Published));
+            Assert.That(RewindState.From(content, Parent, 2).PublishedTemplateId, Is.Null);
+        });
+    }
+
+    [Test]
     public void Fingerprint_ignores_property_order()
     {
         var first = TextItem("a", "b");

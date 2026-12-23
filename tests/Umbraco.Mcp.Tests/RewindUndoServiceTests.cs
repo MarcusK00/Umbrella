@@ -8,7 +8,7 @@ using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Tests;
 
-public class RewindUndoServiceTests
+public partial class RewindUndoServiceTests
 {
     private const RewindItemType Document = RewindItemType.Document;
 
@@ -27,7 +27,7 @@ public class RewindUndoServiceTests
     public void SetUp()
     {
         _repository = new FakeRewindRepository();
-        _content = new FakeRewindContentAccess();
+        _content = new FakeRewindContentAccess { Now = () => Now.AddMinutes(5) };
         _permissions = new FakeRewindPermissions();
         _clock = new FakeClock();
         _recorder = new RewindRecorder(
@@ -58,7 +58,8 @@ public class RewindUndoServiceTests
         string title = "old",
         string? published = null,
         Guid? parent = null,
-        bool trashed = false) =>
+        bool trashed = false,
+        DateTime? updated = null) =>
         new(
             "Page",
             new Dictionary<string, string>(),
@@ -69,12 +70,25 @@ public class RewindUndoServiceTests
             null,
             parent,
             trashed,
-            [new RewindValue("title", null, null, "string", title, published)]);
+            [new RewindValue("title", null, null, "string", title, published)],
+            UpdatedAt: updated);
 
-    private Guid Put(RewindState state, string writer = "MCP API User", Guid? key = null, DateTime updated = default)
+    // Without dates, an item was made, written and published long before any session.
+    private Guid Put(
+        RewindState state,
+        string writer = "MCP API User",
+        Guid? key = null,
+        DateTime updated = default,
+        DateTime publishedAt = default,
+        DateTime created = default)
     {
         Guid id = key ?? Guid.NewGuid();
-        _content.Items[(Document, id)] = new RewindCurrent(state, "Page", 1, writer, 1, updated);
+        _content.Items[(Document, id)] = new RewindCurrent(state, "Page", 1, writer, 1)
+        {
+            UpdatedAt = updated,
+            CreatedAt = created,
+            PublishedAt = FakeRewindContentAccess.Dates(state, publishedAt),
+        };
         return id;
     }
 

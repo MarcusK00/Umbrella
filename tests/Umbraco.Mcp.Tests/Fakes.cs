@@ -362,6 +362,11 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
             throw Throws;
         }
 
+        if (keys.Any(Unreadable.Contains))
+        {
+            throw new InvalidOperationException("Broken value.");
+        }
+
         return keys
             .Where(key => Items.ContainsKey((type, key)))
             .ToDictionary(key => key, key => Items[(type, key)]);
@@ -383,6 +388,15 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
 
     /// <summary>Makes the scope report that Umbraco rolled it back.</summary>
     public bool RefuseComplete { get; set; }
+
+    /// <summary>Makes the commit fail: disposing the completed scope throws and nothing is kept.</summary>
+    public bool CommitThrows { get; set; }
+
+    /// <summary>Makes disposing throw although the commit happened.</summary>
+    public bool DisposeThrowsAfterCommit { get; set; }
+
+    /// <summary>Items that can't be read; a batch read with one of them in it fails.</summary>
+    public HashSet<Guid> Unreadable { get; } = [];
 
     public IRewindItemScope Lock(RewindItemType type)
     {
@@ -409,23 +423,69 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
     public bool ParentAvailable(RewindItemType type, Guid? parentKey) =>
         parentKey is null || (Items.TryGetValue((type, parentKey.Value), out RewindCurrent? parent) && !parent.State.Trashed);
 
-    public Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreAsync(
+    public async Task<RewindRestored> RestoreAsync(
         RewindItemType type,
         Guid key,
         RewindState target,
-        IUser admin)
+        IUser admin,
+        Func<Task<bool>> mayWrite)
     {
         Write("restore", key);
         RewindCurrent current = Items[(type, key)];
         bool wasTrashed = current.State.Trashed;
-        Items[(type, key)] = current with { State = target, WriterName = admin.Name };
-        if (wasTrashed != target.Trashed)
+        // Only the recycle bin itself can be moved into; anything else trashed stays where it is.
+        RewindState state = target.Trashed && !RewindUndoPlanner.IsBin(target.ParentKey)
+            ? target with { Trashed = wasTrashed, ParentKey = current.State.ParentKey }
+            : target;
+        Items[(type, key)] = current with { State = state, WriterName = admin.Name };
+        if (current.State.ParentKey != state.ParentKey || wasTrashed != state.Trashed)
         {
-            Trash(type, key, target.Trashed);
+            Touch(type, key);
         }
 
-        IReadOnlyList<string> skipped = Skips.GetValueOrDefault(key) ?? [];
-        return Task.FromResult((Errors.GetValueOrDefault(key), skipped));
+        if (wasTrashed != state.Trashed)
+        {
+            Trash(type, key, state.Trashed);
+        }
+
+        if (state.Published && !state.PublishedPartEquals(current.State))
+        {
+            Items[(type, key)] = Items[(type, key)] with { PublishedAt = Dates(state, Now()) };
+        }
+
+        if (!await mayWrite())
+        {
+            return new RewindRestored(null, [], Refused: true);
+        }
+
+        // As Umbraco, which publishes nothing under a page that isn't published.
+        if (state is { Published: true, Trashed: false }
+            && !state.PublishedPartEquals(current.State)
+            && state.ParentKey is { } under
+            && Items.TryGetValue((type, under), out RewindCurrent? parent)
+            && !parent.State.Published)
+        {
+            return new RewindRestored("Publishing was refused (FailedPublishPathNotPublished)", []);
+        }
+
+        return new RewindRestored(Errors.GetValueOrDefault(key), Skips.GetValueOrDefault(key) ?? [], state);
+    }
+
+    public Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+
+    public static Dictionary<string, DateTime> Dates(RewindState state, DateTime at) =>
+        !state.Published
+            ? []
+            : (state.PublishedCultureNames.Count > 0 ? state.PublishedCultureNames.Keys : [string.Empty])
+                .ToDictionary(culture => culture, _ => at, StringComparer.OrdinalIgnoreCase);
+
+    // As Umbraco does on a move: the item and all below it get a new update date.
+    private void Touch(RewindItemType type, Guid key)
+    {
+        foreach (Guid item in DescendantKeys(type, key).Append(key))
+        {
+            Items[(type, item)] = Items[(type, item)] with { UpdatedAt = Now() };
+        }
     }
 
     public Task<string?> TrashAsync(RewindItemType type, Guid key, IUser admin)
@@ -437,6 +497,7 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
             State = current.State with { Trashed = true, ParentKey = Constants.System.RecycleBinContentKey },
         };
         Trash(type, key, true);
+        Touch(type, key);
 
         return Task.FromResult(Errors.GetValueOrDefault(key));
     }
@@ -471,14 +532,23 @@ internal sealed class FakeRewindContentAccess : IRewindContentAccess
         public void Dispose()
         {
             content.OpenScopes--;
-            if (_completed)
+            var commits = _completed && !(content.CommitThrows && content.Writes.Count > 0);
+            if (!commits)
             {
-                return;
+                foreach (var item in _before)
+                {
+                    content.Items[item.Key] = item.Value;
+                }
             }
 
-            foreach (var item in _before)
+            if (_completed && content.CommitThrows && content.Writes.Count > 0)
             {
-                content.Items[item.Key] = item.Value;
+                throw new InvalidOperationException("commit failed");
+            }
+
+            if (_completed && content.DisposeThrowsAfterCommit && content.Writes.Count > 0)
+            {
+                throw new InvalidOperationException("after commit failed");
             }
         }
     }
@@ -488,8 +558,18 @@ internal sealed class FakeRewindPermissions : IRewindPermissions
 {
     public HashSet<Guid> Denied { get; } = [];
 
-    public Task<bool> AllowedAsync(ClaimsPrincipal principal, RewindChange change, RewindCurrent current, RewindState? target) =>
-        Task.FromResult(!Denied.Contains(change.ItemKey));
+    /// <summary>Refused only once the item is where it ends up.</summary>
+    public HashSet<Guid> DeniedAfterPlacing { get; } = [];
+
+    public Task<bool> AllowedAsync(
+        ClaimsPrincipal principal,
+        IUser admin,
+        RewindChange change,
+        RewindCurrent current,
+        RewindState? target,
+        RewindStage stage) =>
+        Task.FromResult(!Denied.Contains(change.ItemKey)
+            && !(stage == RewindStage.AfterPlacing && DeniedAfterPlacing.Contains(change.ItemKey)));
 }
 
 /// <summary>Holds the buffer of one pretend transaction until the test ends it.</summary>

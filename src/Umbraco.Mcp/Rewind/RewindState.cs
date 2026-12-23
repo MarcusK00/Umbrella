@@ -11,7 +11,8 @@ namespace Umbraco.Mcp.Rewind;
 /// so a restore loses nothing; <see cref="Fingerprint"/> and <see cref="Compare"/> read them as the database keeps them,
 /// so an item from Umbraco's cache and the same item read back later don't differ. Sort order is left out, as moving a
 /// sibling is not a change to the item. The dictionaries and lists are compared by reference when two records are
-/// compared with <c>==</c>; use <see cref="Compare"/> or <see cref="Fingerprint"/>.
+/// compared with <c>==</c>; use <see cref="Compare"/> or <see cref="Fingerprint"/>. <paramref name="UpdatedAt"/> is when
+/// the item was last written; it is no part of what the item is, so no comparison reads it.
 /// </summary>
 public sealed record RewindState(
     string? Name,
@@ -23,7 +24,9 @@ public sealed record RewindState(
     int? TemplateId,
     Guid? ParentKey,
     bool Trashed,
-    IReadOnlyList<RewindValue> Values)
+    IReadOnlyList<RewindValue> Values,
+    int? PublishedTemplateId = null,
+    DateTime? UpdatedAt = null)
 {
     // A stored row with a part missing is unreadable; restoring from a half-read state would empty the item.
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -34,9 +37,10 @@ public sealed record RewindState(
 
     /// <summary>
     /// Describes <paramref name="item"/>. The caller passes the key of its parent, or the recycle bin's key for an item
-    /// directly in the bin.
+    /// directly in the bin, and the template of the published page, which the item itself doesn't reliably carry (see
+    /// <see cref="RewindContentAccess.PublishedTemplate"/>).
     /// </summary>
-    public static RewindState From(IContentBase item, Guid? parentKey)
+    public static RewindState From(IContentBase item, Guid? parentKey, int? publishedTemplateId = null)
     {
         var publishable = item as IPublishableContentBase;
         var published = publishable?.Published == true;
@@ -63,7 +67,9 @@ public sealed record RewindState(
             (item as IContent)?.TemplateId,
             parentKey,
             item.Trashed,
-            Sorted(values));
+            Sorted(values),
+            published ? publishedTemplateId : null,
+            item.UpdateDate);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
@@ -97,6 +103,7 @@ public sealed record RewindState(
                 Published = false,
                 PublishedName = null,
                 PublishedCultureNames = new Dictionary<string, string>(),
+                PublishedTemplateId = null,
                 Edited = false,
                 Values = state.Values
                     .Where(value => value.Draft is not null)
@@ -152,7 +159,7 @@ public sealed record RewindState(
             return false;
         }
 
-        if (!before.Published)
+        if (!before.Published || before.PublishedTemplateId != after.PublishedTemplateId)
         {
             return true;
         }
@@ -184,6 +191,7 @@ public sealed record RewindState(
 
         return first.Published == second.Published
             && first.PublishedName == second.PublishedName
+            && first.PublishedTemplateId == second.PublishedTemplateId
             && first.PublishedCultureNames.SequenceEqual(second.PublishedCultureNames)
             && Side(first.Values, value => value.Published).SequenceEqual(Side(second.Values, value => value.Published));
     }
@@ -212,6 +220,7 @@ public sealed record RewindState(
     // a date without its fraction of a second, rounds a decimal to its column and reads an empty text back as no value.
     private RewindState Comparable() => this with
     {
+        UpdatedAt = null,
         CultureNames = Comparable(CultureNames),
         PublishedCultureNames = Comparable(PublishedCultureNames),
         Values = Sorted(Values

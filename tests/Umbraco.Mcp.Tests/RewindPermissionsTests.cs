@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using NUnit.Framework;
 using Umbraco.Cms.Core;
+using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security.Authorization;
 using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Mcp.Rewind;
@@ -55,6 +56,10 @@ public class RewindPermissionsTests
             "a restored page is published again");
         Assert.That(Actions(State(), State(parent: bin, trashed: true)), Is.EqualTo(new[] { RewindAction.Delete }));
         Assert.That(Actions(State(), null), Is.EqualTo(new[] { RewindAction.Delete }));
+        Assert.That(
+            Actions(State(parent: Folder, trashed: true), State(parent: bin, trashed: true)),
+            Is.EqualTo(new[] { RewindAction.Delete }),
+            "from under something in the bin into the bin itself");
         Assert.That(Actions(State(), State()), Is.Empty);
         Assert.That(
             Actions(State("new", parent: Folder), State(), RewindItemType.Media),
@@ -81,8 +86,7 @@ public class RewindPermissionsTests
     {
         var authorization = new FakeAuthorization();
 
-        var allowed = await new RewindPermissions(authorization)
-            .AllowedAsync(new ClaimsPrincipal(), Change(type), Current(State("new")), State());
+        var allowed = await BothStages(authorization, type);
 
         var resource = authorization.Asked[1].Resource;
         var letters = resource is ContentPermissionResource content
@@ -101,11 +105,71 @@ public class RewindPermissionsTests
     {
         var authorization = new FakeAuthorization { Refuse = refused };
 
-        var allowed = await new RewindPermissions(authorization)
-            .AllowedAsync(new ClaimsPrincipal(), Change(Document), Current(State("new")), State());
+        var allowed = await BothStages(authorization, Document);
 
         Assert.That(allowed, Is.False);
     }
+
+    [TestCase(false, "shared", false)]
+    [TestCase(true, "shared", true)]
+    [TestCase(false, "en-US", true)]
+    public async Task Values_all_languages_share_need_access_to_them(bool access, string changed, bool expected)
+    {
+        static RewindState Variant(string shared, string english) =>
+            State(publishedCultures: []) with
+            {
+                CultureNames = new Dictionary<string, string> { ["en-US"] = "Page" },
+                Values =
+                [
+                    new RewindValue("shared", null, null, "string", shared, null),
+                    new RewindValue("title", "en-US", null, "string", english, null),
+                ],
+            };
+        var now = Variant(changed == "shared" ? "new" : "old", changed == "en-US" ? "new" : "old");
+
+        var allowed = await new RewindPermissions(new FakeAuthorization()).AllowedAsync(
+            new ClaimsPrincipal(), Admin(access), Change(Document), Current(now), Variant("old", "old"), RewindStage.BeforePlacing);
+
+        Assert.That(allowed, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task A_move_is_checked_first_and_the_content_where_the_page_ends_up()
+    {
+        var authorization = new FakeAuthorization();
+        var permissions = new RewindPermissions(authorization);
+        var (now, before) = (Current(State("new", parent: Folder)), State());
+
+        await permissions.AllowedAsync(new ClaimsPrincipal(), Admin(), Change(Document), now, before, RewindStage.BeforePlacing);
+        var first = authorization.Asked.Skip(1).Select(a => Letters(a.Resource)).ToList();
+        authorization.Asked.Clear();
+        await permissions.AllowedAsync(new ClaimsPrincipal(), Admin(), Change(Document), now, before, RewindStage.AfterPlacing);
+        var then = authorization.Asked.Select(a => Letters(a.Resource)).ToList();
+
+        Assert.That(first, Is.EqualTo(new[] { "Umb.Document.Move", "Umb.Document.Create" }));
+        Assert.That(then, Is.EqualTo(new[] { "Umb.Document.Update" }));
+    }
+
+    // Undoing an edit, asked about before and after the item is placed, as undo does.
+    private static async Task<bool> BothStages(FakeAuthorization authorization, RewindItemType type)
+    {
+        var permissions = new RewindPermissions(authorization);
+        var (principal, now) = (new ClaimsPrincipal(), Current(State("new")));
+
+        return await permissions.AllowedAsync(principal, Admin(), Change(type), now, State(), RewindStage.BeforePlacing)
+            && await permissions.AllowedAsync(principal, Admin(), Change(type), now, State(), RewindStage.AfterPlacing);
+    }
+
+    private static string Letters(object? resource) =>
+        string.Join(",", ((ContentPermissionResource)resource!).PermissionsToCheck);
+
+    private static IUser Admin(bool invariant = true) => Stub.Create<IUser>(new Dictionary<string, object?>
+    {
+        ["Groups"] = new[]
+        {
+            Stub.Create<IReadOnlyUserGroup>(new Dictionary<string, object?> { ["HasAccessToInvariantForVariant"] = invariant }),
+        },
+    });
 
     private static RewindChange Change(RewindItemType type) =>
         new(Guid.NewGuid(), Guid.NewGuid(), type, Item, "Page", RewindWhat.Edited, null, null, false, null, default, default, null, null);

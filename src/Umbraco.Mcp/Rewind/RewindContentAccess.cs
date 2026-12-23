@@ -5,6 +5,7 @@ using Umbraco.Cms.Core.Models.Entities;
 using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Scoping;
 using Umbraco.Cms.Core.Services;
+using Umbraco.Extensions;
 
 namespace Umbraco.Mcp.Rewind;
 
@@ -42,15 +43,52 @@ public sealed class RewindContentAccess(
             }
 
             result[item.Key] = new RewindCurrent(
-                RewindState.From(item, ParentKey(type, item.ParentId, ids.GetKeyForId)),
+                RewindState.From(
+                    item,
+                    ParentKey(type, item.ParentId, ids.GetKeyForId),
+                    PublishedTemplate(item, documents.GetVersion)),
                 item.Name ?? string.Empty,
                 item.WriterId,
                 writer,
-                item.Level,
-                item.UpdateDate);
+                item.Level)
+            {
+                CreatedAt = item.CreateDate,
+                UpdatedAt = item.UpdateDate,
+                PublishedAt = PublishedAt(item),
+            };
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The template of the published page, null for what has none. Umbraco 19 only fills
+    /// <see cref="IContent.PublishTemplateId"/> in on items loaded several at a time from the database, so it is read
+    /// from the published version.
+    /// </summary>
+    internal static int? PublishedTemplate(IContentBase item, Func<int, IContent?> version) =>
+        item is IContent { Published: true } page ? version(page.PublishedVersionId)?.TemplateId : null;
+
+    private static Dictionary<string, DateTime> PublishedAt(IContentBase item)
+    {
+        var dates = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        if (item is not IPublishableContentBase { Published: true } published)
+        {
+            return dates;
+        }
+
+        if (!published.ContentType.VariesByCulture())
+        {
+            dates[string.Empty] = published.PublishDate ?? published.UpdateDate;
+            return dates;
+        }
+
+        foreach (ContentCultureInfos info in published.PublishCultureInfos ?? [])
+        {
+            dates[info.Culture] = info.Date;
+        }
+
+        return dates;
     }
 
     public IRewindItemScope Lock(RewindItemType type)
@@ -121,11 +159,12 @@ public sealed class RewindContentAccess(
         return !RewindUndoPlanner.IsBin(key) && entities.Get(key, holder) is ITreeEntity { Trashed: false };
     }
 
-    public Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreAsync(
+    public Task<RewindRestored> RestoreAsync(
         RewindItemType type,
         Guid key,
         RewindState target,
-        IUser admin) => restorer.RestoreAsync(type, key, target, admin);
+        IUser admin,
+        Func<Task<bool>> mayWrite) => restorer.RestoreAsync(type, key, target, admin, mayWrite);
 
     public Task<string?> TrashAsync(RewindItemType type, Guid key, IUser admin) => restorer.TrashAsync(type, key, admin);
 

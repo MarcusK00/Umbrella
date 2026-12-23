@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Strings;
 using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Tests;
@@ -41,6 +42,27 @@ public class RewindContentAccessTests
             (id, objectType) => id == 1234 && objectType == parent ? Attempt<Guid>.Succeed(key) : Attempt<Guid>.Fail());
 
         Assert.That(found, Is.EqualTo(key));
+    }
+
+    // Umbraco 19 leaves the published template off an item loaded on its own; only its published version has it.
+    [Test]
+    public void The_published_template_is_read_from_the_published_version()
+    {
+        var strings = new DefaultShortStringHelper(new DefaultShortStringHelperConfig());
+        var type = new ContentType(strings, -1) { Alias = "page" };
+        var page = new Content("Home", -1, type) { TemplateId = 2, PublishedVersionId = 7 };
+        var version = new Content("Home", -1, type) { TemplateId = 3 };
+        page.Published = true;
+        IContent? Version(int id) => id == 7 ? version : null;
+
+        var published = RewindContentAccess.PublishedTemplate(page, Version);
+        page.Published = false;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(published, Is.EqualTo(3));
+            Assert.That(RewindContentAccess.PublishedTemplate(page, Version), Is.Null);
+        });
     }
 
     [Test]

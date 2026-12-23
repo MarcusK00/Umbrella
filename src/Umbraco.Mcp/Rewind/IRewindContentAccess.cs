@@ -3,13 +3,26 @@ using Umbraco.Cms.Core.Models.Membership;
 namespace Umbraco.Mcp.Rewind;
 
 /// <summary>An item as it is stored now, with what an entry needs to know about it besides its state.</summary>
-public sealed record RewindCurrent(
-    RewindState State,
-    string Name,
-    int WriterId,
-    string? WriterName,
-    int Level,
-    DateTime UpdatedAt = default);
+public sealed record RewindCurrent(RewindState State, string Name, int WriterId, string? WriterName, int Level)
+{
+    public DateTime CreatedAt { get; init; }
+
+    public DateTime UpdatedAt { get; init; }
+
+    /// <summary>When each published language was last published; the empty code for an item that doesn't vary.</summary>
+    public IReadOnlyDictionary<string, DateTime> PublishedAt { get; init; } =
+        new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// How putting an item back went. <paramref name="Left"/> is the item as it was read back before the commit.
+/// <paramref name="Refused"/>: the user may not write it where it now is. Neither a refusal nor an error may be committed.
+/// </summary>
+public sealed record RewindRestored(
+    string? Error,
+    IReadOnlyList<string> SkippedProperties,
+    RewindState? Left = null,
+    bool Refused = false);
 
 /// <summary>
 /// The transaction one item is checked and restored in. Disposing it without <see cref="Complete"/> takes back everything
@@ -47,14 +60,19 @@ public interface IRewindContentAccess
 
     /// <summary>
     /// Puts the item back to <paramref name="target"/>. Call it inside <see cref="Lock"/>, and complete that scope only
-    /// without an error. The skipped properties could not be put back.
+    /// without an error or refusal. <paramref name="mayWrite"/> is asked once the item is where it ends up, before its
+    /// content is written.
     /// </summary>
-    Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreAsync(
+    Task<RewindRestored> RestoreAsync(
         RewindItemType type,
         Guid key,
         RewindState target,
-        IUser admin);
+        IUser admin,
+        Func<Task<bool>> mayWrite);
 
-    /// <summary>Moves the item to the recycle bin, inside <see cref="Lock"/>. Null when done, else why not.</summary>
+    /// <summary>
+    /// Moves the item into the recycle bin itself, also from under something that is in it, inside <see cref="Lock"/>.
+    /// Null when done, else why not.
+    /// </summary>
     Task<string?> TrashAsync(RewindItemType type, Guid key, IUser admin);
 }

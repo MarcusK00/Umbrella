@@ -33,14 +33,15 @@ public sealed class RewindRestorer(
 {
     private const string Gone = "The item no longer exists.";
 
-    public Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreAsync(
+    public Task<RewindRestored> RestoreAsync(
         RewindItemType type,
         Guid key,
         RewindState target,
-        IUser admin) => type switch
+        IUser admin,
+        Func<Task<bool>> mayWrite) => type switch
         {
-            RewindItemType.Document => RestoreAsync(documents, type, key, target, admin),
-            RewindItemType.Element => RestoreAsync(elements, type, key, target, admin),
+            RewindItemType.Document => RestoreAsync(documents, type, key, target, admin, mayWrite),
+            RewindItemType.Element => RestoreAsync(elements, type, key, target, admin, mayWrite),
             RewindItemType.Media => RestoreMediaAsync(key, target, admin),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Rewind restores documents, elements and media."),
         };
@@ -52,7 +53,7 @@ public sealed class RewindRestorer(
             return Gone;
         }
 
-        if (item.Trashed)
+        if (InBin(type, item))
         {
             return null;
         }
@@ -62,6 +63,16 @@ public sealed class RewindRestorer(
         object? refused = null;
         switch (type)
         {
+            // Under something that is in the bin, the document and media editing services refuse to move an item. Nothing
+            // there is live, so there is nothing left for them to protect.
+            case RewindItemType.Document when item.Trashed:
+                OperationResult binned = documents.MoveToRecycleBin((IContent)item, admin.Id);
+                refused = binned.Success ? null : binned.Result;
+                break;
+            case RewindItemType.Media when item.Trashed:
+                var thrown = media.MoveToRecycleBin((IMedia)item, admin.Id);
+                refused = thrown.Success ? null : thrown.Result?.Result;
+                break;
             case RewindItemType.Document:
                 var document = await documentEditing.MoveToRecycleBinAsync(key, admin.Key);
                 refused = document.Success ? null : document.Status;
@@ -76,59 +87,69 @@ public sealed class RewindRestorer(
                 break;
         }
 
-        return refused is null && Find(type, key) is { Trashed: true }
+        return refused is null && Find(type, key) is { } moved && InBin(type, moved)
             ? null
             : Refused("Moving it to the recycle bin", refused, before);
     }
 
-    private async Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreAsync<TContent>(
+    // Directly in the bin, not only under something that is.
+    private bool InBin(RewindItemType type, IContentBase item) =>
+        RewindUndoPlanner.IsBin(RewindContentAccess.ParentKey(type, item.ParentId, ids.GetKeyForId));
+
+    private static RewindRestored Failed(string error) => new(error, []);
+
+    private async Task<RewindRestored> RestoreAsync<TContent>(
         IPublishableContentService<TContent> service,
         RewindItemType type,
         Guid key,
         RewindState target,
-        IUser admin)
+        IUser admin,
+        Func<Task<bool>> mayWrite)
         where TContent : class, IPublishableContentBase
     {
         TContent Reload() => service.GetById(key) ?? throw new InvalidOperationException(Gone);
 
         if (service.GetById(key) is not { } item)
         {
-            return (Gone, []);
+            return Failed(Gone);
         }
 
         var varies = item.ContentType.VariesByCulture();
         if (varies != target.CultureNames.Count > 0)
         {
-            return ("Its type has changed whether it varies by language, so it can't be put back.", []);
+            return Failed("Its type has changed whether it varies by language, so it can't be put back.");
         }
 
-        Skip skip = await UnwritableAsync(item, target);
+        var liveTemplate = RewindContentAccess.PublishedTemplate(item, documents.GetVersion);
+        HashSet<string> installed = (await languages.GetAllAsync())
+            .Select(language => language.IsoCode)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Skip skip = Unwritable(item, target, installed, id => entities.Exists(id), liveTemplate);
         // Everything below aims for what can be written.
-        RewindState wanted = RewindUndoPlanner.Without(target, skip.Aliases, skip.Cultures);
-        if (skip.Template)
-        {
-            wanted = wanted with { TemplateId = (item as IContent)?.TemplateId };
-        }
+        RewindState wanted = skip.Templates(
+            RewindUndoPlanner.Without(target, skip.Aliases, skip.Cultures),
+            (item as IContent)?.TemplateId,
+            liveTemplate);
 
         if (!target.Trashed)
         {
             if (await PlaceAsync(type, item, target.ParentKey, admin) is { } error)
             {
-                return (error, []);
+                return Failed(error);
             }
 
             item = Reload();
         }
 
+        if (!await mayWrite())
+        {
+            return new RewindRestored(null, [], Refused: true);
+        }
+
         RewindState now = State(type, item);
         if (wanted.Published && !wanted.Trashed)
         {
-            // The template on the live page isn't part of the state: it went live with the draft's when the two agree.
-            var liveTemplate = item is IContent page
-                && page.Published
-                && page.PublishTemplateId == page.TemplateId
-                && page.TemplateId != wanted.TemplateId;
-            if (!now.PublishedPartEquals(wanted) || liveTemplate)
+            if (!now.PublishedPartEquals(wanted))
             {
                 Write(item, wanted, skip, published: true);
                 var before = eventMessages.Get().Count;
@@ -138,7 +159,7 @@ public sealed class RewindRestorer(
                     admin.Id);
                 if (!result.Success)
                 {
-                    return (Refused("Publishing", result, before), []);
+                    return Failed(Refused("Publishing", result, before));
                 }
 
                 item = Reload();
@@ -149,7 +170,7 @@ public sealed class RewindRestorer(
                 {
                     if (Unpublish(service, item, culture, admin) is { } error)
                     {
-                        return (error, []);
+                        return Failed(error);
                     }
 
                     item = Reload();
@@ -158,7 +179,7 @@ public sealed class RewindRestorer(
         }
         else if (now.Published && !wanted.Published && Unpublish(service, item, "*", admin) is { } error)
         {
-            return (error, []);
+            return Failed(error);
         }
 
         item = Reload();
@@ -177,24 +198,25 @@ public sealed class RewindRestorer(
             OperationResult result = service.Save(item, admin.Id);
             if (!result.Success)
             {
-                return (Refused("Saving", result.Result, before), []);
+                return Failed(Refused("Saving", result.Result, before));
             }
         }
 
-        if (target.Trashed && await TrashAsync(type, key, admin) is { } trashError)
+        // Only the bin itself can be moved into; an item under something that is in it stays where it is.
+        if (target.Trashed && RewindUndoPlanner.IsBin(target.ParentKey) && await TrashAsync(type, key, admin) is { } trashError)
         {
-            return (trashError, []);
+            return Failed(trashError);
         }
 
         RewindState after = State(type, Reload());
         IReadOnlyList<string> missing = RewindUndoPlanner.NotRestored(
-            skip.Template ? target with { TemplateId = after.TemplateId } : target,
+            skip.Templates(target, after.TemplateId, after.PublishedTemplateId),
             after,
             skip.Aliases,
             skip.Cultures);
         if (missing.Count > 0)
         {
-            return ($"Umbraco did not put back {string.Join(" or ", missing)}, so nothing was changed.", []);
+            return Failed($"Umbraco did not put back {string.Join(" or ", missing)}, so nothing was changed.");
         }
 
         // In the bin nothing is published, so the mark says nothing there.
@@ -203,18 +225,18 @@ public sealed class RewindRestorer(
             logger.LogWarning("Rewind put {Type} {Key} back, but its mark for unpublished changes differs.", type, key);
         }
 
-        return (null, skip.Names);
+        return new RewindRestored(null, skip.Names, after);
     }
 
     // Media has no drafts or versions to put back through the services without its files, so only its place is.
-    private async Task<(string? Error, IReadOnlyList<string> SkippedProperties)> RestoreMediaAsync(
+    private async Task<RewindRestored> RestoreMediaAsync(
         Guid key,
         RewindState target,
         IUser admin)
     {
         if (media.GetById(key) is not { } item)
         {
-            return (Gone, []);
+            return Failed(Gone);
         }
 
         var error = target.Trashed
@@ -222,16 +244,16 @@ public sealed class RewindRestorer(
             : await PlaceAsync(RewindItemType.Media, item, target.ParentKey, admin);
         if (error is not null)
         {
-            return (error, []);
+            return Failed(error);
         }
 
         RewindState after = State(RewindItemType.Media, media.GetById(key) ?? throw new InvalidOperationException(Gone));
         if (after.Trashed != target.Trashed || (!target.Trashed && after.ParentKey != target.ParentKey))
         {
-            return ("Umbraco did not put it back where it was, so nothing was changed.", []);
+            return Failed("Umbraco did not put it back where it was, so nothing was changed.");
         }
 
-        return (null, RewindUndoPlanner.ChangedProperties(target, after));
+        return new RewindRestored(null, RewindUndoPlanner.ChangedProperties(target, after), after);
     }
 
     // Under the parent it had, out of the bin when it is there.
@@ -303,21 +325,34 @@ public sealed class RewindRestorer(
     }
 
     /// <summary>What of a target can't be written to the item as its type is now.</summary>
-    private sealed record Skip(HashSet<string> Aliases, HashSet<string> Cultures, bool Template)
+    internal sealed record Skip(HashSet<string> Aliases, HashSet<string> Cultures, bool Template, bool PublishedTemplate)
     {
         public IReadOnlyList<string> Names =>
         [
             .. Aliases.Order(StringComparer.OrdinalIgnoreCase),
             .. Cultures.Order(StringComparer.OrdinalIgnoreCase).Select(culture => $"language {culture}"),
-            .. Template ? ["template"] : Array.Empty<string>(),
+            .. Template || PublishedTemplate ? ["template"] : Array.Empty<string>(),
         ];
+
+        /// <summary><paramref name="state"/> with the given templates in place of those that can't be written.</summary>
+        public RewindState Templates(RewindState state, int? draft, int? published) => state with
+        {
+            TemplateId = Template ? draft : state.TemplateId,
+            PublishedTemplateId = PublishedTemplate ? published : state.PublishedTemplateId,
+        };
     }
 
-    private async Task<Skip> UnwritableAsync(IContentBase item, RewindState target)
+    /// <summary>
+    /// What of <paramref name="target"/> the item can't take: languages that are gone, properties its type no longer has
+    /// or no longer keeps the same way, and templates that don't exist.
+    /// </summary>
+    internal static Skip Unwritable(
+        IContentBase item,
+        RewindState target,
+        IReadOnlySet<string> installed,
+        Func<int, bool> templateExists,
+        int? publishedTemplate = null)
     {
-        HashSet<string> installed = (await languages.GetAllAsync())
-            .Select(language => language.IsoCode)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var cultures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -336,16 +371,18 @@ public sealed class RewindRestorer(
             }
         }
 
-        var template = item is IContent page
-            && target.TemplateId is { } id
-            && id != page.TemplateId
-            && !entities.Exists(id);
+        var page = item as IContent;
+        bool Gone(int? wanted, int? current) => page is not null && wanted is { } id && id != current && !templateExists(id);
 
-        return new Skip(aliases, cultures, template);
+        return new Skip(
+            aliases,
+            cultures,
+            Gone(target.TemplateId, page?.TemplateId),
+            Gone(target.PublishedTemplateId, publishedTemplate));
     }
 
     // Puts either the target's published side or its drafts on the item, as values that aren't stored yet.
-    private static void Write(IContentBase item, RewindState target, Skip skip, bool published)
+    internal static void Write(IContentBase item, RewindState target, Skip skip, bool published)
     {
         if (item is IPublishableContentBase publishable && publishable.ContentType.VariesByCulture())
         {
@@ -373,9 +410,11 @@ public sealed class RewindRestorer(
             item.Name = itemName;
         }
 
-        if (item is IContent page && page.TemplateId != target.TemplateId)
+        // Publishing takes the template the item has, so the published side brings its own.
+        var template = published ? target.PublishedTemplateId : target.TemplateId;
+        if (item is IContent page && page.TemplateId != template)
         {
-            page.TemplateId = target.TemplateId;
+            page.TemplateId = template;
         }
 
         static (string, string?, string?) Slot(string alias, string? culture, string? segment) =>
@@ -434,7 +473,10 @@ public sealed class RewindRestorer(
     };
 
     private RewindState State(RewindItemType type, IContentBase item) =>
-        RewindState.From(item, RewindContentAccess.ParentKey(type, item.ParentId, ids.GetKeyForId));
+        RewindState.From(
+            item,
+            RewindContentAccess.ParentKey(type, item.ParentId, ids.GetKeyForId),
+            RewindContentAccess.PublishedTemplate(item, documents.GetVersion));
 
     // The result and whatever an event handler said while it ran.
     private string Refused(string step, object? result, int messagesBefore)

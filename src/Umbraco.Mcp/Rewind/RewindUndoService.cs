@@ -1,12 +1,13 @@
 using System.Security.Claims;
 using Microsoft.Extensions.Logging;
+using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Models.Membership;
 
 namespace Umbraco.Mcp.Rewind;
 
 /// <summary>
 /// What an undo did with one entry. A skipped entry has a <paramref name="Block"/> and a failed one an
-/// <paramref name="Error"/>; an undone one has an error only when it couldn't be noted as undone.
+/// <paramref name="Error"/>; an undone one has an error only when something failed after the item was put back.
 /// <paramref name="By"/> names who is behind a block.
 /// </summary>
 public sealed record RewindOutcome(
@@ -17,8 +18,11 @@ public sealed record RewindOutcome(
     string? Error,
     IReadOnlyList<string> SkippedProperties);
 
-/// <summary>Whether an entry can be undone now, and what that would do to the live site.</summary>
-public sealed record RewindStatus(RewindChange Change, RewindBlock Block, string? By, RewindLive Live);
+/// <summary>
+/// Whether an entry can be undone now, and what that would do to the live site. An <paramref name="Error"/> means the
+/// item couldn't be looked at.
+/// </summary>
+public sealed record RewindStatus(RewindChange Change, RewindBlock Block, string? By, RewindLive Live, string? Error = null);
 
 /// <summary>What an undo did, entry by entry.</summary>
 public sealed record RewindUndoResult(
@@ -67,11 +71,13 @@ public sealed class RewindUndoService(
         }
 
         IReadOnlyList<RewindChange> changes = repository.GetChanges(sessionId);
-        IReadOnlyDictionary<Guid, RewindCurrent> current = ReadAll(changes);
+        // The items as they are, and as the steps looked at so far would leave them.
+        var stored = new RewindView(content, logger);
+        var ahead = new RewindView(content, logger);
+        var done = new HashSet<Guid>();
+        var others = new RewindOthers(ahead, changes, done, new Dictionary<(RewindItemType, Guid), DateTime>());
+        IReadOnlyDictionary<Guid, RewindCurrent> current = ReadAll(ahead, changes);
 
-        // As if the items that can be put back had been, each before the ones that need it.
-        var restored = new HashSet<Guid>();
-        var leaving = new HashSet<Guid>();
         var statuses = new Dictionary<Guid, RewindStatus>();
         var pending = RewindUndoPlanner.Order(changes, current).ToList();
         bool progressed;
@@ -80,40 +86,28 @@ public sealed class RewindUndoService(
             progressed = false;
             foreach (RewindChange change in pending.ToArray())
             {
-                RewindCurrent? item = current.GetValueOrDefault(change.ItemKey);
-                (RewindBlock block, string? by) = Check(change, item, changes, force: false, restored, leaving);
-                RewindState? target = item is null ? null : RewindUndoPlanner.Target(change);
-                // Only what can be undone, forced or not, changes anything on the site.
-                var possible = block == RewindBlock.None || RewindUndoPlanner.CanForce(block);
-                statuses[change.Id] = new RewindStatus(
-                    change,
-                    block,
-                    by,
-                    possible && item is not null && (target is not null || change.What.HasFlag(RewindWhat.Created))
-                        ? RewindUndoPlanner.Live(target, item)
-                        : RewindLive.None);
+                if (change.UndoneAt is null && ahead.Errors.TryGetValue((change.ItemType, change.ItemKey), out var error))
+                {
+                    statuses[change.Id] = new RewindStatus(change, RewindBlock.None, null, RewindLive.None, error);
+                    pending.Remove(change);
+                    continue;
+                }
+
+                var known = current.ContainsKey(change.ItemKey);
+                RewindCurrent? item = known ? ahead.Get(change.ItemType, change.ItemKey) : null;
+                (RewindBlock block, string? by) = Check(change, item, ahead, others, force: false);
+                statuses[change.Id] = new RewindStatus(change, block, by, Live(change, block, current, stored));
                 if (block == RewindBlock.ParentGone)
                 {
                     continue;
                 }
 
                 pending.Remove(change);
-                if (block != RewindBlock.None || target is null || item is null)
+                if (block == RewindBlock.None && item is not null)
                 {
-                    continue;
-                }
-
-                progressed = true;
-                if (item.State.Trashed && !target.Trashed)
-                {
-                    restored.Add(change.ItemKey);
-                    restored.UnionWith(content.DescendantKeys(change.ItemType, change.ItemKey));
-                }
-
-                if (item.State.ParentKey != target.ParentKey)
-                {
-                    leaving.Add(change.ItemKey);
-                    leaving.UnionWith(content.DescendantKeys(change.ItemType, change.ItemKey));
+                    Foresee(change, item, ahead, others);
+                    done.Add(change.Id);
+                    progressed = true;
                 }
             }
         }
@@ -141,9 +135,16 @@ public sealed class RewindUndoService(
         List<RewindChange> selected = run.Session
             .Where(change => changeIds is null || changeIds.Contains(change.Id))
             .ToList();
+        List<RewindOutcome> unknown = (changeIds ?? [])
+            .Distinct()
+            .Where(id => selected.All(change => change.Id != id))
+            .Select(id => new RewindOutcome(
+                id, string.Empty, RewindBlock.None, null, "This change isn't part of the session.", []))
+            .ToList();
 
         var outcomes = new Dictionary<Guid, RewindOutcome>();
-        var pending = RewindUndoPlanner.Order(selected, ReadAll(selected)).ToList();
+        var view = new RewindView(content, logger);
+        var pending = RewindUndoPlanner.Order(selected, ReadAll(view, selected)).ToList();
         bool progressed;
         do
         {
@@ -165,7 +166,7 @@ public sealed class RewindUndoService(
         }
         while (progressed && pending.Count > 0);
 
-        List<RewindOutcome> all = selected.Select(change => outcomes[change.Id]).ToList();
+        List<RewindOutcome> all = selected.Select(change => outcomes[change.Id]).Concat(unknown).ToList();
         return new RewindUndoResult(
             all.Where(outcome => run.Undone.Contains(outcome.ChangeId)).ToList(),
             all.Where(outcome => outcome.Block != RewindBlock.None).ToList(),
@@ -210,77 +211,151 @@ public sealed class RewindUndoService(
             return Skipped(change, settled, settled == RewindBlock.AlreadyUndone ? change.UndoneBy : null);
         }
 
+        // Set once the transaction has nothing left to do but commit.
+        var completed = false;
+        var wrote = false;
+        RewindState? left = null;
+        IReadOnlyList<string> skipped = [];
         try
         {
-            using IRewindItemScope scope = content.Lock(change.ItemType);
-
-            RewindCurrent? current = content.Read(change.ItemType, [change.ItemKey]).GetValueOrDefault(change.ItemKey);
-            (RewindBlock block, string? by) = Check(change, current, run.Session, run.Force, null, null);
-            if (block != RewindBlock.None || current is null)
+            using (IRewindItemScope scope = content.Lock(change.ItemType))
             {
-                scope.Complete();
-                return Skipped(change, block, by);
+                var view = new RewindView(content, logger);
+                RewindCurrent? current = view.Get(change.ItemType, change.ItemKey);
+                if (view.Errors.TryGetValue((change.ItemType, change.ItemKey), out var unreadable))
+                {
+                    return Failed(change, unreadable);
+                }
+
+                var others = new RewindOthers(view, run.Session, run.Undone, run.UpdatedBefore);
+                (RewindBlock block, string? by) = Check(change, current, view, others, run.Force);
+                if (block != RewindBlock.None || current is null)
+                {
+                    scope.Complete();
+                    return Skipped(change, block, by);
+                }
+
+                // A created item that is in the bin already needs no write.
+                var created = change.What.HasFlag(RewindWhat.Created);
+                var write = !(created && others.InBin(change, current));
+                RewindState? target = RewindUndoPlanner.Target(change);
+                if (write && !await permissions.AllowedAsync(
+                    run.Principal, run.Admin, change, current, target, RewindStage.BeforePlacing))
+                {
+                    scope.Complete();
+                    return Skipped(change, RewindBlock.NoPermission, null);
+                }
+
+                if (!run.Closed)
+                {
+                    scope.Complete();
+                    return null;
+                }
+
+                if (write && (target is null
+                    || target.ParentKey != current.State.ParentKey
+                    || target.Trashed != current.State.Trashed))
+                {
+                    Remember(run, view, change, current);
+                }
+
+                string? error = null;
+                if (write && created)
+                {
+                    error = await content.TrashAsync(change.ItemType, change.ItemKey, run.Admin);
+                }
+                else if (write)
+                {
+                    RewindRestored restored = await content.RestoreAsync(
+                        change.ItemType,
+                        change.ItemKey,
+                        target!,
+                        run.Admin,
+                        () => permissions.AllowedAsync(
+                            run.Principal, run.Admin, change, current, target, RewindStage.AfterPlacing));
+                    if (restored.Refused)
+                    {
+                        // Leaving the scope incomplete takes back the move.
+                        return Skipped(change, RewindBlock.NoPermission, null);
+                    }
+
+                    (error, skipped, left) = (restored.Error, restored.SkippedProperties, restored.Left);
+                }
+
+                if (error is not null)
+                {
+                    return Failed(change, error);
+                }
+
+                if (!scope.Complete())
+                {
+                    return Failed(change, "Umbraco rolled the change back. The log says why.");
+                }
+
+                completed = true;
+                wrote = write;
             }
 
-            // A created item that is in the bin already needs no write.
-            var created = change.What.HasFlag(RewindWhat.Created);
-            var write = !(created && current.State.Trashed);
-            RewindState? target = RewindUndoPlanner.Target(change);
-            if (write && !await permissions.AllowedAsync(run.Principal, change, current, target))
-            {
-                scope.Complete();
-                return Skipped(change, RewindBlock.NoPermission, null);
-            }
-
-            if (!run.Closed)
-            {
-                scope.Complete();
-                return null;
-            }
-
-            string? error = null;
-            IReadOnlyList<string> skipped = [];
-            if (write && created)
-            {
-                error = await content.TrashAsync(change.ItemType, change.ItemKey, run.Admin);
-            }
-            else if (write)
-            {
-                (error, skipped) = await content.RestoreAsync(change.ItemType, change.ItemKey, target!, run.Admin);
-            }
-
-            if (error is not null)
-            {
-                return Failed(change, error);
-            }
-
-            if (!scope.Complete())
-            {
-                return Failed(change, "Umbraco rolled the change back. The log says why.");
-            }
-
+            // Only now is it committed.
             run.Undone.Add(change.Id);
             return new RewindOutcome(change.Id, change.Name, RewindBlock.None, null, null, skipped);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Rewind could not undo the change to {Type} {Key}.", change.ItemType, change.ItemKey);
+            if (completed && (!wrote || Landed(change, left)))
+            {
+                run.Undone.Add(change.Id);
+                return new RewindOutcome(
+                    change.Id,
+                    change.Name,
+                    RewindBlock.None,
+                    null,
+                    $"The item was undone, but then this failed: {ex.Message}",
+                    skipped);
+            }
+
             return Failed(change, ex.Message);
         }
     }
 
-    // The planner's answer for one item. In a simulation, restored and leaving stand for what earlier steps would do.
-    private (RewindBlock Block, string? By) Check(
+    // Whether the item is as the completed scope left it, null for moved to the bin, for when ending the scope failed.
+    private bool Landed(RewindChange change, RewindState? left)
+    {
+        if (new RewindView(content, logger).Get(change.ItemType, change.ItemKey) is not { } now)
+        {
+            return false;
+        }
+
+        var none = new HashSet<string>();
+        return left is null
+            ? RewindUndoPlanner.IsBin(now.State.ParentKey)
+            : RewindUndoPlanner.NotRestored(left, now.State, none, none).Count == 0;
+    }
+
+    // A move writes everything below the item too, so when they were last written is kept from before it.
+    private static void Remember(Run run, RewindView view, RewindChange change, RewindCurrent current)
+    {
+        run.UpdatedBefore.TryAdd((change.ItemType, change.ItemKey), current.UpdatedAt);
+        IReadOnlyList<Guid> below = view.Descendants(change.ItemType, change.ItemKey);
+        foreach ((Guid key, RewindCurrent item) in view.Read(change.ItemType, below))
+        {
+            run.UpdatedBefore.TryAdd((change.ItemType, key), item.UpdatedAt);
+        }
+    }
+
+    // The planner's answer for one item.
+    private static (RewindBlock Block, string? By) Check(
         RewindChange change,
         RewindCurrent? current,
-        IReadOnlyList<RewindChange> session,
-        bool force,
-        IReadOnlySet<Guid>? restored,
-        IReadOnlySet<Guid>? leaving)
+        RewindView view,
+        RewindOthers others,
+        bool force)
     {
-        (bool holds, string? holder) = HoldsOthersItems(change, current, session, leaving);
-        var parentAvailable = current is null || ParentAvailable(change, current, restored);
-        RewindBlock block = RewindUndoPlanner.Check(change, current, holds, parentAvailable);
+        (bool holds, string? holder) = others.Held(change, current);
+        var parentAvailable = current is null || ParentAvailable(change, current, view);
+        var inBin = current is not null && change.What.HasFlag(RewindWhat.Created) && others.InBin(change, current);
+        RewindBlock block = RewindUndoPlanner.Check(change, current, holds, parentAvailable, inBin);
 
         if (force && RewindUndoPlanner.CanForce(block))
         {
@@ -289,7 +364,8 @@ public sealed class RewindUndoService(
                 change with { EditedInBetweenBy = null, Fingerprint = current!.State.Fingerprint() },
                 current,
                 holds,
-                parentAvailable);
+                parentAvailable,
+                inBin);
         }
 
         var by = block switch
@@ -304,7 +380,7 @@ public sealed class RewindUndoService(
         return (block, by);
     }
 
-    private bool ParentAvailable(RewindChange change, RewindCurrent current, IReadOnlySet<Guid>? restored)
+    private static bool ParentAvailable(RewindChange change, RewindCurrent current, RewindView view)
     {
         if (RewindUndoPlanner.Target(change) is not { } target)
         {
@@ -314,72 +390,97 @@ public sealed class RewindUndoService(
         // Only the bin itself can be moved to; an item can stay where it already is inside it.
         if (target.Trashed)
         {
-            return RewindUndoPlanner.IsBin(target.ParentKey) || target.ParentKey == current.State.ParentKey;
+            return RewindUndoPlanner.IsBin(target.ParentKey)
+                || (target.ParentKey == current.State.ParentKey && current.State.Trashed);
         }
 
-        return content.ParentAvailable(change.ItemType, target.ParentKey)
-            || (target.ParentKey is { } parent && restored?.Contains(parent) == true);
+        return view.ParentAvailable(change.ItemType, target.ParentKey);
     }
 
-    // Whether moving an item to the bin would take along something others have made or edited. That is so for an item
-    // the session created, and for one it took out of the bin: there, what came out with it goes back with it.
-    private (bool Holds, string? By) HoldsOthersItems(
+    // What undoing only this entry would do to the site as it is.
+    private static RewindLive Live(
         RewindChange change,
-        RewindCurrent? current,
-        IReadOnlyList<RewindChange> session,
-        IReadOnlySet<Guid>? leaving)
+        RewindBlock block,
+        IReadOnlyDictionary<Guid, RewindCurrent> current,
+        RewindView stored)
     {
-        var created = change.What.HasFlag(RewindWhat.Created);
-        if (current is null or { State.Trashed: true }
-            || !RewindUndoPlanner.Supported(change.ItemType)
-            || !(created || RewindUndoPlanner.Target(change) is { Trashed: true }))
+        // Only what can be undone, forced or not, changes anything on the site.
+        if ((block != RewindBlock.None && !RewindUndoPlanner.CanForce(block))
+            || !current.TryGetValue(change.ItemKey, out RewindCurrent? now))
         {
-            return (false, null);
+            return RewindLive.None;
         }
 
-        Guid[] below = content.DescendantKeys(change.ItemType, change.ItemKey)
-            .Where(key => leaving?.Contains(key) != true)
-            .ToArray();
-        if (below.Length == 0)
-        {
-            return (false, null);
-        }
-
-        Dictionary<Guid, RewindChange> ours = session
-            .Where(entry => entry.ItemType == change.ItemType
-                && (!created || entry.What.HasFlag(RewindWhat.Created))
-                && entry.UndoneAt is null)
-            .ToDictionary(entry => entry.ItemKey);
-        IReadOnlyDictionary<Guid, RewindCurrent> items = content.Read(change.ItemType, below);
-        foreach (Guid key in below)
-        {
-            RewindCurrent? item = items.GetValueOrDefault(key);
-            if (!ours.TryGetValue(key, out RewindChange? entry))
-            {
-                // Under a created item nothing else belongs; what came out of the bin was last written before that.
-                if (created || item?.UpdatedAt > change.FirstAt)
-                {
-                    return (true, item?.WriterName);
-                }
-            }
-            else if (entry.EditedInBetweenBy is { } between)
-            {
-                return (true, between);
-            }
-            else if (item is not null && entry.Fingerprint != item.State.Fingerprint())
-            {
-                return (true, item.WriterName);
-            }
-        }
-
-        return (false, null);
+        RewindState? target = RewindUndoPlanner.Target(change);
+        return target is null && !change.What.HasFlag(RewindWhat.Created)
+            ? RewindLive.None
+            : RewindUndoPlanner.Live(
+                target,
+                now,
+                stored.Reach(change.ItemType, now.State.ParentKey),
+                target is null ? null : stored.Reach(change.ItemType, target.ParentKey));
     }
 
-    private IReadOnlyDictionary<Guid, RewindCurrent> ReadAll(IReadOnlyCollection<RewindChange> changes) =>
+    // Leaves the view as undoing the entry would, for the entries looked at after it.
+    private static void Foresee(RewindChange change, RewindCurrent item, RewindView view, RewindOthers others)
+    {
+        RewindState state;
+        if (change.What.HasFlag(RewindWhat.Created))
+        {
+            if (others.InBin(change, item))
+            {
+                return;
+            }
+
+            state = item.State with { Trashed = true, ParentKey = Bin(change.ItemType) };
+        }
+        else if (RewindUndoPlanner.Target(change) is { } target)
+        {
+            // A media item's values aren't restored.
+            state = change.ItemType == RewindItemType.Media
+                ? item.State with { ParentKey = target.ParentKey, Trashed = target.Trashed }
+                : target;
+        }
+        else
+        {
+            return;
+        }
+
+        var publishes = state is { Published: true, Trashed: false }
+            && (item.State.Trashed || !state.PublishedPartEquals(item.State));
+        IReadOnlyList<Guid> below = view.Descendants(change.ItemType, change.ItemKey);
+        view.Set(change.ItemType, change.ItemKey, item with
+        {
+            State = state,
+            // Published now, so after anything the session did.
+            PublishedAt = publishes
+                ? RewindUndoPlanner.PublishedLanguages(state)
+                    .ToDictionary(culture => culture, _ => DateTime.MaxValue, StringComparer.OrdinalIgnoreCase)
+                : item.PublishedAt,
+        });
+        if (item.State.Trashed == state.Trashed)
+        {
+            return;
+        }
+
+        foreach ((Guid key, RewindCurrent child) in view.Read(change.ItemType, below))
+        {
+            view.Set(change.ItemType, key, child with { State = child.State with { Trashed = state.Trashed } });
+        }
+    }
+
+    private static Guid Bin(RewindItemType type) => type switch
+    {
+        RewindItemType.Media => Constants.System.RecycleBinMediaKey,
+        RewindItemType.Element => Constants.System.RecycleBinElementKey,
+        _ => Constants.System.RecycleBinContentKey,
+    };
+
+    private static Dictionary<Guid, RewindCurrent> ReadAll(RewindView view, IReadOnlyCollection<RewindChange> changes) =>
         changes
             .Where(change => RewindUndoPlanner.Supported(change.ItemType))
             .GroupBy(change => change.ItemType)
-            .SelectMany(type => content.Read(type.Key, type.Select(change => change.ItemKey).Distinct().ToArray()))
+            .SelectMany(type => view.Read(type.Key, type.Select(change => change.ItemKey).Distinct().ToArray()))
             .ToDictionary(item => item.Key, item => item.Value);
 
     private static RewindOutcome Skipped(RewindChange change, RewindBlock block, string? by) =>
@@ -397,5 +498,8 @@ public sealed class RewindUndoService(
 
         /// <summary>The ids of the entries undone so far.</summary>
         public HashSet<Guid> Undone { get; } = [];
+
+        /// <summary>When items moved by this call were last written before it.</summary>
+        public Dictionary<(RewindItemType Type, Guid Key), DateTime> UpdatedBefore { get; } = new();
     }
 }

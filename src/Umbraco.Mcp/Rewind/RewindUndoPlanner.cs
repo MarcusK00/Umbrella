@@ -37,14 +37,16 @@ public static class RewindUndoPlanner
 
     /// <summary>
     /// What stands in the way of undoing this entry, apart from permissions. <paramref name="current"/> is the item as it
-    /// is, null when it doesn't exist. <paramref name="holdsOthersItems"/> is for an item that goes to the bin, and
-    /// <paramref name="parentAvailable"/> says whether the item can go back where it was.
+    /// is, null when it doesn't exist. <paramref name="holdsOthersItems"/> says the undo would take others' items along,
+    /// <paramref name="parentAvailable"/> whether the item can go back where it was, and <paramref name="inBin"/> that a
+    /// created item needs no write, as it is in the bin already with an item the session created.
     /// </summary>
     public static RewindBlock Check(
         RewindChange change,
         RewindCurrent? current,
         bool holdsOthersItems,
-        bool parentAvailable)
+        bool parentAvailable,
+        bool inBin = false)
     {
         if (change.UndoneAt is not null)
         {
@@ -82,7 +84,7 @@ public static class RewindUndoPlanner
         }
 
         // Undoing a creation puts the item in the bin, where it is: nothing is written, so nothing is overwritten.
-        if (created && current!.State.Trashed)
+        if (created && (inBin || IsBin(current!.State.ParentKey)))
         {
             return RewindBlock.None;
         }
@@ -105,7 +107,10 @@ public static class RewindUndoPlanner
 
     /// <summary>
     /// The order to undo in: first what was moved or trashed, each after the parent it goes back to, then the other
-    /// changes, and last what the session created, parents first, so that their children go with them.
+    /// changes. What takes an item, or a language of it, offline follows, the deepest first: Umbraco publishes nothing
+    /// under a page that isn't published, so what has to be published again goes before. Then what the session created,
+    /// parents first, so that their children go with them. What goes back into the bin comes last, so that everything
+    /// below it is settled: the deepest first, and after them what stays where it is in the bin.
     /// </summary>
     public static IReadOnlyList<RewindChange> Order(
         IEnumerable<RewindChange> changes,
@@ -133,37 +138,77 @@ public static class RewindUndoPlanner
             return seen.Count - 1;
         }
 
-        int Group(RewindChange change) =>
-            change.What.HasFlag(RewindWhat.Created) ? 2
-            : (change.What & (RewindWhat.Moved | RewindWhat.Trashed)) != 0 ? 0
-            : 1;
+        int Level(RewindChange change) => current.GetValueOrDefault(change.ItemKey)?.Level ?? 0;
+
+        int Group(RewindChange change)
+        {
+            if (change.What.HasFlag(RewindWhat.Created))
+            {
+                return 3;
+            }
+
+            RewindState? target = Target(change);
+            RewindState? now = current.GetValueOrDefault(change.ItemKey)?.State;
+            if (target is { Trashed: true })
+            {
+                return now is not null && now.ParentKey != target.ParentKey ? 4 : 5;
+            }
+
+            if (target is not null
+                && now is { Trashed: false }
+                && !PublishedLanguages(now).IsSubsetOf(PublishedLanguages(target)))
+            {
+                return 2;
+            }
+
+            return (change.What & (RewindWhat.Moved | RewindWhat.Trashed)) != 0 ? 0 : 1;
+        }
 
         return all
             .OrderBy(Group)
-            .ThenBy(Depth)
-            .ThenBy(change => current.GetValueOrDefault(change.ItemKey)?.Level ?? 0)
+            .ThenBy(change => Group(change) is 2 or 4 ? -Level(change) : Depth(change))
+            .ThenBy(Level)
             .ThenBy(change => change.FirstAt)
             .ToList();
     }
 
     /// <summary>
     /// What going from <paramref name="current"/> to <paramref name="target"/> (null: into the bin) does to what
-    /// visitors see.
+    /// visitors see of the item. The reaches are the languages in which the two places can be visited, null for all.
     /// </summary>
-    public static RewindLive Live(RewindState? target, RewindCurrent current)
+    public static RewindLive Live(
+        RewindState? target,
+        RewindCurrent current,
+        IReadOnlySet<string>? reachNow = null,
+        IReadOnlySet<string>? reachThen = null)
     {
-        // Published and not in the bin; per language, and one entry for an item that doesn't vary.
-        static HashSet<string> Visible(RewindState? state) => state is { Published: true, Trashed: false }
-            ? new HashSet<string>(
-                state.PublishedCultureNames.Count > 0 ? state.PublishedCultureNames.Keys : [string.Empty],
-                StringComparer.OrdinalIgnoreCase)
-            : [];
-
-        HashSet<string> after = Visible(target), before = Visible(current.State);
+        HashSet<string> after = Visible(target, reachThen), before = Visible(current.State, reachNow);
 
         return !after.IsSubsetOf(before) ? RewindLive.GoesLive
             : !before.IsSubsetOf(after) ? RewindLive.GoesOffline
             : RewindLive.None;
+    }
+
+    /// <summary>The languages the item is published in; the empty code for a published item that doesn't vary.</summary>
+    internal static HashSet<string> PublishedLanguages(RewindState? state) => state is { Published: true }
+        ? new HashSet<string>(
+            state.PublishedCultureNames.Count > 0 ? state.PublishedCultureNames.Keys : [string.Empty],
+            StringComparer.OrdinalIgnoreCase)
+        : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The languages visitors see the item in: published, not in the bin, and reachable through everything above it.
+    /// </summary>
+    internal static HashSet<string> Visible(RewindState? state, IReadOnlySet<string>? reach)
+    {
+        HashSet<string> visible = PublishedLanguages(state is { Trashed: true } ? null : state);
+        if (reach is not null)
+        {
+            // An item that doesn't vary shows wherever its parents show at all.
+            visible.RemoveWhere(culture => culture.Length == 0 ? reach.Count == 0 : !reach.Contains(culture));
+        }
+
+        return visible;
     }
 
     /// <summary>
@@ -180,7 +225,7 @@ public static class RewindUndoPlanner
         RewindState actual = WithExpectedNames(Without(after, skippedAliases, skippedCultures), expected);
         var missing = new List<string>();
 
-        if (actual.Trashed != expected.Trashed || (!expected.Trashed && actual.ParentKey != expected.ParentKey))
+        if (actual.Trashed != expected.Trashed || actual.ParentKey != expected.ParentKey)
         {
             missing.Add("its place in the tree");
         }
