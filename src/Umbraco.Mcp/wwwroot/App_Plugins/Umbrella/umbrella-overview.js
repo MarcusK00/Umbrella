@@ -201,6 +201,10 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this.dispatchEvent(new CustomEvent("umbrella-edit-permissions", { detail: { key, productId }, bubbles: true, composed: true }));
   }
 
+  #showSessions(key) {
+    this.dispatchEvent(new CustomEvent("umbrella-show-sessions", { detail: { key }, bubbles: true, composed: true }));
+  }
+
   #renderStatus() {
     const { findings } = this._data;
     const apiUsers = this.#connectedUsers();
@@ -392,6 +396,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
             .busy=${this._busy}
             .canManageUsers=${canManageUsers === true}
             @edit-permissions=${(e) => this.#editPermissions(e.detail.key)}
+            @sessions=${(e) => this.#showSessions(e.detail.key)}
             @info=${(e) => this.#showInfo(e.detail.key)}
             @new-secret=${(e) => this.#newSecret(e.detail.key)}
             @toggle-disabled=${(e) => this.#toggleDisabled(e.detail.key)}

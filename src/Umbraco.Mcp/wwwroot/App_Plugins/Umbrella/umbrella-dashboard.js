@@ -3,13 +3,15 @@ import { UmbLitElement } from "@umbraco-cms/backoffice/lit-element";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import "./umbrella-overview.js";
 import "./umbrella-tool-groups.js";
+import "./umbrella-sessions.js";
 
 const VIEWS = [
   { id: "overview", label: "Overview", icon: "icon-grid" },
   { id: "tool-groups", label: "Tool Permissions", icon: "icon-lock" },
+  { id: "sessions", label: "Sessions", icon: "icon-history" },
 ];
 
-/** Settings → Umbrella: minimal view switcher between Overview and Tool Permissions. */
+/** Settings → Umbrella: minimal view switcher between Overview, Tool Permissions and Sessions. */
 export class UmbrellaDashboardElement extends UmbLitElement {
   static properties = {
     _tab: { state: true },
@@ -20,7 +22,7 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     this._tab = "overview";
   }
 
-  async #show(tab) {
+  async #show(tab, { reload = true } = {}) {
     if (tab === this._tab) return;
     // Leaving Tool Permissions with unsaved changes asks first.
     if (this._tab === "tool-groups" && (await this.shadowRoot?.querySelector("umbrella-tool-groups")?.confirmLeave()) === false) {
@@ -30,6 +32,8 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     this.updateComplete.then(this.#measureLayout);
     // Settings changed on Tool Permissions show in the Overview's MCP Users table.
     if (tab === "overview") this.shadowRoot?.querySelector("umbrella-overview")?.reload();
+    // New sessions since the last visit.
+    if (tab === "sessions" && reload) this.shadowRoot?.querySelector("umbrella-sessions")?.reload();
   }
 
   /**
@@ -100,6 +104,15 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     toolGroups?.focusEditor();
   }
 
+  /** The Overview's "Sessions": open the Sessions tab with that API user's sessions. */
+  async #showSessions(e) {
+    // selectUser loads by itself.
+    await this.#show("sessions", { reload: false });
+    const sessions = this.shadowRoot?.querySelector("umbrella-sessions");
+    sessions?.selectUser(e.detail.key);
+    sessions?.focusList();
+  }
+
   render() {
     return html`
       <div class="subnav ${this._tab === "tool-groups" ? "is-tool-groups" : ""}" role="navigation" aria-label="Umbrella views">
@@ -118,8 +131,13 @@ export class UmbrellaDashboardElement extends UmbLitElement {
           })}
         </div>
       </div>
-      <umbrella-overview ?hidden=${this._tab !== "overview"} @umbrella-edit-permissions=${this.#editPermissions}></umbrella-overview>
+      <umbrella-overview
+        ?hidden=${this._tab !== "overview"}
+        @umbrella-edit-permissions=${this.#editPermissions}
+        @umbrella-show-sessions=${this.#showSessions}
+      ></umbrella-overview>
       <umbrella-tool-groups ?hidden=${this._tab !== "tool-groups"}></umbrella-tool-groups>
+      <umbrella-sessions ?hidden=${this._tab !== "sessions"}></umbrella-sessions>
     `;
   }
 
@@ -169,13 +187,15 @@ export class UmbrellaDashboardElement extends UmbLitElement {
         border-radius: var(--uui-border-radius);
         box-shadow: var(--uui-shadow-depth-1);
       }
+      /* Icon above label: three buttons then fit the 18rem of Tool Permissions' sidebar. */
       .seg-btn {
-        flex: 1;
-        justify-content: center;
+        flex: 1 1 auto;
         display: inline-flex;
+        flex-direction: column;
+        justify-content: center;
         align-items: center;
-        gap: var(--uui-size-space-2);
-        padding: var(--uui-size-space-2) var(--uui-size-space-3);
+        gap: 4px;
+        padding: var(--uui-size-space-2);
         border: 0;
         border-radius: calc(var(--uui-border-radius) - 1px);
         background: transparent;

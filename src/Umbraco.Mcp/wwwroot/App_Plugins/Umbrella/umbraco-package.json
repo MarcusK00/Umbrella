@@ -33,6 +33,12 @@
       "alias": "Umbrella.Modal.Connect",
       "name": "Umbrella client setup",
       "element": "/App_Plugins/Umbrella/umbrella-connect-modal.js"
+    },
+    {
+      "type": "modal",
+      "alias": "Umbrella.Modal.SessionCompare",
+      "name": "Umbrella session compare",
+      "element": "/App_Plugins/Umbrella/umbrella-session-compare-modal.js"
     }
   ]
 }

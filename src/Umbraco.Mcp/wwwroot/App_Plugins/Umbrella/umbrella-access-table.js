@@ -15,7 +15,8 @@ const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
  * shows "Disabled" the same way, greyed out. Clicking a row (or its chevron) slides open a bar under it with the user's actions; one row is
  * open at a time. Details live in the Info modal.
  *
- * Events (bubbling): `edit-permissions` { key }, `info`, `new-secret`, `toggle-disabled` and `forget`, each { key }.
+ * Events (bubbling): `edit-permissions` { key }, `sessions`, `info`, `new-secret`, `toggle-disabled` and `forget`, each
+ * { key }.
  */
 export class UmbrellaAccessTableElement extends UmbLitElement {
   static properties = {
@@ -145,6 +146,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
       <div class="bar-group">
         ${u.state === "disabled" ? nothing : button("edit-permissions", "Edit permissions", "icon-edit", { look: "primary" })}
         ${this.canManageUsers ? button("new-secret", "New secret", "icon-sync", { disabled: this.busy }) : nothing}
+        ${button("sessions", "Sessions", "icon-history")}
         ${button("info", "Info", "icon-info")}
       </div>
       <span class="bar-divider" aria-hidden="true"></span>
