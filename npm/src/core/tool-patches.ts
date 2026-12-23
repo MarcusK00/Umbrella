@@ -8,6 +8,7 @@ export interface ToolPatchContext {
   createApiClient: () => unknown;
   /** The top-level input field names of the tool, after the input patches. */
   inputKeys: readonly string[];
+  inputSchema?: ZodRawShape;
 }
 
 /**
@@ -63,7 +64,7 @@ export function applyToolPatches(
     if (patch.description) description = patch.description(description);
     if (patch.inputSchema && inputSchema) inputSchema = patch.inputSchema(inputSchema);
   }
-  const ctx: ToolPatchContext = { createApiClient, inputKeys: Object.keys(inputSchema ?? {}) };
+  const ctx: ToolPatchContext = { createApiClient, inputSchema, inputKeys: Object.keys(inputSchema ?? {}) };
   for (const patch of patches) {
     if (patch.handler) handler = patch.handler(handler, ctx);
   }

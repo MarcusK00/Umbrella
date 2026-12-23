@@ -31,6 +31,7 @@ Then run `/plugin configure umbrella@umbrella` in Claude Code to add the client 
 - [Tool permissions](#tool-permissions)
 - [Marking on the site](#marking-on-the-site)
 - [Sessions and undo](#sessions-and-undo)
+- [Recipes](#recipes)
 - [Health checks](#health-checks)
 - [Troubleshooting](#troubleshooting)
 - [Compatibility](#compatibility)
@@ -373,6 +374,19 @@ To keep them for a shorter time, lower `Umbraco:Mcp:Rewind:RetentionDays`. To sw
 - There is no warning when somebody changed an item after the session and then put the AI's exact version back.
 - When several people edited an item during a session, only one of them is named.
 - A large session takes some seconds to open.
+
+## Recipes
+
+Ask your AI to build a landing page or turn a hardcoded section into editable content. The server points it to `get-recipe`. Ask for a list to see which of the 21 recipes fit your connected API user's tools.
+
+- **Build and edit** pages, forms, blocks, page types, translations, bulk edits, moves and retirements. Make existing sections editable or reusable.
+- **Design** from a screenshot, match another section, polish a design or fix a responsive layout.
+- **Connect and check** a user journey, approval flow or A/B test. Assess impact, diagnose a broken page and verify the result.
+- **Understand the site and handle a visual mark** when using Marking.
+
+Recipes work together. For example, `get-recipe` with `{"name":"build-from-screenshot","also":["make-a-block","form-on-a-page"]}` combines impact assessment, design matching, block creation, form setup and verification. The server removes duplicates and leaves out optional steps whose tools are unavailable. The AI decides which steps apply to your request.
+
+When Marking is available, the first `wait-for-mark` automatically prepares `handle-a-mark` if the connection can read documents. The AI receives the overview once, before the first wish or during an earlier empty wait. Slow or unavailable lookups can leave the overview incomplete or missing. Ask for `understand-site` to refresh it. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
 
 ## Health checks
 

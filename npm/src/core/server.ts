@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   CAPTURE_RAW_HTTP_RESPONSE,
   SERVER_INFORMATION_PATH,
@@ -24,6 +24,10 @@ import { createPictureStore } from "./mark-pictures.js";
 import { MARKING_INSTRUCTIONS, MARKING_TOOL_NAMES, defaultMarkRequest, registerMarkingTools, siteMarking } from "./marking.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { parseForcedModules, selectModules } from "./module-selection.js";
+import { RecipeServer } from "./recipe-server.js";
+import { siteReads } from "./recipe-site.js";
+import type { ToolHandler } from "./tool-patches.js";
+import { RECIPE_TOOL_NAME, registerRecipeTool } from "./recipes.js";
 import { buildRoutingInstructions, buildToolNameIndex } from "./routing.js";
 import { checkPackageInstalled, checkPackageMajor, checkSingleSdk } from "./sdk-instance.js";
 import { withSessionHeaders } from "./session-headers.js";
@@ -150,7 +154,7 @@ export async function startServer(options: {
   }
 
   const marking = siteMarking(capabilities);
-  const server = new McpServer(
+  const server = new RecipeServer(
     { name: "Umbrella MCP", version },
     { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage, ...(marking ? [MARKING_INSTRUCTIONS] : [])]) },
   );
@@ -210,13 +214,18 @@ export async function startServer(options: {
     })),
     offered,
   };
+  ctx.registered.set(RECIPE_TOOL_NAME, "core");
+  const reads = new Map<string, ToolHandler>();
   const registeredTools: Array<{ moduleId: string; collectionName: string; name: string; config: PreparedTool["config"] }> = [];
   for (const { state, loaded, filter, options } of selected) {
     const { module } = state.decision;
     try {
       const result = registerModuleTools(ctx, module, loaded, filter, {
         ...options,
-        onRegister: (entry) => registeredTools.push({ moduleId: module.id, ...entry }),
+        onRegister: ({ handler, ...entry }) => {
+          registeredTools.push({ moduleId: module.id, ...entry });
+          if (siteReads.includes(entry.name) && entry.config.annotations.readOnlyHint) reads.set(entry.name, handler);
+        },
       });
       state.toolCount = result.registered;
       state.destructiveRemoved = result.destructiveRemoved;
@@ -261,6 +270,7 @@ export async function startServer(options: {
     removedEnvVars: removedCollectionEnvVars(env),
     apiUserName: typeof apiUserName === "string" && apiUserName.length > 0 ? apiUserName : null,
   };
+  server.prepareMarking = registerRecipeTool(server, ctx.registered, reads);
   registerHealthTool(server, () => healthState);
   if (marking) {
     const pictures = createPictureStore();
