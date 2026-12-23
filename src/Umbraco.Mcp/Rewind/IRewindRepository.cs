@@ -1,0 +1,50 @@
+namespace Umbraco.Mcp.Rewind;
+
+/// <summary>Where Rewind's sessions and changes are stored. Times go in and come out as UTC.</summary>
+public interface IRewindRepository
+{
+    /// <summary>
+    /// Whether the tables exist, so the other members can be used: false until the package migration has run, and whenever
+    /// the database can't be asked. Never throws.
+    /// </summary>
+    bool IsReady { get; }
+
+    /// <summary>The session with this id, or null.</summary>
+    RewindSession? GetSession(Guid id);
+
+    /// <summary>
+    /// The user's session with the newest last change, closed ones included, or null. With <paramref name="anyClient"/> the
+    /// client session id is ignored; otherwise null only matches sessions without one.
+    /// </summary>
+    RewindSession? FindLatestSession(Guid userKey, Guid? clientSessionId, bool anyClient);
+
+    /// <summary>Inserts the session, or updates the one with its id.</summary>
+    void SaveSession(RewindSession session);
+
+    /// <summary>The session's change for this item, or null.</summary>
+    RewindChange? FindChange(Guid sessionId, RewindItemType type, Guid itemKey);
+
+    /// <summary>The session's changes, oldest first.</summary>
+    IReadOnlyList<RewindChange> GetChanges(Guid sessionId);
+
+    /// <summary>
+    /// Inserts the change, or updates the one with its id. Throws when it would be the session's second change for the
+    /// same item.
+    /// </summary>
+    void SaveChange(RewindChange change);
+
+    /// <summary>
+    /// One page of sessions, newest last change first, each with its number of changes, and the number of sessions there
+    /// are. A null <paramref name="userKey"/> means every user's.
+    /// </summary>
+    (IReadOnlyList<(RewindSession Session, int Changes)> Items, int Total) GetSessions(int skip, int take, Guid? userKey);
+
+    /// <summary>
+    /// For an item that is deleted for good: drops every session's snapshot of it, so no copy of its content stays behind,
+    /// and marks those changes <see cref="RewindWhat.Deleted"/>.
+    /// </summary>
+    void ForgetItem(RewindItemType type, Guid itemKey);
+
+    /// <summary>Removes the sessions whose last change is before the cutoff, with their changes; returns how many sessions.</summary>
+    int DeleteOlderThan(DateTime cutoffUtc);
+}

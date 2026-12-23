@@ -6,6 +6,7 @@ using Umbraco.Mcp.ApiUser;
 using Umbraco.Mcp.Client;
 using Umbraco.Mcp.Connections;
 using Umbraco.Mcp.Detection;
+using Umbraco.Mcp.Rewind;
 using Umbraco.Mcp.ToolSettings;
 
 namespace Umbraco.Mcp.Tests;
@@ -231,6 +232,91 @@ internal sealed class FakeApiUserDirectory(params McpApiUserInfo[] users) : IMcp
             : throw Throws;
 
     public Task<McpApiUserInfo?> GetAsync(Guid key) => Task.FromResult(users.FirstOrDefault(u => u.Key == key));
+}
+
+internal sealed class FakeRewindRepository : IRewindRepository
+{
+    public Dictionary<Guid, RewindSession> Sessions { get; } = new();
+
+    public Dictionary<Guid, RewindChange> Changes { get; } = new();
+
+    public bool IsReady { get; set; } = true;
+
+    public bool ThrowOnSave { get; set; }
+
+    public RewindSession? GetSession(Guid id) => Sessions.GetValueOrDefault(id);
+
+    public RewindSession? FindLatestSession(Guid userKey, Guid? clientSessionId, bool anyClient) =>
+        Sessions.Values
+            .Where(s => s.UserKey == userKey && (anyClient || s.ClientSessionId == clientSessionId))
+            .OrderByDescending(s => s.LastChange)
+            .ThenByDescending(s => s.Id)
+            .FirstOrDefault();
+
+    public void SaveSession(RewindSession session)
+    {
+        ThrowIfAsked();
+        Sessions[session.Id] = session;
+    }
+
+    public RewindChange? FindChange(Guid sessionId, RewindItemType type, Guid itemKey) =>
+        Changes.Values.FirstOrDefault(c => c.SessionId == sessionId && c.ItemType == type && c.ItemKey == itemKey);
+
+    public IReadOnlyList<RewindChange> GetChanges(Guid sessionId) =>
+        Changes.Values.Where(c => c.SessionId == sessionId).OrderBy(c => c.FirstAt).ThenBy(c => c.Id).ToList();
+
+    public void SaveChange(RewindChange change)
+    {
+        ThrowIfAsked();
+        if (FindChange(change.SessionId, change.ItemType, change.ItemKey) is { } other && other.Id != change.Id)
+        {
+            throw new InvalidOperationException("The session already has a change for this item.");
+        }
+
+        Changes[change.Id] = change;
+    }
+
+    public (IReadOnlyList<(RewindSession Session, int Changes)> Items, int Total) GetSessions(int skip, int take, Guid? userKey)
+    {
+        List<RewindSession> matching = Sessions.Values
+            .Where(s => userKey is null || s.UserKey == userKey)
+            .OrderByDescending(s => s.LastChange)
+            .ThenByDescending(s => s.Id)
+            .ToList();
+        var items = matching.Skip(skip).Take(take).Select(s => (s, Changes.Values.Count(c => c.SessionId == s.Id))).ToList();
+        return (items, matching.Count);
+    }
+
+    public void ForgetItem(RewindItemType type, Guid itemKey)
+    {
+        foreach (RewindChange change in Changes.Values.Where(c => c.ItemType == type && c.ItemKey == itemKey).ToList())
+        {
+            Changes[change.Id] = change with { Snapshot = null, What = change.What | RewindWhat.Deleted };
+        }
+    }
+
+    public int DeleteOlderThan(DateTime cutoffUtc)
+    {
+        List<Guid> old = Sessions.Values.Where(s => s.LastChange < cutoffUtc).Select(s => s.Id).ToList();
+        foreach (Guid id in old)
+        {
+            Sessions.Remove(id);
+            foreach (RewindChange change in GetChanges(id))
+            {
+                Changes.Remove(change.Id);
+            }
+        }
+
+        return old.Count;
+    }
+
+    private void ThrowIfAsked()
+    {
+        if (ThrowOnSave)
+        {
+            throw new InvalidOperationException("Saving failed.");
+        }
+    }
 }
 
 /// <summary>A throwaway implementation of a large Umbraco interface: only the listed members answer.</summary>
