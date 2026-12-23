@@ -31,32 +31,103 @@ public sealed class McpSessionsController(
     IOptions<RewindOptions> options) : ManagementApiControllerBase
 {
     private const int MaxTake = 100;
+    private const int MaxSearch = 100;
     private const string DeletedUser = "Deleted user";
 
     private IUser? Person =>
         backOfficeSecurityAccessor.BackOfficeSecurity?.CurrentUser is { Kind: UserKind.Default } user ? user : null;
 
-    /// <summary>One page of sessions, newest last change first; <paramref name="take"/> is kept within 1 to 100.</summary>
+    // As the cleanup job reads the setting.
+    private int RetentionDays => Math.Max(1, options.Value.RetentionDays);
+
+    // Names only: Enum.TryParse would also take a number.
+    private static bool TryParse<TEnum>(string? text, out TEnum? value)
+        where TEnum : struct, Enum
+    {
+        value = null;
+        if (string.IsNullOrEmpty(text))
+        {
+            return true;
+        }
+
+        foreach (TEnum candidate in Enum.GetValues<TEnum>())
+        {
+            if (string.Equals(candidate.ToString(), text, StringComparison.OrdinalIgnoreCase))
+            {
+                value = candidate;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private BadRequestObjectResult Refused(string detail) =>
+        BadRequest(new ProblemDetails { Title = "The sessions could not be listed.", Detail = detail });
+
+    /// <summary>
+    /// One page of sessions, newest last change first; <paramref name="take"/> is kept within 1 to 100. The other
+    /// parameters filter, as <see cref="RewindSessionFilter"/> says: <paramref name="kind"/> is created, edited, published
+    /// or moved, and <paramref name="status"/> all, notUndone, partlyUndone or undone. 400 for another one of either, or a
+    /// search of more than 100 characters.
+    /// </summary>
     [HttpGet("sessions")]
     [MapToApiVersion("1.0")]
     [Authorize(Policy = AuthorizationPolicies.SectionAccessSettings)]
     [ProducesResponseType(typeof(McpSessionList), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetSessions(int skip = 0, int take = 20, Guid? userKey = null)
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> GetSessions(
+        int skip = 0,
+        int take = 20,
+        Guid? userKey = null,
+        string? search = null,
+        string? client = null,
+        string? kind = null,
+        string? status = null,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null)
     {
         if (Person is null)
         {
             return StatusCode(StatusCodes.Status403Forbidden);
         }
 
+        search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        if (search?.Length > MaxSearch)
+        {
+            return Refused($"A search is at most {MaxSearch} characters.");
+        }
+
+        if (!TryParse(kind, out RewindKind? ofKind))
+        {
+            return Refused("Unknown kind.");
+        }
+
+        if (!TryParse(string.Equals(status, "all", StringComparison.OrdinalIgnoreCase) ? null : status, out RewindUndoState? state)
+            || state == RewindUndoState.Any)
+        {
+            return Refused("Unknown status.");
+        }
+
+        var filter = new RewindSessionFilter(
+            userKey,
+            string.IsNullOrWhiteSpace(client) ? null : client,
+            search,
+            ofKind,
+            state ?? RewindUndoState.Any,
+            from?.UtcDateTime,
+            to?.UtcDateTime);
+
         var ready = repository.IsReady;
-        (IReadOnlyList<(RewindSession Session, int Changes)> sessions, int total) = ready
-            ? repository.GetSessions(Math.Max(0, skip), Math.Clamp(take, 1, MaxTake), userKey)
+        (IReadOnlyList<RewindSessionRow> sessions, int total) = ready
+            ? repository.GetSessions(Math.Max(0, skip), Math.Clamp(take, 1, MaxTake), filter)
             : ([], 0);
 
         var names = new Dictionary<Guid, string?>();
         var items = new List<McpSessionSummary>();
-        foreach ((RewindSession session, int changes) in sessions)
+        foreach (RewindSessionRow row in sessions)
         {
+            RewindSession session = row.Session;
             if (!names.TryGetValue(session.UserKey, out var name))
             {
                 names[session.UserKey] = name = (await apiUsers.GetAsync(session.UserKey))?.Name;
@@ -69,17 +140,53 @@ public sealed class McpSessionsController(
                 session.ClientName,
                 session.FirstChange,
                 session.LastChange,
-                changes,
-                session.Incomplete));
+                row.Changes,
+                session.Incomplete,
+                row.Items,
+                row.Names,
+                row.Kinds,
+                row.Undone));
         }
 
-        // As the cleanup job reads the setting.
         return Ok(new McpSessionList(
             ready,
             options.Value.Enabled,
-            Math.Max(1, options.Value.RetentionDays),
+            RetentionDays,
             total,
             items));
+    }
+
+    /// <summary>What is stored, summed up, for the top of the list.</summary>
+    [HttpGet("sessions/summary")]
+    [MapToApiVersion("1.0")]
+    [Authorize(Policy = AuthorizationPolicies.SectionAccessSettings)]
+    [ProducesResponseType(typeof(McpSessionActivity), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSummary()
+    {
+        if (Person is null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var ready = repository.IsReady;
+        (IReadOnlyList<RewindSession> sessions, IReadOnlyList<RewindActivityChange> changes) =
+            ready ? repository.GetActivity() : ([], []);
+        var summary = RewindSummary.Of(sessions, changes);
+        McpLatestSession? latest = summary.Latest is { } session
+            ? new McpLatestSession(
+                (await apiUsers.GetAsync(session.UserKey))?.Name ?? DeletedUser, session.ClientName, session.LastChange)
+            : null;
+
+        return Ok(new McpSessionActivity(
+            ready,
+            options.Value.Enabled,
+            RetentionDays,
+            summary.Sessions,
+            summary.Changes,
+            latest,
+            summary.Kinds,
+            summary.Clients,
+            summary.Hours));
     }
 
     /// <summary>A session and what stands in the way of undoing each of its changes. 404 when there is no such session.</summary>

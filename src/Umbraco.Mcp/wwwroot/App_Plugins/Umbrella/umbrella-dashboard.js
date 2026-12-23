@@ -5,13 +5,19 @@ import "./umbrella-overview.js";
 import "./umbrella-tool-groups.js";
 import "./umbrella-sessions.js";
 
+// Set when a link in a view leads out of the dashboard, so that the browser's back button returns to that view.
+let returnTo = null;
+
 const VIEWS = [
   { id: "overview", label: "Overview", icon: "icon-grid" },
   { id: "tool-groups", label: "Permissions", icon: "icon-lock" },
   { id: "sessions", label: "Sessions", icon: "icon-history" },
 ];
 
-/** Settings → Umbrella: a small view switcher, Overview over Permissions and Sessions, and the three views. */
+/**
+ * Settings → Umbrella: a small view switcher, Overview over Permissions and Sessions, and the three views. The banners of
+ * Overview and Sessions sit beside the switcher while there is room, under it when there isn't.
+ */
 export class UmbrellaDashboardElement extends UmbLitElement {
   static properties = {
     _tab: { state: true },
@@ -19,7 +25,8 @@ export class UmbrellaDashboardElement extends UmbLitElement {
 
   constructor() {
     super();
-    this._tab = "overview";
+    this._tab = returnTo ?? "overview";
+    returnTo = null;
   }
 
   async #show(tab, { reload = true } = {}) {
@@ -59,6 +66,8 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     const seg = this.shadowRoot?.querySelector(".segmented");
     if (seg) this.#resizeObserver.observe(seg);
     this.#observeScrollArea();
+    // Back from a link out: nothing else loads the list.
+    if (this._tab === "sessions") this.shadowRoot?.querySelector("umbrella-sessions")?.reload();
   }
 
   #observeScrollArea() {
@@ -85,7 +94,10 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     const seg = this.shadowRoot?.querySelector(".segmented");
     if (!seg) return;
     const height = Math.ceil(seg.getBoundingClientRect().height);
-    if (height > 0) this.style.setProperty("--umbrella-subnav-offset", `${height + 16}px`);
+    if (height > 0) {
+      this.style.setProperty("--umbrella-subnav-offset", `${height + 16}px`);
+      this.style.setProperty("--umbrella-subnav-height", `${height}px`);
+    }
   }
 
   #measureHeight = () => {
@@ -137,7 +149,7 @@ export class UmbrellaDashboardElement extends UmbLitElement {
         @umbrella-show-sessions=${this.#showSessions}
       ></umbrella-overview>
       <umbrella-tool-groups ?hidden=${this._tab !== "tool-groups"}></umbrella-tool-groups>
-      <umbrella-sessions ?hidden=${this._tab !== "sessions"}></umbrella-sessions>
+      <umbrella-sessions ?hidden=${this._tab !== "sessions"} @umbrella-open-item=${() => (returnTo = "sessions")}></umbrella-sessions>
     `;
   }
 
@@ -149,24 +161,39 @@ export class UmbrellaDashboardElement extends UmbLitElement {
         display: flex;
         flex-direction: column;
         min-height: var(--umbrella-height, auto);
+        container-type: inline-size;
       }
       [hidden] {
         display: none !important;
       }
+      /* At the top left, above the content: over the Permissions sidebar, or beside a view's banner. */
       .subnav {
-        display: flex;
-        align-items: center;
-        padding: var(--uui-size-layout-1) var(--uui-size-layout-1) 0;
-      }
-      /* On Permissions, dock the view switcher above the 18rem sidebar so the right editor aligns with the top. */
-      .subnav.is-tool-groups {
         position: absolute;
         top: var(--uui-size-layout-1);
         left: var(--uui-size-layout-1);
+        display: flex;
         width: 18rem;
-        padding: 0;
         z-index: 2;
       }
+      umbrella-overview,
+      umbrella-sessions {
+        --umbrella-banner-inset: calc(18rem + var(--uui-size-layout-1));
+        --umbrella-banner-height: var(--umbrella-subnav-height, 74px);
+      }
+      /* No room for the banner beside the switcher: under it, at full width. */
+      @container (max-width: 53rem) {
+        .subnav:not(.is-tool-groups) {
+          position: static;
+          width: auto;
+          padding: var(--uui-size-layout-1) var(--uui-size-layout-1) 0;
+        }
+        umbrella-overview,
+        umbrella-sessions {
+          --umbrella-banner-inset: 0px;
+          --umbrella-banner-height: auto;
+        }
+      }
+      /* On Permissions, the sidebar is under the switcher while there is a sidebar. */
       @media (max-width: 56rem) {
         .subnav.is-tool-groups {
           position: static;

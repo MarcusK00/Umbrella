@@ -11,12 +11,13 @@ import { UMBRELLA_CONNECT_MODAL } from "./umbrella-connect-modal.js";
 import { UMBRELLA_API_USER_INFO_MODAL, UMBRELLA_NEW_CONNECTION_MODAL, UMBRELLA_NEW_SECRET_MODAL } from "./umbrella-modals.js";
 import { disableUser, enableUser } from "./umbrella-users-api.js";
 import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
+import { bannerStyles } from "./umbrella-banner.js";
 
 const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users" };
 
 /**
  * Settings → Umbrella → Overview:
- * 1. Compact status banner (all good, ready to connect, or what needs attention).
+ * 1. Compact status banner beside the view switcher (all good, ready to connect, or what needs attention).
  * 2. Default permissions card (lists active products, their versions and default levels, with a prominent Edit default permissions action).
  * 3. Connections table (connected and created API users, when each last connected, their per-product access and row actions).
  */
@@ -218,13 +219,19 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       : users === 0
         ? "Ready to connect"
         : "Everything is working";
+    const connected = `${users} API ${users === 1 ? "user has" : "users have"} connected through MCP`;
     const lead = attention
       ? "AI tools may be missing tools until these are fixed."
       : users === 0
         ? "The add-on is installed. Create a new connection or open Client setup to start using MCP with this site."
-        : html`${users} API ${users === 1 ? "user has" : "users have"} connected through MCP${latest
+        : html`${connected}${latest
             ? html` <span class="sep">·</span> Last connected <span title=${formatDate(latest.lastConnected)}>${formatRelative(latest.lastConnected)}</span> by <strong>${latest.name}</strong>`
             : nothing}.`;
+    // The line can be cut short, so all of it is in its tooltip too.
+    const leadText =
+      typeof lead === "string"
+        ? lead
+        : `${connected}${latest ? ` · Last connected ${formatRelative(latest.lastConnected)} by ${latest.name}` : ""}.`;
     const areas = Object.keys(AREAS).filter((a) => warnings.some((f) => f.area === a));
 
     return html`<uui-box class="status ${attention ? "attention" : users === 0 ? "ready" : "ok"}">
@@ -233,8 +240,8 @@ export class UmbrellaOverviewElement extends UmbLitElement {
           <umb-icon name=${attention ? "icon-alert" : users === 0 ? "icon-wall-plug" : "icon-check"}></umb-icon>
         </span>
         <div class="status-text">
-          <h2>${headline}</h2>
-          <p>${lead}</p>
+          <h2 title=${headline}>${headline}</h2>
+          <p title=${leadText}>${lead}</p>
         </div>
         <div class="status-actions">
           ${notes.length > 0
@@ -405,15 +412,30 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     </uui-box>`;
   }
 
+  /** In the banner's place while the overview loads, or when it can't be loaded, so that nothing moves. */
+  #renderPending(error) {
+    return html`<uui-box class="status ${error ? "attention" : "ready"}">
+      <div class="status-head" role="status">
+        <span class="status-icon">
+          ${error ? html`<umb-icon name="icon-alert"></umb-icon>` : html`<uui-loader-circle></uui-loader-circle>`}
+        </span>
+        <div class="status-text">
+          <h2>${error ? "Could not load the overview" : "Loading…"}</h2>
+          ${error ? html`<p title=${error}>${error}</p>` : nothing}
+        </div>
+      </div>
+    </uui-box>`;
+  }
+
   render() {
-    if (this._error) return html`<uui-box headline="Umbrella"><p>Could not load the overview: ${this._error}</p></uui-box>`;
-    if (!this._data) return html`<div class="loader-wrap"><uui-loader></uui-loader></div>`;
+    if (this._error || !this._data) return this.#renderPending(this._error);
     return html`${this.#renderStatus()} ${this.#renderDefaultProducts()} ${this.#renderUsers()}`;
   }
 
   static styles = [
     UmbTextStyles,
     glyphStyles,
+    bannerStyles,
     css`
       :host {
         display: flex;
@@ -432,71 +454,6 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       .small {
         font-size: var(--uui-type-small-size);
       }
-      .sep {
-        margin: 0 2px;
-        opacity: 0.6;
-      }
-      .loader-wrap {
-        display: flex;
-        justify-content: center;
-        padding: var(--uui-size-layout-2);
-      }
-
-      .status {
-        border-left: 4px solid var(--uui-color-positive-standalone);
-      }
-      .status.ready {
-        border-left-color: var(--uui-color-interactive-emphasis);
-      }
-      .status.attention {
-        border-left-color: var(--uui-color-warning-standalone);
-      }
-      .status-head {
-        display: flex;
-        align-items: center;
-        gap: var(--uui-size-space-4);
-        flex-wrap: wrap;
-      }
-      .status-icon {
-        display: inline-grid;
-        place-items: center;
-        flex: none;
-        width: 2.5rem;
-        height: 2.5rem;
-        border-radius: 50%;
-        font-size: 1.25rem;
-        color: var(--uui-color-positive-contrast);
-        background: var(--uui-color-positive-standalone);
-      }
-      .ready .status-icon {
-        color: var(--uui-color-interactive-contrast);
-        background: var(--uui-color-interactive-emphasis);
-      }
-      .attention .status-icon {
-        color: var(--uui-color-warning-contrast);
-        background: var(--uui-color-warning-standalone);
-      }
-      .status-text {
-        flex: 1 1 18rem;
-        min-width: 0;
-      }
-      .status-text h2 {
-        font-size: var(--uui-type-h5-size, 1.125rem);
-      }
-      .status-text p {
-        margin: 2px 0 0;
-        color: var(--uui-color-text-alt);
-      }
-      .status-text strong {
-        color: var(--uui-color-text);
-      }
-      .status-actions {
-        display: flex;
-        align-items: center;
-        gap: var(--uui-size-space-2);
-        flex-wrap: wrap;
-      }
-
       .findings {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
@@ -525,6 +482,11 @@ export class UmbrellaOverviewElement extends UmbLitElement {
         font-size: var(--uui-type-small-size);
       }
 
+      /* Room under what made the banner grow. */
+      .findings:last-child,
+      .notes-panel:last-child {
+        margin-bottom: var(--uui-size-space-2);
+      }
       .notes-panel {
         margin-top: var(--uui-size-space-4);
         padding: var(--uui-size-space-3) var(--uui-size-space-4);

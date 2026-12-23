@@ -12,7 +12,28 @@ public sealed record McpSessionList(
     int Total,
     IReadOnlyList<McpSessionSummary> Items);
 
-/// <summary>A session in the list, with its number of changes.</summary>
+/// <summary>
+/// What Rewind has stored, summed up. <paramref name="Clients"/> are the AI tools that occur, and <paramref name="Hours"/>
+/// the changes per UTC hour, for the dashboard to make days of. Not ready means the tables aren't there yet.
+/// </summary>
+public sealed record McpSessionActivity(
+    bool Ready,
+    bool Enabled,
+    int RetentionDays,
+    int Sessions,
+    int Changes,
+    McpLatestSession? Latest,
+    RewindKinds Kinds,
+    IReadOnlyList<string> Clients,
+    IReadOnlyList<RewindHour> Hours);
+
+/// <summary>The session with the newest change.</summary>
+public sealed record McpLatestSession(string UserName, string? ClientName, DateTime At);
+
+/// <summary>
+/// A session in the list, with its number of changes and of distinct items, the names of at most three of those, first
+/// changed first, its changes of each kind and how many are undone. An item without a name isn't named.
+/// </summary>
 public sealed record McpSessionSummary(
     Guid Id,
     Guid UserKey,
@@ -21,7 +42,11 @@ public sealed record McpSessionSummary(
     DateTime FirstChange,
     DateTime LastChange,
     int Changes,
-    bool Incomplete);
+    bool Incomplete,
+    int Items,
+    IReadOnlyList<string> Names,
+    RewindKinds Kinds,
+    int Undone);
 
 /// <summary>A session with its changes, oldest first.</summary>
 public sealed record McpSessionDetails(

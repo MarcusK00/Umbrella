@@ -315,15 +315,50 @@ internal sealed class FakeRewindRepository : IRewindRepository
         Changes[change.Id] = change;
     }
 
-    public (IReadOnlyList<(RewindSession Session, int Changes)> Items, int Total) GetSessions(int skip, int take, Guid? userKey)
+    /// <summary>What the last list was asked for.</summary>
+    public RewindSessionFilter? Filter { get; private set; }
+
+    public (IReadOnlyList<RewindSessionRow> Items, int Total) GetSessions(int skip, int take, RewindSessionFilter filter)
     {
+        Filter = filter;
         List<RewindSession> matching = Sessions.Values
-            .Where(s => userKey is null || s.UserKey == userKey)
+            .Where(s => Matches(s, filter))
             .OrderByDescending(s => s.LastChange)
             .ThenByDescending(s => s.Id)
             .ToList();
-        var items = matching.Skip(skip).Take(take).Select(s => (s, Changes.Values.Count(c => c.SessionId == s.Id))).ToList();
+        var items = matching.Skip(skip).Take(take)
+            .Select(s => RewindSessionRow.Of(
+                s,
+                ListChanges(s.Id).Select(c => new RewindRowChange(c.ItemType, c.ItemKey, c.Name, c.What, c.UndoneAt is not null))))
+            .ToList();
         return (items, matching.Count);
+    }
+
+    public (IReadOnlyList<RewindSession> Sessions, IReadOnlyList<RewindActivityChange> Changes) GetActivity() => (
+        Sessions.Values.ToList(),
+        Changes.Values.Select(c => new RewindActivityChange(c.SessionId, c.What, c.LastAt)).ToList());
+
+    // What the repository asks the database, in memory.
+    private bool Matches(RewindSession session, RewindSessionFilter filter)
+    {
+        IReadOnlyList<RewindChange> changes = ListChanges(session.Id);
+        var undone = changes.Count(c => c.UndoneAt is not null);
+        var byChange = filter.Kind is not null || filter.Search is not null || filter.From is not null || filter.To is not null;
+
+        return (filter.UserKey is null || session.UserKey == filter.UserKey)
+            && (filter.Client is null || session.ClientName == filter.Client)
+            && filter.State switch
+            {
+                RewindUndoState.NotUndone => undone == 0,
+                RewindUndoState.PartlyUndone => undone > 0 && undone < changes.Count,
+                RewindUndoState.Undone => undone > 0 && undone == changes.Count,
+                _ => true,
+            }
+            && (!byChange || changes.Any(c =>
+                (filter.Kind is not { } kind || (c.What & RewindKinds.Flags(kind)) != 0)
+                && (filter.Search is not { } search || c.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+                && (filter.From is not { } from || c.LastAt >= from)
+                && (filter.To is not { } to || c.LastAt < to)));
     }
 
     public void ForgetItem(RewindItemType type, Guid itemKey)

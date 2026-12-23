@@ -570,6 +570,13 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
       .btn-content umb-icon {
         font-size: 0.9375rem;
       }
+      /* Two narrow columns have room for the words only. */
+      @container (max-width: 20rem) {
+        .btn-content umb-icon,
+        .btn-content uui-symbol-more {
+          display: none;
+        }
+      }
 
       .menu {
         min-width: 13rem;

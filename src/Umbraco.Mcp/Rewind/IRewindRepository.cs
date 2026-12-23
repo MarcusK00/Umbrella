@@ -37,10 +37,12 @@ public interface IRewindRepository
     void SaveChange(RewindChange change);
 
     /// <summary>
-    /// One page of sessions, newest last change first, each with its number of changes, and the number of sessions there
-    /// are. A null <paramref name="userKey"/> means every user's.
+    /// One page of the sessions that match, newest last change first, each as the list shows it, and how many match.
     /// </summary>
-    (IReadOnlyList<(RewindSession Session, int Changes)> Items, int Total) GetSessions(int skip, int take, Guid? userKey);
+    (IReadOnlyList<RewindSessionRow> Items, int Total) GetSessions(int skip, int take, RewindSessionFilter filter);
+
+    /// <summary>Every session, and every change as the summary counts it, without names or snapshots.</summary>
+    (IReadOnlyList<RewindSession> Sessions, IReadOnlyList<RewindActivityChange> Changes) GetActivity();
 
     /// <summary>
     /// For an item that is deleted for good: drops every session's snapshot of it, so no copy of its content stays behind,

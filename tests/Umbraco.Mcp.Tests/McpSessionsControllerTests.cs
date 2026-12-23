@@ -132,6 +132,18 @@ public class McpSessionsControllerTests
         return change;
     }
 
+    private void Stored(string name, RewindWhat what, Guid? session = null, bool undone = false, int minute = 1)
+    {
+        RewindChange change = Change(what: what, session: session, undoneAt: undone ? Start : null);
+        _repository.Changes[change.Id] = change with { Name = name, LastAt = Start.AddMinutes(minute) };
+    }
+
+    private void Named(string name, int minute, Guid? session = null)
+    {
+        RewindChange change = Change(session: session);
+        _repository.Changes[change.Id] = change with { Name = name, FirstAt = Start.AddMinutes(minute) };
+    }
+
     // An edited page: the snapshot has the old title, the item the new one.
     private RewindChange Edited(string from = Secret, string to = "new")
     {
@@ -144,12 +156,14 @@ public class McpSessionsControllerTests
 
     private static T Value<T>(IActionResult result) => (T)((OkObjectResult)result).Value!;
 
-    private async Task<McpSessionList> List(int skip = 0, int take = 20, Guid? userKey = null) =>
-        Value<McpSessionList>(await Controller().GetSessions(skip, take, userKey));
+    private async Task<McpSessionList> List(
+        int skip = 0, int take = 20, Guid? userKey = null, string? search = null, string? kind = null, string? status = null) =>
+        Value<McpSessionList>(await Controller().GetSessions(skip, take, userKey, search, kind: kind, status: status));
 
-    private async Task<IActionResult[]> AllFour(McpSessionsController controller, Guid session, Guid change) =>
+    private async Task<IActionResult[]> All(McpSessionsController controller, Guid session, Guid change) =>
     [
         await controller.GetSessions(),
+        await controller.GetSummary(),
         await controller.GetSession(session),
         await controller.Compare(session, change),
         await controller.Undo(session, new McpUndoRequest()),
@@ -163,7 +177,7 @@ public class McpSessionsControllerTests
             Is.EqualTo(AuthorizationPolicies.BackOfficeAccess));
         MethodInfo[] actions = typeof(McpSessionsController)
             .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
-        Assert.That(actions, Has.Length.EqualTo(4));
+        Assert.That(actions, Has.Length.EqualTo(5));
         Assert.That(
             actions.Select(action => action.GetCustomAttribute<AuthorizeAttribute>()?.Policy),
             Is.All.EqualTo(AuthorizationPolicies.SectionAccessSettings));
@@ -174,7 +188,7 @@ public class McpSessionsControllerTests
     {
         RewindChange change = Edited();
 
-        IActionResult[] results = await AllFour(Controller(User(UserKind.Api)), _session, change.Id);
+        IActionResult[] results = await All(Controller(User(UserKind.Api)), _session, change.Id);
 
         Assert.That(results.Select(Status), Is.All.EqualTo(403));
         Assert.That(_content.Reads, Is.Zero);
@@ -185,7 +199,7 @@ public class McpSessionsControllerTests
     {
         RewindChange change = Edited();
 
-        IActionResult[] results = await AllFour(Controller(null), _session, change.Id);
+        IActionResult[] results = await All(Controller(null), _session, change.Id);
 
         Assert.That(results.Select(Status), Is.All.EqualTo(403));
     }
@@ -218,9 +232,9 @@ public class McpSessionsControllerTests
         _undo.Statuses = null;
         _undo.Result = null;
 
-        IActionResult[] results = await AllFour(Controller(), _session, change.Id);
+        IActionResult[] results = await All(Controller(), _session, change.Id);
 
-        Assert.That(results.Skip(1).Select(Status), Is.All.EqualTo(404));
+        Assert.That(results.Skip(2).Select(Status), Is.All.EqualTo(404));
     }
 
     [Test]
@@ -238,6 +252,191 @@ public class McpSessionsControllerTests
             Is.EqualTo((_session, Claude.Key, "Claude", "claude-code", 2, false)));
         Assert.That((item.FirstChange, item.LastChange), Is.EqualTo((Start.AddMinutes(-5), Start)));
         Assert.That(item.LastChange.Kind, Is.EqualTo(DateTimeKind.Utc));
+    }
+
+    [Test]
+    public async Task The_list_names_up_to_three_items_first_changed_first_and_counts_them_all()
+    {
+        // Stored in another order than they were changed in.
+        Named("Autumn campaign", minute: 3);
+        Named("Winter opening hours", minute: 0);
+        Named("", minute: 1);
+        Named("Gift card offer", minute: 2);
+        Named("Open day", minute: 4);
+
+        McpSessionSummary item = (await List()).Items.Single();
+
+        Assert.That(item.Names, Is.EqualTo(new[] { "Winter opening hours", "Gift card offer", "Autumn campaign" }));
+        Assert.That((item.Items, item.Changes), Is.EqualTo((5, 5)));
+        Assert.That(_repository.ChangeLists, Is.Zero, "the names come with the page, not one query per session");
+    }
+
+    [Test]
+    public async Task A_session_without_any_name_lists_no_names()
+    {
+        Named("", minute: 0);
+        Named("  ", minute: 1);
+
+        McpSessionSummary item = (await List()).Items.Single();
+
+        Assert.That(item.Names, Is.Empty);
+        Assert.That(item.Items, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task Each_session_on_a_page_gets_its_own_names()
+    {
+        Guid later = Session(Claude.Key, Start.AddHours(1));
+        Named("Old page", minute: 0);
+        Named("New page", minute: 0, session: later);
+
+        McpSessionList list = await List();
+
+        Assert.That(
+            list.Items.Select(item => string.Join(",", item.Names)),
+            Is.EqualTo(new[] { "New page", "Old page" }));
+    }
+
+    [Test]
+    public async Task The_query_becomes_the_filter_with_times_in_UTC()
+    {
+        await Controller().GetSessions(
+            userKey: Claude.Key,
+            search: "  Home ",
+            client: "Cursor",
+            kind: "moved",
+            status: "partlyUndone",
+            from: new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.FromHours(1)),
+            to: new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.FromHours(1)));
+
+        Assert.That(
+            _repository.Filter,
+            Is.EqualTo(new RewindSessionFilter(
+                Claude.Key,
+                "Cursor",
+                "Home",
+                RewindKind.Moved,
+                RewindUndoState.PartlyUndone,
+                new DateTime(2026, 12, 22, 23, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 12, 23, 23, 0, 0, DateTimeKind.Utc))));
+        Assert.That(_repository.Filter!.From!.Value.Kind, Is.EqualTo(DateTimeKind.Utc));
+    }
+
+    [Test]
+    public async Task Blank_search_and_client_and_status_all_filter_nothing()
+    {
+        await Controller().GetSessions(search: "  ", client: "", status: "all");
+
+        Assert.That(_repository.Filter, Is.EqualTo(new RewindSessionFilter()));
+    }
+
+    [TestCase("removed", null)]
+    [TestCase("3", null)]
+    [TestCase(null, "gone")]
+    [TestCase(null, "1")]
+    public async Task An_unknown_kind_or_status_is_refused(string? kind, string? status)
+    {
+        Assert.That(Status(await Controller().GetSessions(kind: kind, status: status)), Is.EqualTo(400));
+        Assert.That(_repository.Filter, Is.Null);
+    }
+
+    [Test]
+    public async Task A_search_longer_than_100_characters_is_refused()
+    {
+        Assert.That(Status(await Controller().GetSessions(search: new string('a', 101))), Is.EqualTo(400));
+        Assert.That(Status(await Controller().GetSessions(search: new string('a', 100))), Is.EqualTo(200));
+    }
+
+    [Test]
+    public async Task One_change_has_to_match_all_the_change_filters_at_once()
+    {
+        // Created, but not called Home; called Home, but only edited.
+        Guid apart = Session(Claude.Key, Start.AddHours(1));
+        Stored("News", RewindWhat.Created, session: apart);
+        Stored("Home", RewindWhat.Edited, session: apart);
+        Stored("Home page", RewindWhat.Created | RewindWhat.Published);
+
+        Assert.That((await List(search: "home", kind: "created")).Items.Select(item => item.Id), Is.EqualTo(new[] { _session }));
+        Assert.That((await List(search: "home")).Total, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task Filters_combine_and_the_total_and_the_pages_are_of_the_matches()
+    {
+        for (var i = 1; i <= 5; i++)
+        {
+            Stored($"Page {i}", RewindWhat.Trashed, session: Session(Claude.Key, Start.AddMinutes(i)), undone: i <= 3);
+        }
+
+        Stored("Page 6", RewindWhat.Trashed, session: Session(Guid.NewGuid(), Start.AddMinutes(6)), undone: true);
+
+        McpSessionList list = await List(skip: 2, take: 2, userKey: Claude.Key, kind: "moved", status: "undone");
+
+        Assert.That(list.Total, Is.EqualTo(3));
+        Assert.That(list.Items.Select(item => item.Names.Single()), Is.EqualTo(new[] { "Page 1" }));
+    }
+
+    [Test]
+    public async Task Somebody_elses_API_user_is_not_in_a_filtered_list()
+    {
+        Stored("Mine", RewindWhat.Edited);
+        Stored("Theirs", RewindWhat.Edited, session: Session(Guid.NewGuid(), Start.AddHours(1)));
+
+        McpSessionList list = await List(userKey: Claude.Key, kind: "edited");
+
+        Assert.That((list.Total, list.Items.Single().Names.Single()), Is.EqualTo((1, "Mine")));
+    }
+
+    [Test]
+    public async Task A_row_counts_its_changes_by_kind_and_how_many_are_undone()
+    {
+        Stored("A", RewindWhat.Created | RewindWhat.Published);
+        Stored("B", RewindWhat.Edited, undone: true);
+        Stored("C", RewindWhat.Moved);
+
+        McpSessionSummary item = (await List()).Items.Single();
+
+        Assert.That((item.Kinds, item.Undone), Is.EqualTo((new RewindKinds(1, 1, 1, 1), 1)));
+    }
+
+    [Test]
+    public async Task The_summary_sums_up_what_is_stored()
+    {
+        Stored("A", RewindWhat.Created | RewindWhat.Published, minute: 1);
+        Stored("B", RewindWhat.Trashed, minute: 61);
+        Guid other = Session(Guid.NewGuid(), Start.AddHours(3));
+        Stored("C", RewindWhat.Edited, session: other, minute: 62);
+
+        McpSessionActivity summary = Value<McpSessionActivity>(await Controller().GetSummary());
+
+        Assert.That((summary.Ready, summary.Enabled, summary.RetentionDays), Is.EqualTo((true, true, 14)));
+        Assert.That((summary.Sessions, summary.Changes), Is.EqualTo((2, 3)));
+        Assert.That(summary.Kinds, Is.EqualTo(new RewindKinds(1, 1, 1, 1)));
+        Assert.That(summary.Clients, Is.EqualTo(new[] { "claude-code" }));
+        Assert.That(summary.Latest, Is.EqualTo(new McpLatestSession("Deleted user", "claude-code", Start.AddHours(3))));
+        Assert.That(summary.Hours.Select(hour => (hour.Hour, hour.Changes, hour.Sessions.Count)), Is.EqualTo(new[]
+        {
+            (Start, 1, 1),
+            (Start.AddHours(1), 2, 2),
+        }));
+        Assert.That(JsonSerializer.Serialize(summary), Does.Not.Contain("\"A\""));
+    }
+
+    [Test]
+    public async Task The_summary_is_empty_while_the_tables_are_not_there()
+    {
+        Stored("A", RewindWhat.Edited);
+        _repository.IsReady = false;
+
+        McpSessionActivity summary = Value<McpSessionActivity>(await Controller().GetSummary());
+
+        Assert.That((summary.Ready, summary.Sessions, summary.Changes, summary.Latest), Is.EqualTo((false, 0, 0, (McpLatestSession?)null)));
+    }
+
+    [Test]
+    public async Task An_API_user_cannot_read_the_summary()
+    {
+        Assert.That(Status(await Controller(User(UserKind.Api)).GetSummary()), Is.EqualTo(403));
     }
 
     [Test]

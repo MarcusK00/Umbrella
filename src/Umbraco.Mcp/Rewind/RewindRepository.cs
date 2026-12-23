@@ -1,5 +1,6 @@
 using NPoco;
 using Umbraco.Cms.Infrastructure.Persistence;
+using Umbraco.Cms.Infrastructure.Persistence.SqlSyntax;
 using Umbraco.Cms.Infrastructure.Scoping;
 using Umbraco.Extensions;
 
@@ -142,37 +143,115 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
         });
     }
 
-    public (IReadOnlyList<(RewindSession Session, int Changes)> Items, int Total) GetSessions(int skip, int take, Guid? userKey) =>
-        Read<(IReadOnlyList<(RewindSession, int)>, int)>(scope =>
-        {
-            Sql<ISqlContext> count = scope.SqlContext.Sql().SelectCount().From<RewindSessionDto>();
-            Sql<ISqlContext> page = Sessions(scope);
-            if (userKey is { } user)
-            {
-                count = count.Where<RewindSessionDto>(x => x.UserKey == user);
-                page = page.Where<RewindSessionDto>(x => x.UserKey == user);
-            }
+    public (IReadOnlyList<RewindSession> Sessions, IReadOnlyList<RewindActivityChange> Changes) GetActivity() =>
+        Read<(IReadOnlyList<RewindSession>, IReadOnlyList<RewindActivityChange>)>(scope => (
+            scope.Database.Fetch<RewindSessionDto>(Sessions(scope)).Select(ToSession).ToList(),
+            // Without the names and the snapshots.
+            scope.Database
+                .Fetch<RewindChangeDto>(scope.SqlContext.Sql()
+                    .Select<RewindChangeDto>(x => x.SessionId, x => x.What, x => x.LastAt)
+                    .From<RewindChangeDto>())
+                .Select(x => new RewindActivityChange(x.SessionId, (RewindWhat)x.What, Utc(x.LastAt)))
+                .ToList()));
 
-            int total = scope.Database.ExecuteScalar<int>(count);
+    public (IReadOnlyList<RewindSessionRow> Items, int Total) GetSessions(int skip, int take, RewindSessionFilter filter) =>
+        Read<(IReadOnlyList<RewindSessionRow>, int)>(scope =>
+        {
+            int total = scope.Database.ExecuteScalar<int>(
+                Matching(scope, scope.SqlContext.Sql().SelectCount().From<RewindSessionDto>(), filter));
             List<RewindSessionDto> sessions = take > 0
-                ? scope.Database.SkipTake<RewindSessionDto>(Math.Max(0, skip), take, NewestFirst(page))
+                ? scope.Database.SkipTake<RewindSessionDto>(
+                    Math.Max(0, skip), take, NewestFirst(Matching(scope, Sessions(scope), filter)))
                 : [];
             if (sessions.Count == 0)
             {
                 return ([], total);
             }
 
-            // Only the session ids are read, so no snapshot is loaded to be counted.
+            // One query for the whole page, without the snapshots.
             List<Guid> ids = sessions.Select(x => x.Id).ToList();
             ILookup<Guid, RewindChangeDto> changes = scope.Database
                 .Fetch<RewindChangeDto>(scope.SqlContext.Sql()
-                    .Select<RewindChangeDto>(x => x.SessionId)
+                    .Select<RewindChangeDto>(
+                        x => x.SessionId, x => x.ItemType, x => x.ItemKey, x => x.Name, x => x.What, x => x.UndoneAt)
                     .From<RewindChangeDto>()
-                    .WhereIn<RewindChangeDto>(x => x.SessionId, ids))
+                    .WhereIn<RewindChangeDto>(x => x.SessionId, ids)
+                    .OrderBy<RewindChangeDto>(x => x.FirstAt, x => x.Id))
                 .ToLookup(x => x.SessionId);
 
-            return (sessions.Select(x => (ToSession(x), changes[x.Id].Count())).ToList(), total);
+            return (
+                sessions
+                    .Select(x => RewindSessionRow.Of(
+                        ToSession(x),
+                        changes[x.Id].Select(c => new RewindRowChange(
+                            (RewindItemType)c.ItemType, c.ItemKey, c.Name, (RewindWhat)c.What, c.UndoneAt is not null))))
+                    .ToList(),
+                total);
         });
+
+    // Narrows a query of sessions to the ones the filter asks for, the changes through a subquery.
+    private static Sql<ISqlContext> Matching(IScope scope, Sql<ISqlContext> sql, RewindSessionFilter filter)
+    {
+        ISqlSyntaxProvider syntax = scope.SqlContext.SqlSyntax;
+        string Column(string name) => syntax.GetQuotedColumnName(name);
+        var session = $"{syntax.GetQuotedTableName(RewindSessionDto.Table)}.{Column("id")}";
+        var changes = $"SELECT {Column("sessionId")} FROM {syntax.GetQuotedTableName(RewindChangeDto.Table)} WHERE";
+
+        if (filter.UserKey is { } user)
+        {
+            sql = sql.Where<RewindSessionDto>(x => x.UserKey == user);
+        }
+
+        if (filter.Client is { } client)
+        {
+            sql = sql.Where<RewindSessionDto>(x => x.ClientName == client);
+        }
+
+        // One subquery, so that one change has to match all of these.
+        var conditions = new List<string>();
+        var values = new List<object>();
+        void Condition(Func<string, string> condition, object value)
+        {
+            conditions.Add(condition($"@{values.Count}"));
+            values.Add(value);
+        }
+
+        if (filter.Kind is { } kind)
+        {
+            Condition(at => $"({Column("what")} & {at}) <> 0", (int)RewindKinds.Flags(kind));
+        }
+
+        if (filter.Search is { } search)
+        {
+            Condition(at => $"{Column("name")} LIKE {at} ESCAPE '\\'", RewindSearch.Pattern(search));
+        }
+
+        if (filter.From is { } from)
+        {
+            Condition(at => $"{Column("lastAt")} >= {at}", from);
+        }
+
+        if (filter.To is { } to)
+        {
+            Condition(at => $"{Column("lastAt")} < {at}", to);
+        }
+
+        if (conditions.Count > 0)
+        {
+            sql = sql.Where($"{session} IN ({changes} {string.Join(" AND ", conditions)})", values.ToArray());
+        }
+
+        var undone = $"{session} IN ({changes} {Column("undoneAt")} IS NOT NULL)";
+        var left = $"{session} IN ({changes} {Column("undoneAt")} IS NULL)";
+
+        return filter.State switch
+        {
+            RewindUndoState.NotUndone => sql.Where($"NOT {undone}"),
+            RewindUndoState.PartlyUndone => sql.Where($"{undone} AND {left}"),
+            RewindUndoState.Undone => sql.Where($"{undone} AND NOT {left}"),
+            _ => sql,
+        };
+    }
 
     public void ForgetItem(RewindItemType type, Guid itemKey)
     {
