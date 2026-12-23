@@ -9,7 +9,8 @@ namespace Umbraco.Mcp.Rewind;
 /// What an undo did with one entry. A skipped entry has a <paramref name="Block"/> and a failed one an
 /// <paramref name="Error"/>; an undone one has an error only when something failed after the item was put back.
 /// <paramref name="By"/> names who is behind a block, and <paramref name="ByUserId"/> is who that is, where it was read
-/// from an item and not kept as a name alone.
+/// from an item and not kept as a name alone. <paramref name="LaterBy"/> is given where the block is about an edit during
+/// the session and the item was written again afterwards: who wrote it last, empty when that has no name.
 /// </summary>
 public sealed record RewindOutcome(
     Guid ChangeId,
@@ -18,13 +19,16 @@ public sealed record RewindOutcome(
     string? By,
     string? Error,
     IReadOnlyList<string> SkippedProperties,
-    int? ByUserId = null);
+    int? ByUserId = null,
+    string? LaterBy = null,
+    int? LaterByUserId = null);
 
 /// <summary>
 /// Whether an entry can be undone now, and what that would do to the live site. An <paramref name="Error"/> means the
 /// item couldn't be looked at. <paramref name="ByUserId"/> is who <paramref name="By"/> names, where that was read from
 /// an item and not kept as a name alone. <paramref name="StateHash"/> stands for the item as it is now, and is only given
-/// where the block can be forced; it holds none of the item's content.
+/// where the block can be forced; it holds none of the item's content. <paramref name="LaterBy"/> is as for
+/// <see cref="RewindOutcome"/>.
 /// </summary>
 public sealed record RewindStatus(
     RewindChange Change,
@@ -33,7 +37,9 @@ public sealed record RewindStatus(
     RewindLive Live,
     string? Error = null,
     int? ByUserId = null,
-    string? StateHash = null);
+    string? StateHash = null,
+    string? LaterBy = null,
+    int? LaterByUserId = null);
 
 /// <summary>What an undo did, entry by entry.</summary>
 public sealed record RewindUndoResult(
@@ -109,6 +115,7 @@ public sealed class RewindUndoService(
                 var known = current.ContainsKey(change.ItemKey);
                 RewindCurrent? item = known ? ahead.Get(change.ItemType, change.ItemKey) : null;
                 (RewindBlock block, string? by, int? byUserId) = Check(change, item, ahead, others, force: false);
+                (string? laterBy, int? laterByUserId) = Later(change, block, item);
                 statuses[change.Id] = new RewindStatus(
                     change,
                     block,
@@ -118,7 +125,9 @@ public sealed class RewindUndoService(
                     // Of the item as it is stored, which is what a forced undo of this entry alone finds.
                     StateHash: RewindUndoPlanner.CanForce(block)
                         ? current.GetValueOrDefault(change.ItemKey)?.State.Fingerprint()
-                        : null);
+                        : null,
+                    LaterBy: laterBy,
+                    LaterByUserId: laterByUserId);
                 if (block == RewindBlock.ParentGone)
                 {
                     continue;
@@ -254,17 +263,10 @@ public sealed class RewindUndoService(
 
                 var others = new RewindOthers(view, run.Session, run.Undone, run.UpdatedBefore);
                 (RewindBlock block, string? by, int? byUserId) = Check(change, current, view, others, run.Force);
-                // Written since the caller looked: the force was for what they saw, so only what needs none goes ahead.
-                if (run.Force && block == RewindBlock.None && run.StateHash is { } seen
-                    && current is not null && current.State.Fingerprint() != seen)
-                {
-                    (block, by, byUserId) = Check(change, current, view, others, force: false);
-                }
-
                 if (block != RewindBlock.None || current is null)
                 {
                     scope.Complete();
-                    return Skipped(change, block, by, byUserId);
+                    return Skipped(change, block, by, byUserId, current);
                 }
 
                 // A created item that is in the bin already needs no write.
@@ -276,6 +278,18 @@ public sealed class RewindUndoService(
                 {
                     scope.Complete();
                     return Skipped(change, RewindBlock.NoPermission, null);
+                }
+
+                // Written since the caller looked: the force was for what they saw, so only what needs none goes ahead.
+                // After the permissions, so that somebody who may not undo learns nothing from the hash they sent.
+                if (run.Force && run.StateHash is { } seen && current.State.Fingerprint() != seen)
+                {
+                    (block, by, byUserId) = Check(change, current, view, others, force: false);
+                    if (block != RewindBlock.None)
+                    {
+                        scope.Complete();
+                        return Skipped(change, block, by, byUserId, current);
+                    }
                 }
 
                 if (!run.Closed)
@@ -420,6 +434,13 @@ public sealed class RewindUndoService(
         return (block, by, byUserId);
     }
 
+    // Who wrote the item after the session, where the block is about who wrote it during the session: undoing past that
+    // block overwrites both. Empty for a writer without a name, null when nobody wrote it since.
+    private static (string? By, int? ByUserId) Later(RewindChange change, RewindBlock block, RewindCurrent? current) =>
+        block == RewindBlock.EditedInBetween && current is not null && change.Fingerprint != current.State.Fingerprint()
+            ? (current.WriterName ?? string.Empty, current.WriterId)
+            : (null, null);
+
     private static bool ParentAvailable(RewindChange change, RewindCurrent current, RewindView view)
     {
         if (RewindUndoPlanner.Target(change) is not { } target)
@@ -523,8 +544,16 @@ public sealed class RewindUndoService(
             .SelectMany(type => view.Read(type.Key, type.Select(change => change.ItemKey).Distinct().ToArray()))
             .ToDictionary(item => item.Key, item => item.Value);
 
-    private static RewindOutcome Skipped(RewindChange change, RewindBlock block, string? by, int? byUserId = null) =>
-        new(change.Id, change.Name, block, by, null, [], byUserId);
+    private static RewindOutcome Skipped(
+        RewindChange change,
+        RewindBlock block,
+        string? by,
+        int? byUserId = null,
+        RewindCurrent? current = null)
+    {
+        (string? laterBy, int? laterByUserId) = Later(change, block, current);
+        return new RewindOutcome(change.Id, change.Name, block, by, null, [], byUserId, laterBy, laterByUserId);
+    }
 
     private static RewindOutcome Failed(RewindChange change, string error) =>
         new(change.Id, change.Name, RewindBlock.None, null, error, []);

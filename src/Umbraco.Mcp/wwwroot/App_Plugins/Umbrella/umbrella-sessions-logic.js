@@ -3,7 +3,9 @@
  *
  * A change is an entry of `GET mcp/sessions/{id}`, a result the answer of `POST mcp/sessions/{id}/undo`.
  * `by` can name the session's own API user (`byIsSession`, on changes and on outcomes), which is never presented as a
- * person.
+ * person. `laterBy` (with `laterByIsSession`) is who wrote the item last, where `by` only says who edited it during the
+ * session: null when it wasn't written since, empty for a writer without a name. An older server sends none of the
+ * `later` fields, and `live` as one word instead of a list.
  */
 
 const TYPE_LABELS = {
@@ -53,27 +55,40 @@ export function whatText(change) {
   return [type, words.join(", ") || "changed"].filter(Boolean).join(" ");
 }
 
+/** The name, when it is a person's to show: not the session's own API user, and not empty. */
+const person = (name, isSession) => (name && !isSession ? name : null);
+
+// Somebody else edited during the session, and maybe the item was written again after it.
+function inBetweenText(change) {
+  const during = person(change.by, change.byIsSession);
+  const start = during ? `Also edited by ${during}` : "Changed by something else";
+  if (change.laterBy == null) return `${start} during the session`;
+  const later = person(change.laterBy, change.laterByIsSession);
+  if (!later) return during ? `${start} during the session, and changed again since` : `${start} during and since the session`;
+  return later === during ? `${start}, during the session and since` : `${start} during the session, and since by ${later}`;
+}
+
 /**
  * Why the change can't be undone as it is, or "" when it can. An `error` (the item couldn't be looked at) wins.
  * Also takes an outcome of an undo.
  */
 export function blockText(change) {
   if (change.error) return change.error;
-  const person = change.by && !change.byIsSession ? change.by : null;
+  const by = person(change.by, change.byIsSession);
   switch (change.block) {
     case undefined:
     case null:
     case "none":
       return "";
     case "editedSince":
-      return person ? `Edited since by ${person}` : "Changed since this session";
+      return by ? `Edited since by ${by}` : "Changed since this session";
     case "editedInBetween":
-      return person ? `Also edited by ${person} during the session` : "Changed by something else during the session";
+      return inBetweenText(change);
     case "holdsOthersItems":
-      return `Contains items from others${person ? ` (${person})` : ""}. Move them first.`;
+      return `Contains items from others${by ? ` (${by})` : ""}. Move them first.`;
     case "alreadyUndone": {
-      const by = change.undoneBy ?? change.by;
-      return by ? `Already undone by ${by}` : "Already undone";
+      const undoneBy = change.undoneBy ?? change.by;
+      return undoneBy ? `Already undone by ${undoneBy}` : "Already undone";
     }
     default:
       return BLOCK_TEXTS[change.block] ?? "Can't be undone";
@@ -88,12 +103,34 @@ export const canUndo = (change) => !isUndone(change) && !change.error && change.
 /** Whether "Undo anyway" is offered. */
 export const canForceUndo = (change) => !isUndone(change) && !change.error && change.canForce === true;
 
+/** What undoing does to the live site: "goesLive", "goesOffline" and "changesPublished". */
+const effects = (change) => [].concat(change.live ?? []);
+
+// The same as words, for example "takes it offline"; "" when nothing. With languages it can be several things at once.
+function effectText(change, makes) {
+  const live = effects(change);
+  const on = live.includes("goesLive");
+  const off = live.includes("goesOffline");
+  const changes = live.includes("changesPublished");
+  const parts = [];
+  if (on && off) parts.push(`${makes} some languages live again`, "takes others offline");
+  else if (on) parts.push(`${makes} ${changes ? "a language" : "it"} live again`);
+  else if (off) parts.push(`takes ${changes ? "a language" : "it"} offline`);
+  if (changes) parts.push(`changes the published ${change.itemType === "element" ? "element" : "page"}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "");
+}
+
 /** What undoing the item does to the live site, for its row; "" when nothing, or when it can't be undone at all. */
 export function liveText(change) {
   if (!canUndo(change) && !canForceUndo(change)) return "";
-  if (change.live === "goesOffline") return "Undo takes it offline";
-  if (change.live === "goesLive") return "Undo puts it live again";
-  return "";
+  const effect = effectText(change, "puts");
+  return effect && `Undo ${effect}`;
+}
+
+/** What "Undo anyway" does to the live site, as a sentence for its question; "" when nothing. */
+export function forceLiveText(change) {
+  const effect = effectText(change, "makes");
+  return effect && `This ${effect}.`;
 }
 
 /** Whether there can be anything to compare: there is no snapshot of a created or a deleted item. */
@@ -104,12 +141,13 @@ export const canCompare = (change) =>
   change.block !== "tooLarge";
 
 /**
- * What "Undo session" would do: the names it undoes and skips (with why), and the names that go live or offline.
+ * What "Undo session" would do: the names it undoes and skips (with why), and the names that go live, go offline or get
+ * an earlier published version back. A name can be in more than one of the last three.
  * `ids` are the changes to send, only the ones listed as undone, and `left` the skipped changes themselves, for the
  * result. Changes that are undone already are left out.
  */
 export function undoSummary(changes) {
-  const summary = { ids: [], left: [], undo: [], skip: [], goesLive: [], goesOffline: [] };
+  const summary = { ids: [], left: [], undo: [], skip: [], goesLive: [], goesOffline: [], changesPublished: [] };
   for (const change of changes) {
     if (isUndone(change)) continue;
     const name = itemName(change);
@@ -120,17 +158,34 @@ export function undoSummary(changes) {
     }
     summary.ids.push(change.id);
     summary.undo.push(name);
-    if (change.live === "goesLive") summary.goesLive.push(name);
-    if (change.live === "goesOffline") summary.goesOffline.push(name);
+    for (const effect of ["goesLive", "goesOffline", "changesPublished"]) {
+      if (effects(change).includes(effect)) summary[effect].push(name);
+    }
   }
   return summary;
 }
 
+// Whose work the undo overwrites. Only the last writer is known, so more may have been written since the session.
+function lostText(change) {
+  const name = itemName(change);
+  const by = person(change.by, change.byIsSession);
+  const others = "Any other changes since this session are lost too.";
+  if (change.block === "editedSince" && by) return `${by}'s changes to ${name} will be lost. ${others}`;
+
+  const later = change.block === "editedInBetween" ? person(change.laterBy, change.laterByIsSession) : null;
+  if (later && by) {
+    const whose = later === by ? `${by}'s` : `${by}'s and ${later}'s`;
+    return `${whose} changes to ${name} will be lost. ${others}`;
+  }
+  if (later) return `${later}'s changes to ${name} will be lost, and so will other changes made to it during and since the session.`;
+  if (!by) return `${name} has changed since this session, and those changes will be lost.`;
+  const again = change.laterBy == null ? "." : ", and it has changed again since.";
+  return `${by}'s changes to ${name} will be lost${again}`;
+}
+
 /** The question before "Undo anyway". */
 export function forceText(change) {
-  return change.by && !change.byIsSession
-    ? `${change.by}'s changes to ${itemName(change)} will be lost. Undo anyway?`
-    : `${itemName(change)} has changed since this session, and those changes will be lost. Undo anyway?`;
+  return `${lostText(change)} Undo anyway?`;
 }
 
 /** "22 undone, 1 skipped". */

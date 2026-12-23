@@ -232,6 +232,77 @@ public class RewindUndoPlannerTests
         });
     }
 
+    // Published in the given languages, each with its own title, and a title all of them share.
+    private static RewindState Languages(string shared, params (string Culture, string Title)[] languages) =>
+        new(
+            "Page",
+            languages.ToDictionary(language => language.Culture, _ => "Page"),
+            languages.Length > 0,
+            languages.Length > 0 ? "Page" : null,
+            languages.ToDictionary(language => language.Culture, _ => "Page"),
+            false,
+            null,
+            null,
+            false,
+            languages
+                .Select(language => new RewindValue("title", language.Culture, null, "string", language.Title, language.Title))
+                .Append(new RewindValue("shared", null, null, "string", shared, shared))
+                .ToArray());
+
+    [Test]
+    public void An_undo_can_put_one_language_live_and_take_another_offline() =>
+        Assert.That(
+            RewindUndoPlanner.Live(Languages("x", ("da-DK", "Hej")), Current(Languages("x", ("en-US", "Hi")))),
+            Is.EqualTo(RewindLive.GoesLive | RewindLive.GoesOffline));
+
+    [Test]
+    public void Undo_says_when_a_page_that_stays_live_shows_something_else()
+    {
+        RewindLive Live(RewindState target, RewindState current) => RewindUndoPlanner.Live(target, Current(current));
+        var both = Languages("x", ("en-US", "Hi"), ("da-DK", "Hej"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                Live(State(published: "old"), State(published: "new")),
+                Is.EqualTo(RewindLive.ChangesPublished),
+                "an earlier published version");
+            Assert.That(
+                Live(State("Old name", published: "old"), State(published: "old")),
+                Is.EqualTo(RewindLive.ChangesPublished),
+                "the published name");
+            Assert.That(
+                Live(State(published: "old") with { PublishedTemplateId = 2 }, State(published: "old")),
+                Is.EqualTo(RewindLive.ChangesPublished),
+                "the published template");
+            Assert.That(
+                Live(State(published: "old"), State(published: "old")),
+                Is.EqualTo(RewindLive.None),
+                "the same");
+            Assert.That(
+                Live(Languages("x", ("en-US", "Hi")), both),
+                Is.EqualTo(RewindLive.GoesOffline),
+                "the language that stays is the same");
+            Assert.That(
+                Live(Languages("x", ("en-US", "Hello")), both),
+                Is.EqualTo(RewindLive.GoesOffline | RewindLive.ChangesPublished),
+                "the language that stays is not");
+            Assert.That(
+                Live(both, Languages("x", ("en-US", "Hello"))),
+                Is.EqualTo(RewindLive.GoesLive | RewindLive.ChangesPublished),
+                "one more, and another one changes");
+            Assert.That(
+                Live(Languages("y", ("en-US", "Hi")), Languages("x", ("en-US", "Hi"))),
+                Is.EqualTo(RewindLive.ChangesPublished),
+                "a value all languages share");
+            Assert.That(
+                RewindUndoPlanner.Live(
+                    State(published: "old"), Current(State(published: "new")), new HashSet<string>(), new HashSet<string>()),
+                Is.EqualTo(RewindLive.None),
+                "nobody can visit it");
+        });
+    }
+
     private static IReadOnlyList<string> Missing(RewindState target, RewindState after, params string[] skipped) =>
         RewindUndoPlanner.NotRestored(target, after, skipped.ToHashSet(), new HashSet<string>());
 

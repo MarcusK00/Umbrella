@@ -602,8 +602,14 @@ internal sealed class FakeRewindPermissions : IRewindPermissions
 
     public HashSet<Guid> UnreadableParents { get; } = [];
 
-    public Task<bool> MayReadAsync(ClaimsPrincipal principal, RewindItemType type, Guid key) =>
-        Task.FromResult(!Unreadable.Contains(key));
+    /// <summary>Every item asked about reading.</summary>
+    public List<Guid> ReadAsked { get; } = [];
+
+    public Task<bool> MayReadAsync(ClaimsPrincipal principal, RewindItemType type, Guid key)
+    {
+        ReadAsked.Add(key);
+        return Task.FromResult(!Unreadable.Contains(key));
+    }
 
     public Task<bool> MayReadParentAsync(ClaimsPrincipal principal, RewindItemType type, Guid key) =>
         Task.FromResult(!UnreadableParents.Contains(key));

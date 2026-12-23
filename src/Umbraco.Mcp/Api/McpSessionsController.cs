@@ -27,6 +27,7 @@ public sealed class McpSessionsController(
     RewindComparer comparer,
     IMcpApiUserDirectory apiUsers,
     IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
+    IRewindPermissions permissions,
     IOptions<RewindOptions> options) : ManagementApiControllerBase
 {
     private const int MaxTake = 100;
@@ -102,6 +103,16 @@ public sealed class McpSessionsController(
         }
 
         McpApiUserInfo? user = await apiUsers.GetAsync(session.UserKey);
+        var changes = new List<McpSessionChange>(statuses.Count);
+        foreach (RewindStatus status in statuses)
+        {
+            // The hash is made of the item's content, so only somebody who may read that gets it. Only a change that
+            // can be forced has one.
+            var hidden = status.StateHash is not null
+                && !await permissions.MayReadAsync(User, status.Change.ItemType, status.Change.ItemKey);
+            changes.Add(McpSessionChange.From(hidden ? status with { StateHash = null } : status, user));
+        }
+
         return Ok(new McpSessionDetails(
             session.Id,
             session.UserKey,
@@ -110,7 +121,7 @@ public sealed class McpSessionsController(
             session.FirstChange,
             session.LastChange,
             session.Incomplete,
-            statuses.Select(status => McpSessionChange.From(status, user)).ToList()));
+            changes));
     }
 
     /// <summary>

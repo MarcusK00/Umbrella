@@ -21,8 +21,18 @@ public enum RewindBlock
     NoPermission,
 }
 
-/// <summary>What an undo does to the live site.</summary>
-public enum RewindLive { None, GoesLive, GoesOffline }
+/// <summary>
+/// What an undo does to what visitors see of an item; with languages, several things at once. <c>ChangesPublished</c>
+/// means a language that stays live shows something else.
+/// </summary>
+[Flags]
+public enum RewindLive
+{
+    None = 0,
+    GoesLive = 1,
+    GoesOffline = 2,
+    ChangesPublished = 4,
+}
 
 /// <summary>What an undo may do, decided from stored entries and the items as they are. Reads and writes nothing.</summary>
 public static class RewindUndoPlanner
@@ -183,10 +193,40 @@ public static class RewindUndoPlanner
         IReadOnlySet<string>? reachThen = null)
     {
         HashSet<string> after = Visible(target, reachThen), before = Visible(current.State, reachNow);
+        var live = RewindLive.None;
+        if (!after.IsSubsetOf(before))
+        {
+            live |= RewindLive.GoesLive;
+        }
 
-        return !after.IsSubsetOf(before) ? RewindLive.GoesLive
-            : !before.IsSubsetOf(after) ? RewindLive.GoesOffline
-            : RewindLive.None;
+        if (!before.IsSubsetOf(after))
+        {
+            live |= RewindLive.GoesOffline;
+        }
+
+        after.IntersectWith(before);
+        if (target is not null && after.Count > 0 && ShowsSomethingElse(current.State, target, after))
+        {
+            live |= RewindLive.ChangesPublished;
+        }
+
+        return live;
+    }
+
+    // Whether the languages visitors see both now and afterwards show something else then.
+    private static bool ShowsSomethingElse(RewindState now, RewindState then, IReadOnlySet<string> stays)
+    {
+        RewindState Seen(RewindState state) => state with
+        {
+            // With languages, the item's own published name follows them, also when one is only taken offline.
+            PublishedName = stays.Contains(string.Empty) ? state.PublishedName : null,
+            PublishedCultureNames = state.PublishedCultureNames
+                .Where(name => stays.Contains(name.Key))
+                .ToDictionary(name => name.Key, name => name.Value),
+            Values = state.Values.Where(value => value.Culture is null || stays.Contains(value.Culture)).ToArray(),
+        };
+
+        return !Seen(now).PublishedPartEquals(Seen(then));
     }
 
     /// <summary>The languages the item is published in; the empty code for a published item that doesn't vary.</summary>

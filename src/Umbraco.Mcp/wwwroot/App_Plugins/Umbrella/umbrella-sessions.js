@@ -12,6 +12,7 @@ import {
   canForceUndo,
   canUndo,
   countText,
+  forceLiveText,
   forceText,
   isUndone,
   itemName,
@@ -268,7 +269,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         headline: `Undo ${count} ${count === 1 ? "change" : "changes"}?`,
         content: html`<div role="region" aria-label="What will be undone" style="max-height: 50vh; overflow: auto" tabindex="0">
           ${nameList("Goes live again", summary.goesLive)} ${nameList("Goes offline", summary.goesOffline)}
-          ${summary.goesLive.length || summary.goesOffline.length
+          ${nameList("Published version changes", summary.changesPublished)}
+          ${summary.goesLive.length || summary.goesOffline.length || summary.changesPublished.length
             ? nothing
             : html`<p>Nothing goes live or offline.</p>`}
           ${nameList(
@@ -294,12 +296,12 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       await this.#focus(`li[data-change="${changeId}"]`);
       return;
     }
+    const effect = forceLiveText(change);
     try {
       await umbConfirmModal(this, {
         headline: "Undo anyway",
         content: html`<p>${forceText(change)}</p>
-          ${change.live === "goesLive" ? html`<p>This makes it live again.</p>` : nothing}
-          ${change.live === "goesOffline" ? html`<p>This takes it offline.</p>` : nothing}`,
+          ${effect ? html`<p>${effect}</p>` : nothing}`,
         confirmLabel: "Undo anyway",
         color: "danger",
       });

@@ -36,8 +36,11 @@ public sealed record McpSessionDetails(
 
 /// <summary>
 /// What a session did to one item, and whether that can be undone now. <paramref name="ByIsSession"/> says
-/// <paramref name="By"/> is the session's own API user, not somebody else. It never holds the item's content:
-/// <paramref name="StateHash"/> is only a hash of it, to send back with a forced undo.
+/// <paramref name="By"/> is the session's own API user, not somebody else. <paramref name="LaterBy"/> is who wrote the
+/// item last, where <paramref name="By"/> only says who edited it during the session: empty for a writer without a name,
+/// null when it wasn't written since. <paramref name="Live"/> lists what undoing does to the live site. It never holds the
+/// item's content: <paramref name="StateHash"/> is only a hash of it, to send back with a forced undo, and is only given
+/// to somebody who may read the item.
 /// </summary>
 public sealed record McpSessionChange(
     Guid Id,
@@ -50,11 +53,13 @@ public sealed record McpSessionChange(
     bool CanForce,
     string? By,
     bool ByIsSession,
-    string Live,
+    IReadOnlyList<string> Live,
     DateTime? UndoneAt,
     string? UndoneBy,
     string? Error,
-    string? StateHash = null)
+    string? StateHash = null,
+    string? LaterBy = null,
+    bool LaterByIsSession = false)
 {
     internal static McpSessionChange From(RewindStatus status, McpApiUserInfo? sessionUser)
     {
@@ -65,20 +70,19 @@ public sealed record McpSessionChange(
             McpSessionText.CamelCase(change.ItemType),
             change.ItemKey,
             change.Name,
-            Enum.GetValues<RewindWhat>()
-                .Where(flag => flag != RewindWhat.None && change.What.HasFlag(flag))
-                .Select(McpSessionText.CamelCase)
-                .ToList(),
+            McpSessionText.Flags(change.What),
             change.LastAt,
             McpSessionText.CamelCase(status.Block),
             RewindUndoPlanner.CanForce(status.Block),
             status.By,
             McpSessionText.IsSessionUser(status.Block, status.By, status.ByUserId, sessionUser),
-            McpSessionText.CamelCase(status.Live),
+            McpSessionText.Flags(status.Live),
             change.UndoneAt,
             change.UndoneBy,
             status.Error,
-            status.StateHash);
+            status.StateHash,
+            status.LaterBy,
+            McpSessionText.IsSessionUser(status.LaterByUserId, sessionUser));
     }
 }
 
@@ -115,7 +119,9 @@ public sealed record McpUndoOutcome(
     string? By,
     string? Error,
     IReadOnlyList<string> SkippedProperties,
-    bool ByIsSession = false)
+    bool ByIsSession = false,
+    string? LaterBy = null,
+    bool LaterByIsSession = false)
 {
     internal static McpUndoOutcome From(RewindOutcome outcome, McpApiUserInfo? sessionUser) => new(
         outcome.ChangeId,
@@ -124,7 +130,9 @@ public sealed record McpUndoOutcome(
         outcome.By,
         outcome.Error,
         outcome.SkippedProperties,
-        McpSessionText.IsSessionUser(outcome.Block, outcome.By, outcome.ByUserId, sessionUser));
+        McpSessionText.IsSessionUser(outcome.Block, outcome.By, outcome.ByUserId, sessionUser),
+        outcome.LaterBy,
+        McpSessionText.IsSessionUser(outcome.LaterByUserId, sessionUser));
 }
 
 internal static class McpSessionText
@@ -132,6 +140,16 @@ internal static class McpSessionText
     // Written here, not left to the serializer, so an enum is the same word wherever it is sent.
     public static string CamelCase<TEnum>(TEnum value)
         where TEnum : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
+
+    /// <summary>The words for the flags set in <paramref name="value"/>, without the empty one.</summary>
+    public static IReadOnlyList<string> Flags<TEnum>(TEnum value)
+        where TEnum : struct, Enum => Enum.GetValues<TEnum>()
+            .Where(flag => Convert.ToInt32(flag) != 0 && value.HasFlag(flag))
+            .Select(CamelCase)
+            .ToList();
+
+    /// <summary>Whether a writer read from an item is the session's own API user.</summary>
+    public static bool IsSessionUser(int? writerId, McpApiUserInfo? user) => user is not null && writerId == user.Id;
 
     /// <summary>
     /// Whether <paramref name="by"/> is the session's own API user. Not for who undid it, which an API user can't.

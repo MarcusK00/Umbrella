@@ -87,6 +87,7 @@ public class McpSessionsControllerTests
             new RewindComparer(_content, _permissions, new FakeRewindNames(), NullLogger<RewindComparer>.Instance),
             new FakeApiUserDirectory(Claude),
             new FakeBackOfficeSecurityAccessor(user),
+            _permissions,
             Options.Create(_options))
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -308,8 +309,9 @@ public class McpSessionsControllerTests
             Is.EqualTo((change.Id, "document", change.ItemKey, "Page")));
         Assert.That(item.What, Is.EqualTo(new[] { "created", "published" }));
         Assert.That(
-            (item.At, item.Block, item.CanForce, item.By, item.ByIsSession, item.Live),
-            Is.EqualTo((Start.AddMinutes(1), "editedSince", true, "Anna", false, "goesOffline")));
+            (item.At, item.Block, item.CanForce, item.By, item.ByIsSession),
+            Is.EqualTo((Start.AddMinutes(1), "editedSince", true, "Anna", false)));
+        Assert.That(item.Live, Is.EqualTo(new[] { "goesOffline" }));
         Assert.That((item.UndoneAt, item.UndoneBy, item.Error), Is.EqualTo(((DateTime?)null, (string?)null, (string?)null)));
     }
 
@@ -325,8 +327,9 @@ public class McpSessionsControllerTests
         McpSessionChange item = Value<McpSessionDetails>(await Controller().GetSession(_session)).Changes.Single();
 
         Assert.That(
-            (item.ItemType, item.Block, item.CanForce, item.Live),
-            Is.EqualTo(("dictionaryItem", "holdsOthersItems", false, "none")));
+            (item.ItemType, item.Block, item.CanForce),
+            Is.EqualTo(("dictionaryItem", "holdsOthersItems", false)));
+        Assert.That(item.Live, Is.Empty);
         Assert.That(
             (item.UndoneAt, item.UndoneBy, item.Error),
             Is.EqualTo(((DateTime?)Start.AddHours(1), "Admin", "The item could not be read.")));
@@ -475,6 +478,78 @@ public class McpSessionsControllerTests
         McpUndoResult body = Value<McpUndoResult>(await Controller().Undo(_session, new McpUndoRequest()));
 
         Assert.That(body.Skipped.Single().ByIsSession, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Everything_an_undo_does_to_the_site_is_listed()
+    {
+        _undo.Statuses =
+        [
+            new RewindStatus(
+                Change(), RewindBlock.None, null,
+                RewindLive.GoesLive | RewindLive.GoesOffline | RewindLive.ChangesPublished),
+        ];
+
+        McpSessionDetails details = Value<McpSessionDetails>(await Controller().GetSession(_session));
+
+        Assert.That(details.Changes.Single().Live, Is.EqualTo(new[] { "goesLive", "goesOffline", "changesPublished" }));
+    }
+
+    [TestCase("Claude", ClaudeId, true)]
+    [TestCase("Claude", 7, false)]
+    [TestCase("Bob", 7, false)]
+    [TestCase(null, null, false)]
+    public async Task The_later_writer_is_passed_on_and_marked_when_it_is_the_sessions_own_API_user(
+        string? laterBy,
+        int? laterByUserId,
+        bool isSession)
+    {
+        _undo.Statuses =
+        [
+            new RewindStatus(
+                Change(), RewindBlock.EditedInBetween, "Anna", RewindLive.None,
+                LaterBy: laterBy, LaterByUserId: laterByUserId),
+        ];
+        _undo.Result = new RewindUndoResult(
+            [],
+            [
+                new RewindOutcome(
+                    Guid.NewGuid(), "Home", RewindBlock.EditedInBetween, "Anna", null, [],
+                    LaterBy: laterBy, LaterByUserId: laterByUserId),
+            ],
+            []);
+
+        McpSessionChange change = Value<McpSessionDetails>(await Controller().GetSession(_session)).Changes.Single();
+        McpUndoOutcome outcome =
+            Value<McpUndoResult>(await Controller().Undo(_session, new McpUndoRequest())).Skipped.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((change.LaterBy, change.LaterByIsSession), Is.EqualTo((laterBy, isSession)));
+            Assert.That((outcome.LaterBy, outcome.LaterByIsSession), Is.EqualTo((laterBy, isSession)));
+        });
+    }
+
+    // The hash is made of the item's content, so somebody who may not read that could test guesses against it.
+    [Test]
+    public async Task The_hash_is_only_given_to_somebody_who_may_read_the_item()
+    {
+        RewindChange readable = Change();
+        RewindChange hidden = Change();
+        RewindChange untouched = Change();
+        _permissions.Unreadable.Add(hidden.ItemKey);
+        _undo.Statuses =
+        [
+            new RewindStatus(readable, RewindBlock.EditedSince, "Anna", RewindLive.None, StateHash: "AB12"),
+            new RewindStatus(hidden, RewindBlock.EditedSince, "Anna", RewindLive.None, StateHash: "CD34"),
+            new RewindStatus(untouched, RewindBlock.None, null, RewindLive.None),
+        ];
+
+        McpSessionDetails details = Value<McpSessionDetails>(await Controller().GetSession(_session));
+
+        Assert.That(details.Changes.Select(change => change.StateHash), Is.EqualTo(new[] { "AB12", null, null }));
+        // Only a change that has a hash costs a permission check.
+        Assert.That(_permissions.ReadAsked, Is.EqualTo(new[] { readable.ItemKey, hidden.ItemKey }));
     }
 
     [TestCase(0)]

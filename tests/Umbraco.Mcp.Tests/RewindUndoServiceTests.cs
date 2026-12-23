@@ -185,6 +185,13 @@ public partial class RewindUndoServiceTests
         return Changed(key, State(from), State(to));
     }
 
+    private RewindChange EditedInBetween(string name)
+    {
+        var change = Edited() with { EditedInBetweenBy = name };
+        _repository.Changes[change.Id] = change;
+        return change;
+    }
+
     private void SomebodyEdits(RewindChange change, string name = "Anna") => Put(State("Anna's"), name, change.ItemKey);
 
     private Task<RewindUndoResult?> Undo(params RewindChange[] changes) => Undo(false, changes);
@@ -321,8 +328,94 @@ public partial class RewindUndoServiceTests
 
         RewindUndoResult result = (await Forced(change, seen))!;
 
-        Assert.That(result.Skipped.Single().Block, Is.EqualTo(RewindBlock.EditedInBetween));
+        RewindOutcome skipped = result.Skipped.Single();
+        Assert.That((skipped.Block, skipped.By, skipped.LaterBy), Is.EqualTo((RewindBlock.EditedInBetween, "Anna", "Bob")));
         Assert.That(Stored(change).Values[0].Draft, Is.EqualTo("Bob's"));
+    }
+
+    // Bob saved before anybody looked, so the hash holds their work: they have to be named, or force loses it unseen.
+    [TestCase("Anna", "Bob")]
+    [TestCase("Anna", "Anna")]
+    [TestCase("Anna", "MCP API User")]
+    [TestCase("MCP API User", "Bob")]
+    [TestCase("MCP API User", "MCP API User")]
+    public async Task Somebody_who_edited_during_the_session_and_whoever_wrote_later_are_both_named(
+        string during,
+        string later)
+    {
+        var change = EditedInBetween(during);
+        _content.Items[(Document, change.ItemKey)] = new RewindCurrent(State("later"), "Page", 7, later, 1);
+
+        RewindStatus status = (await Status())[change.Id];
+        RewindOutcome skipped = (await Undo(change))!.Skipped.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                (status.Block, status.By, status.LaterBy, status.LaterByUserId),
+                Is.EqualTo((RewindBlock.EditedInBetween, during, later, (int?)7)));
+            Assert.That(
+                (skipped.Block, skipped.By, skipped.LaterBy, skipped.LaterByUserId),
+                Is.EqualTo((RewindBlock.EditedInBetween, during, later, (int?)7)));
+        });
+    }
+
+    [Test]
+    public async Task No_later_writer_is_named_for_an_item_as_the_session_left_it()
+    {
+        var change = EditedInBetween("Anna");
+
+        RewindStatus status = (await Status())[change.Id];
+        RewindOutcome skipped = (await Undo(change))!.Skipped.Single();
+
+        Assert.That((status.LaterBy, skipped.LaterBy), Is.EqualTo(((string?)null, (string?)null)));
+    }
+
+    [Test]
+    public async Task No_later_writer_is_named_where_only_the_later_edit_blocks()
+    {
+        var change = Edited();
+        SomebodyEdits(change);
+
+        Assert.That((await Status())[change.Id].LaterBy, Is.Null);
+    }
+
+    // A writer without a name still counts: empty says it changed, null that it didn't.
+    [Test]
+    public async Task A_later_edit_by_somebody_without_a_name_is_still_told()
+    {
+        var change = EditedInBetween("Anna");
+        _content.Items[(Document, change.ItemKey)] = new RewindCurrent(State("later"), "Page", 7, null, 1);
+
+        Assert.That((await Status())[change.Id].LaterBy, Is.EqualTo(string.Empty));
+    }
+
+    // The answer must not tell somebody who may not undo whether a guessed hash was right.
+    [Test]
+    public async Task Without_permission_the_hash_sent_makes_no_difference()
+    {
+        var change = Edited();
+        SomebodyEdits(change);
+        var right = Stored(change).Fingerprint();
+        _permissions.Denied.Add(change.ItemKey);
+
+        RewindOutcome matching = (await Forced(change, right))!.Skipped.Single();
+        RewindOutcome guessed = (await Forced(change, "00"))!.Skipped.Single();
+        RewindOutcome without = (await Forced(change, null))!.Skipped.Single();
+
+        Assert.That(
+            new[] { matching.Block, guessed.Block, without.Block },
+            Is.All.EqualTo(RewindBlock.NoPermission));
+        Assert.That(_content.Writes, Is.Empty);
+    }
+
+    [Test]
+    public async Task Status_says_when_the_published_page_changes_and_stays_live()
+    {
+        var page = Put(State("new", "new"));
+        var change = Changed(page, State("old", "old"), State("new", "new"), RewindWhat.Edited | RewindWhat.Published);
+
+        Assert.That((await Status())[change.Id].Live, Is.EqualTo(RewindLive.ChangesPublished));
     }
 
     // Back as the session left it: nobody's work is in the way any more.
