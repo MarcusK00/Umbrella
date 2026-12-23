@@ -1,0 +1,125 @@
+using System.Text.Json;
+using Umbraco.Mcp.Rewind;
+
+namespace Umbraco.Mcp.Api;
+
+/// <summary>One page of Rewind's sessions. Not ready means its tables aren't there yet. Times are UTC.</summary>
+public sealed record McpSessionList(
+    bool Ready,
+    bool Enabled,
+    int RetentionDays,
+    int Total,
+    IReadOnlyList<McpSessionSummary> Items);
+
+/// <summary>A session in the list, with its number of changes.</summary>
+public sealed record McpSessionSummary(
+    Guid Id,
+    Guid UserKey,
+    string UserName,
+    string? ClientName,
+    DateTime FirstChange,
+    DateTime LastChange,
+    int Changes,
+    bool Incomplete);
+
+/// <summary>A session with its changes, oldest first.</summary>
+public sealed record McpSessionDetails(
+    Guid Id,
+    Guid UserKey,
+    string UserName,
+    string? ClientName,
+    DateTime FirstChange,
+    DateTime LastChange,
+    bool Incomplete,
+    IReadOnlyList<McpSessionChange> Changes);
+
+/// <summary>
+/// What a session did to one item, and whether that can be undone now. <paramref name="ByIsSession"/> says
+/// <paramref name="By"/> is the session's own API user, not somebody else. It never holds the item's content.
+/// </summary>
+public sealed record McpSessionChange(
+    Guid Id,
+    string ItemType,
+    Guid ItemKey,
+    string Name,
+    IReadOnlyList<string> What,
+    DateTime At,
+    string Block,
+    bool CanForce,
+    string? By,
+    bool ByIsSession,
+    string Live,
+    DateTime? UndoneAt,
+    string? UndoneBy,
+    string? Error)
+{
+    internal static McpSessionChange From(RewindStatus status, string? sessionUserName)
+    {
+        RewindChange change = status.Change;
+
+        return new McpSessionChange(
+            change.Id,
+            McpSessionText.CamelCase(change.ItemType),
+            change.ItemKey,
+            change.Name,
+            Enum.GetValues<RewindWhat>()
+                .Where(flag => flag != RewindWhat.None && change.What.HasFlag(flag))
+                .Select(McpSessionText.CamelCase)
+                .ToList(),
+            change.LastAt,
+            McpSessionText.CamelCase(status.Block),
+            RewindUndoPlanner.CanForce(status.Block),
+            status.By,
+            status.By is not null && status.By == sessionUserName,
+            McpSessionText.CamelCase(status.Live),
+            change.UndoneAt,
+            change.UndoneBy,
+            status.Error);
+    }
+}
+
+/// <summary>The snapshot of an item set against the item now, field by field.</summary>
+public sealed record McpComparison(string Name, IReadOnlyList<RewindDifference> Differences);
+
+/// <summary>
+/// What to undo: the changes with these ids, or the whole session without any. <paramref name="Force"/> undoes past other
+/// people's edits, and takes exactly one id.
+/// </summary>
+public sealed record McpUndoRequest(IReadOnlyList<Guid>? ChangeIds = null, bool Force = false);
+
+/// <summary><see cref="RewindUndoResult"/> as the dashboard reads it.</summary>
+public sealed record McpUndoResult(
+    IReadOnlyList<McpUndoOutcome> Undone,
+    IReadOnlyList<McpUndoOutcome> Skipped,
+    IReadOnlyList<McpUndoOutcome> Failed)
+{
+    internal static McpUndoResult From(RewindUndoResult result) => new(
+        result.Undone.Select(McpUndoOutcome.From).ToList(),
+        result.Skipped.Select(McpUndoOutcome.From).ToList(),
+        result.Failed.Select(McpUndoOutcome.From).ToList());
+}
+
+/// <summary><see cref="RewindOutcome"/> as the dashboard reads it.</summary>
+public sealed record McpUndoOutcome(
+    Guid ChangeId,
+    string Name,
+    string Block,
+    string? By,
+    string? Error,
+    IReadOnlyList<string> SkippedProperties)
+{
+    internal static McpUndoOutcome From(RewindOutcome outcome) => new(
+        outcome.ChangeId,
+        outcome.Name,
+        McpSessionText.CamelCase(outcome.Block),
+        outcome.By,
+        outcome.Error,
+        outcome.SkippedProperties);
+}
+
+internal static class McpSessionText
+{
+    // Written here, not left to the serializer, so an enum is the same word wherever it is sent.
+    public static string CamelCase<TEnum>(TEnum value)
+        where TEnum : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
+}

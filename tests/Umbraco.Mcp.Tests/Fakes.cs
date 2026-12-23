@@ -561,6 +561,16 @@ internal sealed class FakeRewindPermissions : IRewindPermissions
     /// <summary>Refused only once the item is where it ends up.</summary>
     public HashSet<Guid> DeniedAfterPlacing { get; } = [];
 
+    public HashSet<Guid> Unreadable { get; } = [];
+
+    public HashSet<Guid> UnreadableParents { get; } = [];
+
+    public Task<bool> MayReadAsync(ClaimsPrincipal principal, RewindItemType type, Guid key) =>
+        Task.FromResult(!Unreadable.Contains(key));
+
+    public Task<bool> MayReadParentAsync(ClaimsPrincipal principal, RewindItemType type, Guid key) =>
+        Task.FromResult(!UnreadableParents.Contains(key));
+
     public Task<bool> AllowedAsync(
         ClaimsPrincipal principal,
         IUser admin,
@@ -570,6 +580,17 @@ internal sealed class FakeRewindPermissions : IRewindPermissions
         RewindStage stage) =>
         Task.FromResult(!Denied.Contains(change.ItemKey)
             && !(stage == RewindStage.AfterPlacing && DeniedAfterPlacing.Contains(change.ItemKey)));
+}
+
+internal sealed class FakeRewindNames : IRewindNames
+{
+    public Dictionary<Guid, string> Parents { get; } = new();
+
+    public Dictionary<int, string> Templates { get; } = new();
+
+    public Task<string?> TemplateAsync(int id) => Task.FromResult(Templates.GetValueOrDefault(id));
+
+    public string? Parent(RewindItemType type, Guid key) => Parents.GetValueOrDefault(key);
 }
 
 /// <summary>Holds the buffer of one pretend transaction until the test ends it.</summary>

@@ -46,6 +46,8 @@ public sealed class McpComposer : IComposer
         // Scoped, as ASP.NET's authorization service is made per request.
         builder.Services.AddScoped<IRewindPermissions, RewindPermissions>();
         builder.Services.AddScoped<IRewindUndoService, RewindUndoService>();
+        builder.Services.AddScoped<IRewindNames, RewindNames>();
+        builder.Services.AddScoped<RewindComparer>();
 
         // The dashboard's ES modules have no version in their address; make browsers revalidate them.
         builder.Services.AddTransient<IStartupFilter, McpDashboardCacheStartupFilter>();

@@ -238,7 +238,8 @@ public sealed record RewindState(
     private static SortedDictionary<string, string> Comparable(IReadOnlyDictionary<string, string> names) =>
         new(names.ToDictionary(name => name.Key.ToUpperInvariant(), name => name.Value), StringComparer.Ordinal);
 
-    private static string? Comparable(string kind, string? text)
+    /// <summary>A value of this kind as it is compared; null for no value.</summary>
+    internal static string? Comparable(string kind, string? text)
     {
         var invariant = CultureInfo.InvariantCulture;
 

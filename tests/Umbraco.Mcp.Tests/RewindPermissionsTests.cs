@@ -150,6 +150,52 @@ public class RewindPermissionsTests
         Assert.That(then, Is.EqualTo(new[] { "Umb.Document.Update" }));
     }
 
+    [TestCase(RewindItemType.Document, AuthorizationPolicies.TreeAccessDocuments, AuthorizationPolicies.ContentPermissionByResource)]
+    [TestCase(RewindItemType.Element, AuthorizationPolicies.TreeAccessElements, AuthorizationPolicies.ElementPermissionByResource)]
+    [TestCase(RewindItemType.Media, AuthorizationPolicies.SectionAccessMedia, AuthorizationPolicies.MediaPermissionByResource)]
+    public async Task Reading_asks_what_Umbracos_read_endpoint_asks(RewindItemType type, string tree, string policy)
+    {
+        var authorization = new FakeAuthorization();
+
+        var allowed = await new RewindPermissions(authorization).MayReadAsync(new ClaimsPrincipal(), type, Item);
+
+        Assert.That(allowed, Is.True);
+        Assert.That(authorization.Asked.Select(a => a.Policy), Is.EqualTo(new[] { tree, policy }));
+        Assert.That(ReadLetters(authorization.Asked[1].Resource), Is.EqualTo(type switch
+        {
+            RewindItemType.Document => "Umb.Document.Read",
+            RewindItemType.Element => "Umb.Element.Read",
+            _ => null,
+        }));
+    }
+
+    [Test]
+    public async Task An_elements_parent_is_read_as_a_folder()
+    {
+        var authorization = new FakeAuthorization();
+
+        await new RewindPermissions(authorization).MayReadParentAsync(new ClaimsPrincipal(), RewindItemType.Element, Folder);
+
+        Assert.That(
+            authorization.Asked.Select(a => a.Policy),
+            Is.EqualTo(new[] { AuthorizationPolicies.TreeAccessElements, AuthorizationPolicies.ElementFolderPermissionByResource }));
+        Assert.That(((ElementContainerPermissionResource)authorization.Asked[1].Resource!).ContainerKeys, Is.EqualTo(new[] { Folder }));
+    }
+
+    [Test]
+    public async Task One_refusal_keeps_an_item_from_being_read([Values(0, 1)] int refused) =>
+        Assert.That(
+            await new RewindPermissions(new FakeAuthorization { Refuse = refused })
+                .MayReadAsync(new ClaimsPrincipal(), Document, Item),
+            Is.False);
+
+    private static string? ReadLetters(object? resource) => resource switch
+    {
+        ContentPermissionResource content => string.Join(",", content.PermissionsToCheck),
+        ElementPermissionResource element => string.Join(",", element.PermissionsToCheck),
+        _ => null,
+    };
+
     // Undoing an edit, asked about before and after the item is placed, as undo does.
     private static async Task<bool> BothStages(FakeAuthorization authorization, RewindItemType type)
     {

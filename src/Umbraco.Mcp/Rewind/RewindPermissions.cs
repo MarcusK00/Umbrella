@@ -10,7 +10,7 @@ namespace Umbraco.Mcp.Rewind;
 /// <summary>When permissions are asked for: before anything is written, or once the item is where it ends up.</summary>
 public enum RewindStage { BeforePlacing, AfterPlacing }
 
-/// <summary>Whether the signed-in user may do what undoing an entry takes.</summary>
+/// <summary>Whether the signed-in user may read an item, and do what undoing an entry takes.</summary>
 public interface IRewindPermissions
 {
     /// <summary>
@@ -24,6 +24,14 @@ public interface IRewindPermissions
         RewindCurrent current,
         RewindState? target,
         RewindStage stage);
+
+    /// <summary>Whether the user may read the item, as Umbraco's endpoint for reading one asks.</summary>
+    Task<bool> MayReadAsync(ClaimsPrincipal principal, RewindItemType type, Guid key);
+
+    /// <summary>
+    /// The same for what an item of this type lies under: a document, a media item or, for elements, a folder.
+    /// </summary>
+    Task<bool> MayReadParentAsync(ClaimsPrincipal principal, RewindItemType type, Guid key);
 }
 
 /// <summary>What an undo does to an item, as Umbraco's permissions tell the actions apart.</summary>
@@ -52,13 +60,7 @@ public sealed class RewindPermissions(IAuthorizationService authorization) : IRe
         RewindStage stage)
     {
         RewindItemType type = change.ItemType;
-        var tree = type switch
-        {
-            RewindItemType.Document => AuthorizationPolicies.TreeAccessDocuments,
-            RewindItemType.Element => AuthorizationPolicies.TreeAccessElements,
-            RewindItemType.Media => AuthorizationPolicies.SectionAccessMedia,
-            _ => throw new ArgumentOutOfRangeException(nameof(change), type, "Rewind undoes documents, elements and media."),
-        };
+        var tree = Tree(type);
         var placing = stage == RewindStage.BeforePlacing;
         if (placing
             && (!(await authorization.AuthorizeAsync(principal, null, tree)).Succeeded
@@ -83,6 +85,51 @@ public sealed class RewindPermissions(IAuthorizationService authorization) : IRe
 
         return true;
     }
+
+    public Task<bool> MayReadAsync(ClaimsPrincipal principal, RewindItemType type, Guid key) => type switch
+    {
+        RewindItemType.Document => MayAsync(
+            principal,
+            type,
+            ContentPermissionResource.WithKeys(ActionBrowse.ActionLetter, key),
+            AuthorizationPolicies.ContentPermissionByResource),
+        RewindItemType.Element => MayAsync(
+            principal,
+            type,
+            ElementPermissionResource.WithKeys(ActionElementBrowse.ActionLetter, key),
+            AuthorizationPolicies.ElementPermissionByResource),
+        _ => MayAsync(
+            principal,
+            type,
+            MediaPermissionResource.WithKeys(key),
+            AuthorizationPolicies.MediaPermissionByResource),
+    };
+
+    public Task<bool> MayReadParentAsync(ClaimsPrincipal principal, RewindItemType type, Guid key) =>
+        type == RewindItemType.Element
+            ? MayAsync(
+                principal,
+                type,
+                ElementContainerPermissionResource.WithKeys(ActionElementContainerBrowse.ActionLetter, key),
+                AuthorizationPolicies.ElementFolderPermissionByResource)
+            : MayReadAsync(principal, type, key);
+
+    // The tree first, as the controllers ask before they look at the item.
+    private async Task<bool> MayAsync(
+        ClaimsPrincipal principal,
+        RewindItemType type,
+        IPermissionResource resource,
+        string policy) =>
+        (await authorization.AuthorizeAsync(principal, null, Tree(type))).Succeeded
+        && (await authorization.AuthorizeAsync(principal, resource, policy)).Succeeded;
+
+    private static string Tree(RewindItemType type) => type switch
+    {
+        RewindItemType.Document => AuthorizationPolicies.TreeAccessDocuments,
+        RewindItemType.Element => AuthorizationPolicies.TreeAccessElements,
+        RewindItemType.Media => AuthorizationPolicies.SectionAccessMedia,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Rewind reads and undoes documents, elements and media."),
+    };
 
     private static bool Places(RewindAction action) =>
         action is RewindAction.Move or RewindAction.New or RewindAction.Restore or RewindAction.Delete;

@@ -1,0 +1,173 @@
+using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Umbraco.Cms.Api.Management.Controllers;
+using Umbraco.Cms.Api.Management.Routing;
+using Umbraco.Cms.Core.Models.Membership;
+using Umbraco.Cms.Core.Security;
+using Umbraco.Cms.Web.Common.Authorization;
+using Umbraco.Mcp.ApiUser;
+using Umbraco.Mcp.Rewind;
+
+namespace Umbraco.Mcp.Api;
+
+/// <summary>
+/// The AI sessions Rewind recorded, and undoing them. For people only: an API user gets 403, as these show who edited
+/// what and undo writes as the caller.
+/// </summary>
+[ApiVersion("1.0")]
+[VersionedApiBackOfficeRoute("mcp")]
+[ApiExplorerSettings(GroupName = "MCP")]
+[Authorize(Policy = AuthorizationPolicies.BackOfficeAccess)]
+public sealed class McpSessionsController(
+    IRewindRepository repository,
+    IRewindUndoService undo,
+    RewindComparer comparer,
+    IMcpApiUserDirectory apiUsers,
+    IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
+    IOptions<RewindOptions> options) : ManagementApiControllerBase
+{
+    private const int MaxTake = 100;
+    private const string DeletedUser = "Deleted user";
+
+    private IUser? Person =>
+        backOfficeSecurityAccessor.BackOfficeSecurity?.CurrentUser is { Kind: UserKind.Default } user ? user : null;
+
+    /// <summary>One page of sessions, newest last change first; <paramref name="take"/> is kept within 1 to 100.</summary>
+    [HttpGet("sessions")]
+    [MapToApiVersion("1.0")]
+    [Authorize(Policy = AuthorizationPolicies.SectionAccessSettings)]
+    [ProducesResponseType(typeof(McpSessionList), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetSessions(int skip = 0, int take = 20, Guid? userKey = null)
+    {
+        if (Person is null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var ready = repository.IsReady;
+        (IReadOnlyList<(RewindSession Session, int Changes)> sessions, int total) = ready
+            ? repository.GetSessions(Math.Max(0, skip), Math.Clamp(take, 1, MaxTake), userKey)
+            : ([], 0);
+
+        var names = new Dictionary<Guid, string?>();
+        var items = new List<McpSessionSummary>();
+        foreach ((RewindSession session, int changes) in sessions)
+        {
+            if (!names.TryGetValue(session.UserKey, out var name))
+            {
+                names[session.UserKey] = name = (await apiUsers.GetAsync(session.UserKey))?.Name;
+            }
+
+            items.Add(new McpSessionSummary(
+                session.Id,
+                session.UserKey,
+                name ?? DeletedUser,
+                session.ClientName,
+                session.FirstChange,
+                session.LastChange,
+                changes,
+                session.Incomplete));
+        }
+
+        // As the cleanup job reads the setting.
+        return Ok(new McpSessionList(
+            ready,
+            options.Value.Enabled,
+            Math.Max(1, options.Value.RetentionDays),
+            total,
+            items));
+    }
+
+    /// <summary>A session and what stands in the way of undoing each of its changes. 404 when there is no such session.</summary>
+    [HttpGet("sessions/{id:guid}")]
+    [MapToApiVersion("1.0")]
+    [Authorize(Policy = AuthorizationPolicies.SectionAccessSettings)]
+    [ProducesResponseType(typeof(McpSessionDetails), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetSession(Guid id)
+    {
+        if (Person is null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!repository.IsReady
+            || repository.GetSession(id) is not { } session
+            || await undo.GetStatusAsync(id) is not { } statuses)
+        {
+            return NotFound();
+        }
+
+        var name = (await apiUsers.GetAsync(session.UserKey))?.Name;
+        return Ok(new McpSessionDetails(
+            session.Id,
+            session.UserKey,
+            name ?? DeletedUser,
+            session.ClientName,
+            session.FirstChange,
+            session.LastChange,
+            session.Incomplete,
+            statuses.Select(status => McpSessionChange.From(status, name)).ToList()));
+    }
+
+    /// <summary>
+    /// What the item was before the session next to what it is now. 403 when the caller may not read the item, 404 when
+    /// there is nothing to compare.
+    /// </summary>
+    [HttpGet("sessions/{id:guid}/changes/{changeId:guid}")]
+    [MapToApiVersion("1.0")]
+    [Authorize(Policy = AuthorizationPolicies.SectionAccessSettings)]
+    [ProducesResponseType(typeof(McpComparison), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Compare(Guid id, Guid changeId)
+    {
+        if (Person is null)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!repository.IsReady
+            || repository.GetChanges(id).FirstOrDefault(change => change.Id == changeId) is not { } found)
+        {
+            return NotFound();
+        }
+
+        RewindComparison comparison = await comparer.CompareAsync(User, found);
+        return comparison.Status switch
+        {
+            RewindCompareStatus.Found => Ok(new McpComparison(comparison.Name, comparison.Differences)),
+            RewindCompareStatus.Forbidden => StatusCode(StatusCodes.Status403Forbidden),
+            _ => NotFound(),
+        };
+    }
+
+    /// <summary>
+    /// Undoes changes as the caller, with the caller's own permissions. 400 when force comes without exactly one change
+    /// id, 404 when there is no such session.
+    /// </summary>
+    [HttpPost("sessions/{id:guid}/undo")]
+    [MapToApiVersion("1.0")]
+    [Authorize(Policy = AuthorizationPolicies.SectionAccessSettings)]
+    [ProducesResponseType(typeof(McpUndoResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Undo(Guid id, McpUndoRequest request)
+    {
+        if (Person is not { } admin)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (request.Force && request.ChangeIds?.Count != 1)
+        {
+            return BadRequest();
+        }
+
+        return await undo.UndoAsync(User, admin, id, request.ChangeIds, request.Force) is { } result
+            ? Ok(McpUndoResult.From(result))
+            : NotFound();
+    }
+}
