@@ -1,5 +1,5 @@
 /**
- * Finding, naming and describing places on a page of the site. No imports and no state, so it can be tested alone.
+ * Finding, naming and describing places on a page of the site. It has no state, so it can be tested alone.
  *
  * A section is a block the site drew between two comments, `<!--umb <key> <type alias>-->` and `<!--/umb-->`, which the
  * add-on writes for a person who may use Point & ask: `{ key, alias, start, end, parent }`.
@@ -10,6 +10,8 @@
  * - `{ kind: "area", element, sections, rect }`, with `rect` in page coordinates,
  * - `{ kind: "page" }`.
  */
+
+import { htmlOf, nearby } from "./umbrella-ask-nearby.js";
 
 const START = /^umb ([0-9a-f-]{36}) (\S+)$/i;
 const END = "/umb";
@@ -265,7 +267,7 @@ function cut(text, length) {
   return short.toWellFormed?.() ?? short;
 }
 
-function describe(element) {
+function describe(element, styles = STYLES) {
   const style = element.ownerDocument.defaultView.getComputedStyle(element);
   return {
     tag: element.tagName.toLowerCase().slice(0, 50),
@@ -274,7 +276,7 @@ function describe(element) {
     label: labelOf(element),
     // What can be read on the page. The values somebody typed in fields are not part of it.
     text: cut(element.innerText ?? element.textContent ?? "", MAX_TEXT) || null,
-    styles: Object.fromEntries(STYLES.map((name) => [name, cut(style.getPropertyValue(name), MAX_TEXT)])),
+    styles: Object.fromEntries(styles.map((name) => [name, cut(style.getPropertyValue(name), MAX_TEXT)])),
   };
 }
 
@@ -284,6 +286,15 @@ export function titleOf(target) {
   if (target.kind === "area") return target.sections.length > 1 ? `Area with ${target.sections.length} sections` : "Area";
   return target.section ? sectionName(target.section.alias) : nameOf(target.element);
 }
+
+/** Where a dragged area is on the page, in numbers the site takes. */
+const areaOf = ({ x, y, width, height }) => ({
+  x: Math.max(0, Math.round(x)),
+  y: Math.max(0, Math.round(y)),
+  width: Math.max(1, Math.round(width)),
+  height: Math.max(1, Math.round(height)),
+  pageWidth: document.documentElement.clientWidth,
+});
 
 /** One place of a request, as `POST point-and-ask/requests` takes it. `page` is what `pageOf` gave, and `url` the path of the page. */
 export function placeFor(number, target, sections, page, url) {
@@ -301,6 +312,9 @@ export function placeFor(number, target, sections, page, url) {
     after: kind === "gap" ? block(target.after) : null,
     contains: kind === "area" ? target.sections.slice(0, MAX_CONTAINS).map(block) : [],
     element: (kind === "element" || kind === "area") && target.element ? describe(target.element) : null,
+    area: kind === "area" ? areaOf(target.rect) : null,
+    near: kind === "area" ? nearby(target.rect).map((n) => ({ ...n, element: describe(n.element, []) })) : null,
+    html: kind === "element" ? htmlOf(target.section ? contentOf(target.section) : [target.element]) : null,
   };
 }
 

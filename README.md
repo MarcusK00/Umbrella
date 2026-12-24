@@ -323,6 +323,8 @@ On a development site, you can point at a place on a page and tell your AI tool 
 
 The AI saves changes to content as drafts, unless you ask it to publish, and you see your drafts on the page. Changes to templates, partial views, stylesheets and scripts are live at once, as files have no drafts; the chat says when that happens.
 
+With each place you point at, your AI tool gets the HTML of that spot as you see it, drafts included. Hidden fields and what you typed in fields are left out. For an area it gets the position and what is around it.
+
 Everybody connects this way, administrators and editors alike, and nobody needs access to Settings for it. A code works once, for 10 minutes. Only give your AI tool a code from your own chat: with a code from somebody else, their requests would go to your AI tool.
 
 You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, open **Look** in the chat (the sliders icon) and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Point & ask**.
