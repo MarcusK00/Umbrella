@@ -107,7 +107,7 @@ describe("module set", () => {
         for (const tool of collection.tools(user)) registered.set(`${module.toolPrefix}${tool.name}`, module.id);
       }
     }
-    expect(availableRecipes(registered)).toHaveLength(21);
+    expect(availableRecipes(registered)).toHaveLength(5);
   });
 
   it("produces unique prefixed tool names across all modules", async () => {

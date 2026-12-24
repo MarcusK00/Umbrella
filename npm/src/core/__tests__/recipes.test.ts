@@ -36,21 +36,19 @@ it("returns only recipes whose referenced tools are registered, including for di
   }
 });
 
-it("has 21 distinct recipes with at least one tool prerequisite each", () => {
-  expect(new Set(recipes.map(({ id }) => id)).size).toBe(21);
+it("has 5 distinct recipes with at least one tool prerequisite each", () => {
+  expect(new Set(recipes.map(({ id }) => id)).size).toBe(5);
   expect(availableRecipes(new Map())).toEqual([]);
   const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   for (const recipe of recipes) expect(recipePlan([recipe.id], byId)).toContain(recipe.id);
 });
 
-it("orders combined work and runs checks once even when explicitly requested twice", () => {
+it("orders combined work, adds the related steps and drops duplicates", () => {
   const available = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-  expect(recipePlan(["verify-result", "form-on-a-page", "make-a-block", "build-from-screenshot", "make-it-match"], available))
-    .toEqual(["understand-impact", "build-from-screenshot", "make-it-match", "make-a-block", "form-on-a-page", "verify-result"]);
-  expect(recipePlan(["build-user-journey"], available))
-    .toEqual(["build-user-journey", "build-a-page", "form-on-a-page", "verify-result"]);
-  available.delete("make-it-match");
-  expect(recipePlan(["build-from-screenshot"], available)).toEqual(["build-from-screenshot", "verify-result"]);
+  expect(recipePlan(["approve-before-publish", "form-on-a-page", "handle-a-mark", "form-on-a-page"], available))
+    .toEqual(["understand-site", "handle-a-mark", "form-on-a-page", "approve-before-publish"]);
+  available.delete("understand-site");
+  expect(recipePlan(["handle-a-mark"], available)).toEqual(["handle-a-mark"]);
 });
 
 it("prepares Marking on demand with permitted metadata only", async () => {

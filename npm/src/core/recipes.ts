@@ -15,25 +15,13 @@ export function availableRecipes(registered: ReadonlyMap<string, string>) {
 
 type RecipeId = typeof recipes[number]["id"];
 
-// Keep preparation and verification outside the work, even if requested out of order.
+// Preparation comes before the work, even if requested out of order.
 const planOrder: RecipeId[] = [
-  "understand-site", "handle-a-mark", "understand-impact", "diagnose-page",
-  "build-from-screenshot", "make-it-match", "build-user-journey",
-  "make-a-page-type", "make-a-block", "make-editable", "make-reusable",
-  "build-a-page", "form-on-a-page", "translate-content", "bulk-edit", "move-or-retire",
-  "polish-section", "fix-responsive", "approve-before-publish", "run-ab-test", "verify-result",
+  "understand-site", "handle-a-mark", "move-or-retire", "form-on-a-page", "approve-before-publish",
 ];
 
 const related: Partial<Record<RecipeId, RecipeId[]>> = {
   "handle-a-mark": ["understand-site"],
-  "build-from-screenshot": ["make-it-match"],
-  "make-editable": ["understand-impact"],
-  "make-reusable": ["understand-impact"],
-  "make-a-block": ["understand-impact"],
-  "make-a-page-type": ["understand-impact"],
-  "bulk-edit": ["understand-impact"],
-  "move-or-retire": ["understand-impact"],
-  "build-user-journey": ["build-a-page", "form-on-a-page"],
 };
 
 export function recipePlan(ids: RecipeId[], available: ReadonlyMap<string, typeof recipes[number]>) {
@@ -42,9 +30,6 @@ export function recipePlan(ids: RecipeId[], available: ReadonlyMap<string, typeo
     for (const step of related[id] ?? []) {
       if (available.has(step)) selected.add(step);
     }
-  }
-  if (ids.some((id) => !["understand-site", "handle-a-mark", "understand-impact"].includes(id))) {
-    selected.add("verify-result");
   }
   return planOrder.filter((id) => selected.has(id) && available.has(id));
 }

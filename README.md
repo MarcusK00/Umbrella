@@ -389,14 +389,14 @@ To keep them for a shorter time, lower `Umbraco:Mcp:Rewind:RetentionDays`. To sw
 
 ## Recipes
 
-Ask your AI to build a landing page or turn a hardcoded section into editable content. The server points it to `get-recipe`. Ask for a list to see which of the 21 recipes fit your connected API user's tools.
+Some jobs in Umbraco have pitfalls an AI can't see from the tools alone. For those, the server points your AI to `get-recipe`, which returns short instructions. Ask for a list to see which of the 5 recipes fit your connected API user's tools.
 
-- **Build and edit** pages, forms, blocks, page types, translations, bulk edits, moves and retirements. Make existing sections editable or reusable.
-- **Design** from a screenshot, match another section, polish a design or fix a responsive layout.
-- **Connect and check** a user journey, approval flow or A/B test. Assess impact, diagnose a broken page and verify the result.
+- **Put a form on a page** with the right form picker and validation scripts, and an optional follow-up in Automate.
+- **Set up approval before publishing** in Automate. The approval publishes the draft as it is at that moment, so check it right before you approve.
+- **Move or retire pages** with a check of references and redirects.
 - **Understand the site and handle a visual mark** when using Marking.
 
-Recipes work together. For example, `get-recipe` with `{"name":"build-from-screenshot","also":["make-a-block","form-on-a-page"]}` combines impact assessment, design matching, block creation, form setup and verification. The server removes duplicates and leaves out optional steps whose tools are unavailable. The AI decides which steps apply to your request.
+A recipe is only offered when the tools it needs are available.
 
 When Marking is available, the first `wait-for-mark` automatically prepares `handle-a-mark` if the connection can read documents. The AI receives the overview once, before the first wish or during an earlier empty wait. Slow or unavailable lookups can leave the overview incomplete or missing. Ask for `understand-site` to refresh it. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
 
