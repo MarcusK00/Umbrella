@@ -2,6 +2,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Umbraco.Cms.Api.Management.Controllers;
 using Umbraco.Cms.Api.Management.Routing;
 using Umbraco.Cms.Web.Common.Authorization;
@@ -17,9 +18,9 @@ namespace Umbraco.Mcp.Api;
 public sealed class McpMarkingController(
     IMarkingGate gate,
     IMarkingPeople people,
-    IMarkingPeopleStore links,
     IMarkQueue queue,
-    IMarkingRulesStore rules) : ManagementApiControllerBase
+    IMarkingRulesStore rules,
+    ILogger<McpMarkingController> logger) : ManagementApiControllerBase
 {
     [HttpGet("marking")]
     [MapToApiVersion("1.0")]
@@ -42,24 +43,26 @@ public sealed class McpMarkingController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public IActionResult SavePerson(Guid userKey, MarkingPersonRequest request)
+    public async Task<IActionResult> SavePerson(Guid userKey, MarkingPersonRequest request)
     {
         if (!gate.IsAllowed)
         {
             return NotAllowed();
         }
 
-        if (links.Get(userKey) is not { } link)
+        if (await people.SetEnabledAsync(userKey, request.Enabled) is not { } link)
         {
             return NotFound();
         }
 
-        links.Save(link with { Enabled = request.Enabled });
         if (!request.Enabled)
         {
             queue.Clear(userKey);
         }
 
+        logger.LogInformation(
+            "Marking was switched {State} for user {UserKey} with API user {ApiUserKey}.",
+            request.Enabled ? "on" : "off", userKey, link.ApiUserKey);
         return NoContent();
     }
 
@@ -68,20 +71,20 @@ public sealed class McpMarkingController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
-    public IActionResult RemovePerson(Guid userKey)
+    public async Task<IActionResult> RemovePerson(Guid userKey)
     {
         if (!gate.IsAllowed)
         {
             return NotAllowed();
         }
 
-        if (links.Get(userKey) is null)
+        if (await people.RemoveAsync(userKey) is not { } link)
         {
             return NotFound();
         }
 
-        links.Remove(userKey);
         queue.Clear(userKey);
+        logger.LogInformation("The link of user {UserKey} to API user {ApiUserKey} was removed.", userKey, link.ApiUserKey);
         return NoContent();
     }
 

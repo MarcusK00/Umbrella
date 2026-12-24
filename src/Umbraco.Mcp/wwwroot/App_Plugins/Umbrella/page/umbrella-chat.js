@@ -4,7 +4,7 @@
  */
 import { html, render } from "./lit-html.js";
 import { MAX_PLACES, cardView, nextStep, readPicture, restorePicture, takesMore } from "./umbrella-mark-card.js";
-import { chatView, noticeView } from "./umbrella-chat-view.js";
+import { chatView, extraRightsText, noticeView } from "./umbrella-chat-view.js";
 import { overlayView, placeCard, placeOverlay } from "./umbrella-mark-overlay.js";
 import { MarkPage, labelOfTarget } from "./umbrella-mark-page.js";
 import { pageOf, placeFor, rectOf } from "./umbrella-mark-logic.js";
@@ -79,6 +79,8 @@ export class Chat {
     this.#glow(this.page.sections.filter((s) => keys.includes(s.key)));
     await this.#restoreCard();
     this.setMode(this.mode);
+    // A screen reader only says what changes after the page is there.
+    if (this.justConnected) setTimeout(() => this.#sayConnected(), 500);
     document.addEventListener("visibilitychange", () => !document.hidden && this.ask());
     window.addEventListener("focus", () => this.ask());
     window.addEventListener("pageshow", (e) => e.persisted && this.ask());
@@ -149,7 +151,10 @@ export class Chat {
           : this.open && this.codeValid;
         if (again && !document.hidden) this.#timer = setTimeout(() => this.ask(), this.#wait);
         // The code or the moment to settle ran out, which no answer from the site will show any more.
-        else if (this.code || this.justConnected) this.draw();
+        else if (this.code || this.justConnected) {
+          if (this.code && !this.codeValid) this.status = "This code has run out.";
+          this.draw();
+        }
       });
     return this.#asking;
   }
@@ -172,12 +177,12 @@ export class Chat {
     if (wasReady && !this.ready) this.prefs = false;
     if (connected) {
       this.#connected(Date.now());
-      this.status = "Connected";
       // The site sent this page without its sections and drafts, as it does to somebody who isn't connected.
       const change = { reload: true, sections: [], page: document };
       if (!typedOnPage()) return this.#show(change);
       this.held = change;
       this.setMode(this.mode);
+      this.#sayConnected();
     }
     if (site.state === "notLinked" && this.open && !this.code && !this.codeError) this.getCode();
     const answered = site.marks.filter((m) => ANSWERS.includes(m.status) && this.#seen[m.id] && this.#seen[m.id] !== m.status);
@@ -205,6 +210,13 @@ export class Chat {
   #connected(at) {
     this.#connectedAt = at;
     thisTab.set("connected", at || null);
+  }
+
+  #sayConnected() {
+    const { connection } = this.site;
+    if (!connection) return;
+    this.status = `Connected to ${connection.apiUserName}. ${extraRightsText(connection)}`;
+    this.draw();
   }
 
   /** The site may have lost the code in a restart, or another tab may have used it. Then the chat needs the next one. */
@@ -235,16 +247,26 @@ export class Chat {
     this.ask();
   };
 
+  /** From a button, which goes away: the keyboard moves on to the button that takes its place. */
+  newCode = async () => {
+    await this.getCode();
+    this.status = this.codeError ?? "There is a new code.";
+    this.draw();
+    this.#focus(navigator.clipboard || this.codeError ? ".hello .row button" : "[data-first]");
+  };
+
   disconnect = async () => {
     try {
       await call("DELETE", "marks/link");
       this.sayError = null;
+      this.status = "Disconnected";
     } catch (error) {
       // Refused: an administrator, or another tab, was first.
       if (error.status !== 403) this.sayError = error.message;
     }
     this.prefs = false;
     this.draw();
+    this.#focus("[data-first]");
     // An answer that is on its way may be from before.
     await this.#asking;
     this.ask();

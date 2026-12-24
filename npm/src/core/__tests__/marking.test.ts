@@ -36,7 +36,7 @@ function setup(...answers: Answer[]) {
     const result = await handlers.get(name)!(args, {});
     return { isError: result.isError === true, text: result.content.map((c) => c.text ?? "").join("\n") };
   };
-  return { calls, handlers, connect: (args: unknown) => run("connect-point-and-ask", args), wait: () => run("wait-for-mark") };
+  return { calls, handlers, answer: (next: Answer) => answers.push(next), connect: (args: unknown) => run("connect-point-and-ask", args), wait: () => run("wait-for-mark") };
 }
 
 describe("connect-point-and-ask", () => {
@@ -88,6 +88,17 @@ describe("connect-point-and-ask", () => {
     expect((await tools.wait()).text).toContain("Bo's wish");
     await tools.connect({ code: "K7M-42Q", confirm: true });
     expect(await tools.wait()).toMatchObject({ isError: false, text: expect.stringContaining("Anna's wish") });
+  });
+
+  it("listens to the new person when the site connected but its answer got lost", async () => {
+    const tools = setup(markFrom("Bo"));
+    await tools.wait();
+
+    const { text, isError } = await tools.connect({ code: "K7M-42Q", confirm: true });
+    expect(isError).toBe(true);
+    expect(text).toContain("Call wait-for-mark");
+    tools.answer(markFrom("Anna"));
+    expect((await tools.wait()).text).toContain("Anna's wish");
   });
 
   it("still refuses somebody new when the code was only looked up", async () => {

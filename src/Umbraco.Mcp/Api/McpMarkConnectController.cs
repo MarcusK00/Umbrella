@@ -22,7 +22,6 @@ namespace Umbraco.Mcp.Api;
 [Authorize(Policy = AuthorizationPolicies.BackOfficeAccess)]
 public sealed class McpMarkConnectController(
     IMarkingPeople people,
-    IMarkingPeopleStore links,
     IMarkingCodes codes,
     IMarkQueue queue,
     IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
@@ -110,15 +109,13 @@ public sealed class McpMarkConnectController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Disconnect()
     {
-        // Somebody who is switched off stays so: without the link they could connect again.
-        if (Caller is not { } user || await people.StateOfAsync(user) != MarkerState.Ready)
+        if (Caller is not { } user || await people.DisconnectAsync(user) is not { } link)
         {
             return Refused();
         }
 
-        links.Remove(user.Key);
         queue.Clear(user.Key);
-        logger.LogInformation("User {UserKey} disconnected from marking.", user.Key);
+        logger.LogInformation("User {UserKey} disconnected from API user {ApiUserKey} for marking.", user.Key, link.ApiUserKey);
         return NoContent();
     }
 

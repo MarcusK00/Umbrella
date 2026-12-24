@@ -178,7 +178,7 @@ public class MarkConnectControllerTests
         Status(await As(caller).Connect(new MarkConnectRequest(code, true)));
 
     private McpMarkConnectController As(Guid caller) => new(
-        _people, _links, _codes, _queue, new FakeBackOfficeSecurityAccessor(_users.Single(u => u.Key == caller)), TimeProvider.System,
+        _people, _codes, _queue, new FakeBackOfficeSecurityAccessor(_users.Single(u => u.Key == caller)), TimeProvider.System,
         NullLogger<McpMarkConnectController>.Instance);
 
     private static T Value<T>(IActionResult result) => (T)((ObjectResult)result).Value!;

@@ -69,12 +69,12 @@ const notLinkedView = (chat) => html`
 function codeView(chat) {
   if (chat.codeError) {
     return html`<p role="alert">${chat.codeError}</p>
-      <div class="row"><button class="btn main" @click=${chat.getCode}>Try again</button></div>`;
+      <div class="row"><button class="btn main" @click=${chat.newCode}>Try again</button></div>`;
   }
   if (!chat.code) return html`<p>Getting your code…</p>`;
   if (!chat.codeValid) {
     return html`<p>This code has run out.</p>
-      <div class="row"><button class="btn main" @click=${chat.getCode}>New code</button></div>`;
+      <div class="row"><button class="btn main" @click=${chat.newCode}>New code</button></div>`;
   }
   const { code } = chat.code;
   return html`
@@ -85,11 +85,11 @@ function codeView(chat) {
     </div>`;
 }
 
-const extraText = ({ extraRights }) =>
-  extraRights.length ? html` Its AI tool can do more than you can yourself: ${extraRights.join(", ")}.` : nothing;
+export const extraRightsText = ({ extraRights }) =>
+  (extraRights.length ? `Its AI tool can do more than you can yourself: ${extraRights.join(", ")}.` : "");
 
 const connectedView = ({ justConnected, site }) => (justConnected && site.connection ? html`
-  <p class="connected">Connected to <b>${site.connection.apiUserName}</b>.${extraText(site.connection)}</p>` : nothing);
+  <p class="connected">Connected to <b>${site.connection.apiUserName}</b>. ${extraRightsText(site.connection)}</p>` : nothing);
 
 const helloView = (chat) => html`
   <div class="hello">
@@ -195,6 +195,7 @@ const prefsView = ({ look, setLook, site, disconnect }) => html`
       <button class="toggle" role="switch" aria-label="Animations" aria-checked=${look.move} @click=${() => setLook("move", !look.move)}></button></div>
     <div class="row"><span>Connected to <b>${site.connection?.apiUserName}</b></span>
       <button class="link" @click=${disconnect}>Disconnect</button></div>
+    ${site.connection?.extraRights.length ? html`<p class="muted">${extraRightsText(site.connection)}</p>` : nothing}
   </div>`;
 
 /** Something changed on the page while showing it would disturb. */

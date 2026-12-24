@@ -180,7 +180,16 @@ export function registerMarkingTools(
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async ({ code, confirm = false }: { code: string; confirm?: boolean }) => {
-      const response = await deps.request("POST", "/connect", { code, confirm });
+      let response: { status: number; data: unknown };
+      try {
+        response = await deps.request("POST", "/connect", { code, confirm });
+      } catch (error) {
+        const reason = `The site didn't answer: ${error instanceof Error ? error.message : String(error)}`;
+        if (!confirm) return failed(reason);
+        // It may have connected before the answer got lost, and then the code is used up.
+        listeningTo = undefined;
+        return failed(`${reason} It may be connected all the same. Call wait-for-mark to find out, before you try the code again.`);
+      }
       if (response.status !== 200) {
         // The add-on words its own refusals, so a bare 404 means that it has no such endpoint.
         const unknown = response.status === 404 && typeof (response.data as { detail?: unknown } | undefined)?.detail !== "string";

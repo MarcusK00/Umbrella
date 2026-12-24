@@ -85,8 +85,8 @@ public class MarkingControllerTests
 
         McpMarkingResponse setup = Value<McpMarkingResponse>(await Setup().GetMarking());
         Assert.That((setup.Allowed, setup.People.Count, setup.Rules), Is.EqualTo((false, 0, (MarkingRules?)null)));
-        Assert.That(Status(Setup().SavePerson(Anna, new MarkingPersonRequest(false))), Is.EqualTo(409));
-        Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(409));
+        Assert.That(Status(await Setup().SavePerson(Anna, new MarkingPersonRequest(false))), Is.EqualTo(409));
+        Assert.That(Status(await Setup().RemovePerson(Anna)), Is.EqualTo(409));
         Assert.That(Status(Setup().SaveRules(MarkingRules.Starters)), Is.EqualTo(409));
         Assert.That(_links.Get(Anna)?.ApiUserKey, Is.EqualTo(AnnasMcp));
     }
@@ -411,23 +411,23 @@ public class MarkingControllerTests
     }
 
     [Test]
-    public void An_admin_switches_a_link_off_and_on_but_makes_none()
+    public async Task An_admin_switches_a_link_off_and_on_but_makes_none()
     {
         _links.Remove(Bo);
 
-        Assert.That(Status(Setup().SavePerson(Bo, new MarkingPersonRequest(true))), Is.EqualTo(404));
-        Assert.That(Status(Setup().SavePerson(Anna, new MarkingPersonRequest(false))), Is.EqualTo(204));
+        Assert.That(Status(await Setup().SavePerson(Bo, new MarkingPersonRequest(true))), Is.EqualTo(404));
+        Assert.That(Status(await Setup().SavePerson(Anna, new MarkingPersonRequest(false))), Is.EqualTo(204));
         Assert.That(_links.Get(Anna), Is.EqualTo(new MarkingPerson(Anna, AnnasMcp, false)));
-        Assert.That(Status(Setup().SavePerson(Anna, new MarkingPersonRequest(true))), Is.EqualTo(204));
+        Assert.That(Status(await Setup().SavePerson(Anna, new MarkingPersonRequest(true))), Is.EqualTo(204));
         Assert.That(_links.Get(Anna), Is.EqualTo(new MarkingPerson(Anna, AnnasMcp, true)));
         Assert.That(_links.Get(Bo), Is.Null);
     }
 
     [Test]
-    public void Removing_a_link_twice_finds_nothing()
+    public async Task Removing_a_link_twice_finds_nothing()
     {
-        Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(204));
-        Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(404));
+        Assert.That(Status(await Setup().RemovePerson(Anna)), Is.EqualTo(204));
+        Assert.That(Status(await Setup().RemovePerson(Anna)), Is.EqualTo(404));
     }
 
     [Test]
@@ -436,8 +436,8 @@ public class MarkingControllerTests
         await Add(Anna);
         await Add(Bo);
 
-        Setup().SavePerson(Anna, new MarkingPersonRequest(false));
-        Setup().RemovePerson(Bo);
+        await Setup().SavePerson(Anna, new MarkingPersonRequest(false));
+        await Setup().RemovePerson(Bo);
 
         Assert.That(_queue.GetAll(Anna), Is.Empty);
         Assert.That(_queue.GetAll(Bo), Is.Empty);
@@ -448,7 +448,7 @@ public class MarkingControllerTests
     {
         await Add(Anna);
 
-        Setup().SavePerson(Anna, new MarkingPersonRequest(true));
+        await Setup().SavePerson(Anna, new MarkingPersonRequest(true));
 
         Assert.That(_queue.GetAll(Anna), Has.Count.EqualTo(1));
     }
@@ -521,7 +521,7 @@ public class MarkingControllerTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-    private McpMarkingController Setup() => new(_gate, _people, _links, _queue, _rules);
+    private McpMarkingController Setup() => new(_gate, _people, _queue, _rules, NullLogger<McpMarkingController>.Instance);
 
     private async Task<Guid> Add(Guid person, string wish = "Make this bolder") =>
         Value<MarkResponse>(await Marks(person).AddMark(Wish() with { Wish = wish })).Id;

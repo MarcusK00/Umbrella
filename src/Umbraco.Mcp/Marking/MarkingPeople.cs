@@ -32,6 +32,15 @@ public interface IMarkingPeople
 
     Task<MarkingSaveResult> SaveAsync(Guid userKey, Guid apiUserKey, bool enabled);
 
+    /// <summary>Ends the person's own link. Gives the link that ended, or null unless they are <see cref="MarkerState.Ready"/>.</summary>
+    Task<MarkingPerson?> DisconnectAsync(IUser user);
+
+    /// <summary>Switches an existing link on or off. Null when there is none.</summary>
+    Task<MarkingPerson?> SetEnabledAsync(Guid userKey, bool enabled);
+
+    /// <summary>Removes a link, on or off. Gives the link that ended, or null when there was none.</summary>
+    Task<MarkingPerson?> RemoveAsync(Guid userKey);
+
     Task<MarkerState> StateOfAsync(IUser user);
 
     /// <summary>The one person whose marks this MCP user gets. Null unless that person is <see cref="MarkerState.Ready"/>.</summary>
@@ -42,7 +51,7 @@ public sealed partial class MarkingPeople(IMarkingPeopleStore store, IUserServic
 {
     private const string DocumentPermission = "Umb.Document.";
 
-    // Checking that an MCP user is free and taking it must not be done by two requests at once.
+    // Every change checks the links first, so two changes must not run at once: a switch-off would get lost.
     private readonly SemaphoreSlim _saving = new(1, 1);
 
     public async Task<IReadOnlyList<MarkingPersonInfo>> GetAllAsync()
@@ -101,6 +110,44 @@ public sealed partial class MarkingPeople(IMarkingPeopleStore store, IUserServic
             others.ForEach(other => store.Remove(other.UserKey));
             store.Save(new MarkingPerson(userKey, apiUserKey, enabled));
             return MarkingSaveResult.Saved;
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
+    // Somebody who is switched off stays so: without the link they could connect again.
+    public Task<MarkingPerson?> DisconnectAsync(IUser user) => ChangeAsync(user.Key, async link =>
+    {
+        if (await StateOfAsync(user) != MarkerState.Ready)
+        {
+            return null;
+        }
+
+        store.Remove(user.Key);
+        return link;
+    });
+
+    public Task<MarkingPerson?> SetEnabledAsync(Guid userKey, bool enabled) => ChangeAsync(userKey, link =>
+    {
+        MarkingPerson changed = link with { Enabled = enabled };
+        store.Save(changed);
+        return Task.FromResult<MarkingPerson?>(changed);
+    });
+
+    public Task<MarkingPerson?> RemoveAsync(Guid userKey) => ChangeAsync(userKey, link =>
+    {
+        store.Remove(userKey);
+        return Task.FromResult<MarkingPerson?>(link);
+    });
+
+    private async Task<MarkingPerson?> ChangeAsync(Guid userKey, Func<MarkingPerson, Task<MarkingPerson?>> change)
+    {
+        await _saving.WaitAsync();
+        try
+        {
+            return store.Get(userKey) is { } link ? await change(link) : null;
         }
         finally
         {
