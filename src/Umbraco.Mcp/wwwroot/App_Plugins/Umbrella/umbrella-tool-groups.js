@@ -479,10 +479,7 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
     const module = this.#moduleFor(id);
     const userName = this.#userName();
     const { state, mode } = this.#productState(product);
-    // The card's "tools on" bar takes the product's colour (an outside style on the host wins over its :host default).
-    const index = Math.max(0, this.#visibleProducts().findIndex((p) => p.id === id));
     return html`<umbrella-product-card
-      style="--umbrella-share-fill: ${productColor(id, index)}"
       .product=${product}
       .module=${module}
       .level=${state.level}

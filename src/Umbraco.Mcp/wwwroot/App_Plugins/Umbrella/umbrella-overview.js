@@ -150,16 +150,10 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   async #openConnect(userKey) {
     const user = userKey ? this.#user(userKey) : null;
     const clientId = user?.clientIds?.[0] ?? undefined;
-    let result;
     try {
-      result = await umbOpenModal(this, UMBRELLA_CONNECT_MODAL, {
-        data: { clientId, canManageUsers: this._data?.canManageUsers === true },
-      });
+      await umbOpenModal(this, UMBRELLA_CONNECT_MODAL, { data: { clientId } });
     } catch {
-      return;
-    }
-    if (result?.action === "new-connection") {
-      await this.#newConnection();
+      // Close is the only way out.
     }
   }
 

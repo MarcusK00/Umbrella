@@ -270,7 +270,7 @@ A module (`npm/src/modules/<id>.ts`) is data plus a dynamic import:
 { id, displayName, toolPrefix: `${id}--`, packageName, expectedMajor, description, useWhen, defaultDisabledCollections?, toolPatches?, required?, load() }
 ```
 
-Before a product module loads, `checkPackageMajor` (`sdk-instance.ts`) reads the installed package's version. A package for another major than `expectedMajor` (for example a checkout whose `node_modules` still holds another line's packages) skips the module with a `umbrella-health-check` issue; for CMS, which must load, it is only an issue. Its tools would describe another API version and fail in ways that look like product bugs.
+Before a product module loads, `checkPackageMajor` (`sdk-instance.ts`) reads the installed package's version. A package for another major than `expectedMajor` (for example a checkout whose `node_modules` still holds another line's packages) skips the module with an `umbrella-health-check` issue; for CMS, which must load, it is only an issue. Its tools would describe another API version and fail in ways that look like product bugs.
 
 `load()` imports the product package's `./collections` entry point and returns its `collections`, `allModes`, `allModeNames`, `allSliceNames`, `createApiClient` and, optionally, `setUmbracoVersion` (CMS only; its `load()` also calls `setAllowFilePathUploads(true)`, so media tools accept local file paths as in the standalone CMS server). Absent products are never imported. `npm/src/modules/index.ts` lists the modules, CMS first, because it is the default module for unprefixed filter entries.
 

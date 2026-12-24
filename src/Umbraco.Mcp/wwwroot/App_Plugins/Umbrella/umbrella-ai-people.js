@@ -4,15 +4,11 @@ import { managementRequest } from "./umbrella-management-api.js";
 /**
  * What the dashboard knows about Umbrella AI: who uses it with which connection. People connect
  * themselves, from the chat on the site with a one-time code, so nothing here links anybody.
- * No backoffice imports, so it can be checked with plain node. All of its words for people are in `TEXT`.
+ * No backoffice imports, so it can be checked with plain node.
  */
 
 export const TEXT = {
   name: "Umbrella AI",
-  explain: "Whoever uses this connection can point at anything on the site and write what they want. The AI tool makes the change.",
-  connect: "To connect, they open the site while signed in to Umbraco, and give the AI tool the sentence from the chat there. Somebody who is connected already chooses Disconnect in that chat first.",
-  setting: "Umbraco:Mcp:UmbrellaAi:Enabled",
-  settingHelp: "It is off on this site. Set this to true in appsettings.Development.json, then restart the site:",
 };
 
 /**

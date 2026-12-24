@@ -16,7 +16,6 @@ import {
   validateSuffix,
 } from "./umbrella-connection-logic.js";
 import { addClientCredentials, createApiUser, getCurrentUser, getUser, listUserGroups } from "./umbrella-users-api.js";
-import { TEXT as UMBRELLA_AI, loadUmbrellaAi } from "./umbrella-ai-people.js";
 import "./umbrella-client-setup.js";
 
 const STEPS = [
@@ -70,7 +69,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
     _setup: { state: true },
     _connected: { state: true },
     _secretCopied: { state: true },
-    _umbrellaAi: { state: true },
   };
 
   #auth;
@@ -100,13 +98,11 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
     this._setup = null;
     this._connected = null;
     this._secretCopied = false;
-    this._umbrellaAi = null;
     this.consumeContext(UMB_NOTIFICATION_CONTEXT, (ctx) => (this.#notifications = ctx));
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx || this.#auth) return;
       this.#auth = ctx;
       this.#load();
-      this.#loadUmbrellaAi();
     });
   }
 
@@ -135,10 +131,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
     } catch (error) {
       this._loadError = error.message;
     }
-  }
-
-  async #loadUmbrellaAi() {
-    this._umbrellaAi = await loadUmbrellaAi(this.#auth);
   }
 
   /** Preselects the groups for the products that end up on, until the person picks groups themselves. */
@@ -336,22 +328,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
             ? html`<p class="error small"><umb-icon name="icon-alert"></umb-icon>${error}</p>`
             : html`<p class="muted small">Suggested from the name. Their AI tool signs in with this identifier.</p>`}
         </div>
-      </div>
-    </uui-box>`;
-  }
-
-  /** Nothing on a live site. Where only the setting is missing, it says which one: nobody would find it otherwise. */
-  #renderUmbrellaAi() {
-    const setup = this._umbrellaAi;
-    if (!setup || setup.status === "live") return nothing;
-    return html`<uui-box headline=${UMBRELLA_AI.name}>
-      <div class="stack">
-        <p class="muted">${UMBRELLA_AI.explain}</p>
-        ${setup.status === "off"
-          ? html`<p class="small">${UMBRELLA_AI.settingHelp}</p>
-              <code class="mono-pill setting">${UMBRELLA_AI.setting}</code>`
-          : html`<p>${UMBRELLA_AI.connect}</p>
-              <div><uui-button look="secondary" label="Open the site" href="/" target="_blank"></uui-button></div>`}
       </div>
     </uui-box>`;
   }
@@ -583,7 +559,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
       <uui-box headline="Connection status">
         ${this.#renderStatus()}
       </uui-box>
-      ${this.#renderUmbrellaAi()}
     `;
   }
 
@@ -701,11 +676,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
         border-radius: var(--uui-border-radius);
         background: var(--uui-color-surface-alt);
         border: 1px solid var(--uui-color-divider);
-      }
-      .setting {
-        align-self: flex-start;
-        overflow-wrap: anywhere;
-        user-select: all;
       }
       .prefix {
         padding-left: var(--uui-size-space-3);
