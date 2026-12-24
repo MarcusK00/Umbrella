@@ -44,7 +44,7 @@ const sectionLabel = (name) => name.replace(/^[A-Za-z]+\.Section\./, "");
 /** What each create step leaves missing when it fails after the user exists. */
 const MISSING = {
   recorded: "The user isn't listed in Access per API user until its MCP server first connects.",
-  settings: "Its access per product isn't saved. Set it on Tool Permissions.",
+  settings: "Its access per product isn't saved. Set it on Permissions.",
 };
 
 /**
@@ -523,7 +523,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
                 : a.sectionAccess === false
                   ? "Not loaded: no group grants its section"
                   : a.toolCount === 0
-                    ? "Not loaded at its start. Ask the AI to call get-mcp-health for why."
+                    ? "Not loaded at its start. Ask the AI to call umbrella-health-check for why."
                     : html`Loaded · ${LEVEL_LABELS[a.level]}${a.toolCount ? ` · ${a.toolCount} tools` : ""}`}
             </dd>`,
         )}
@@ -598,7 +598,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
             ? html`<uui-button look="secondary" label="Back to Details" @click=${() => this.#back("details")}></uui-button>
                 <uui-button look="secondary" label="Back to Access" @click=${() => this.#back("access")}></uui-button>`
             : nothing}
-          ${this._failedStep === "recorded" || this._failedStep === "settings"
+          ${["recorded", "settings"].includes(this._failedStep)
             ? html`<uui-button
                 look="secondary"
                 label="Continue"

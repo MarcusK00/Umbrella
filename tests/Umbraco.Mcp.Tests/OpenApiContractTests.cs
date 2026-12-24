@@ -27,4 +27,17 @@ public class OpenApiContractTests
 
         Assert.That(declared, Is.Empty);
     }
+
+    // Two actions on one path would leave the document with one of them, so a session's address takes only an id.
+    [Test]
+    public void The_summary_of_the_sessions_has_an_address_of_its_own()
+    {
+        var routes = typeof(McpSessionsController)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .SelectMany(m => m.GetCustomAttributes<HttpGetAttribute>().Select(a => a.Template!))
+            .ToList();
+
+        Assert.That(routes, Has.Member("sessions/summary").And.Member("sessions/{id:guid}"));
+        Assert.That(routes, Is.Unique);
+    }
 }

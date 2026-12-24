@@ -562,8 +562,8 @@ public class McpOverviewServiceTests
 
         Assert.That(overview.Findings.Where(f => f.Area == McpFindingArea.Products).Select(f => (f.Severity, f.Message)), Is.EqualTo(new[]
         {
-            (McpFinding.Warning, "Umbraco Forms 17.0.0: installed, but not loaded when \"Ben\" last started umbrella-mcp. Its get-mcp-health tool says why."),
-            (McpFinding.Warning, "Umbraco Automate 17.0.0: installed, but not loaded when \"Anna\" and \"Ben\" last started umbrella-mcp. Its get-mcp-health tool says why."),
+            (McpFinding.Warning, "Umbraco Forms 17.0.0: installed, but not loaded when \"Ben\" last started umbrella-mcp. Its umbrella-health-check tool says why."),
+            (McpFinding.Warning, "Umbraco Automate 17.0.0: installed, but not loaded when \"Anna\" and \"Ben\" last started umbrella-mcp. Its umbrella-health-check tool says why."),
         }));
     }
 
