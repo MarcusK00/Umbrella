@@ -11,7 +11,7 @@
  * - `{ kind: "page" }`.
  */
 
-import { htmlOf, nearby } from "./umbrella-ask-nearby.js";
+import { htmlOf, nearby, wordsOf } from "./umbrella-ask-nearby.js";
 
 const START = /^umb ([0-9a-f-]{36}) (\S+)$/i;
 const END = "/umb";
@@ -275,7 +275,7 @@ function describe(element, styles = STYLES) {
     classes: cut(element.getAttribute("class") ?? "", MAX_ATTRIBUTE) || null,
     label: labelOf(element),
     // What can be read on the page. The values somebody typed in fields are not part of it.
-    text: cut(element.innerText ?? element.textContent ?? "", MAX_TEXT) || null,
+    text: cut(wordsOf(element), MAX_TEXT) || null,
     styles: Object.fromEntries(styles.map((name) => [name, cut(style.getPropertyValue(name), MAX_TEXT)])),
   };
 }
