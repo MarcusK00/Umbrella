@@ -20,5 +20,6 @@ Connects your AI coding tool to an Umbraco 17 site through [`umbrella-mcp`](http
 ## Included skills
 
 - **`health`** (`/umbrella:health` in Claude Code, `/health` in Antigravity, `$health` in Codex): calls `umbrella-health-check` on the `umbraco` MCP server and explains what loaded and how to fix any issue.
+- **`chat`** (`/umbrella:chat` in Claude Code, `/chat` in Antigravity, `$chat` in Codex): listens for the requests you send from the [Umbrella AI](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md#umbrella-ai) chat on your site (experimental, never in production) and makes the changes.
 
 See the [full Umbrella documentation](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md) for setup, permissions and troubleshooting.

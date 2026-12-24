@@ -51,7 +51,7 @@ From here you can see the supported Umbraco products (that has an mcp connection
 ### Permissions Tab
 ![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools](https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/3%20Defaults.png)
 
-Here you can toggle both the default tool permissions, but you can also go into an individual user and configurer their tool permissions.
+Here you can configure the default tool permissions, but you can also go into an individual user and configure their tool permissions.
 
 ### Individual API Users
 ![One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings](https://raw.githubusercontent.com/MarcusK00/Umbrella/v17/main/docs/images/4%20User%20Perm.png)

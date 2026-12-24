@@ -63,7 +63,7 @@ How to build, run and test Umbrella from a fresh clone. How the code fits togeth
    cd npm && npm run list-tools
    ```
 
-   This prints every registered tool (`cms--`, `forms--`, `automate--`, `engage--` and `umbrella-health-check`).
+   This prints every registered tool (`cms--`, `forms--`, `automate--` and `engage--`, `umbrella-health-check`, `get-recipe`, and the three Umbrella AI tools unless the site has it off).
 
 6. **Use it from an AI tool.** Create `demo-site/.mcp.json` (gitignored) to run the local build instead of `npx`:
 
