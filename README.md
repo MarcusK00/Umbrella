@@ -401,7 +401,7 @@ To keep them for a shorter time, lower `Umbraco:Mcp:Rewind:RetentionDays`. To sw
 
 Some jobs in Umbraco have pitfalls an AI can't see from the tools alone. For those, the server points your AI to `get-recipe`, which returns short instructions. Ask for a list to see which of the 5 recipes fit your connected API user's tools.
 
-- **Put a form on a page** with the right form picker and validation scripts, and an optional follow-up in Automate.
+- **Put a form on a page**, with blocks or without, with the right form picker and validation scripts, and an optional follow-up in Automate.
 - **Set up approval before publishing** in Automate. The approval publishes the draft as it is at that moment, so check it right before you approve.
 - **Move or retire pages** with a check of references and redirects.
 - **Understand the site and handle a request** when using Point & ask.

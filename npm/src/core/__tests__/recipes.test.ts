@@ -43,6 +43,22 @@ it("has 5 distinct recipes with at least one tool prerequisite each", () => {
   for (const recipe of recipes) expect(recipePlan([recipe.id], byId)).toContain(recipe.id);
 });
 
+it("puts a form on a page without blocks the short way, with the same tools as before", () => {
+  const tools = ["forms--create-simple-form", "cms--create-document-block"];
+  const offered = availableRecipes(new Map(tools.map((name) => [name, ""])));
+  expect(offered.map(({ id }) => id)).toEqual(["form-on-a-page"]);
+  const text = offered[0].instructions;
+  const short = text.indexOf("If the page has no block list or block grid");
+  expect(short).toBeGreaterThan(0);
+  expect(text.indexOf("If the page has no form block")).toBeGreaterThan(short);
+});
+
+it("tells the AI who sees a draft, and doesn't send it looking for source files", () => {
+  const text = recipes.find(({ id }) => id === "handle-a-request")!.instructions;
+  expect(text).toContain("The person sees a saved draft on the page; you can't, so read the item back to check it.");
+  expect(text).not.toContain("source access");
+});
+
 it("orders combined work, adds the related steps and drops duplicates", () => {
   const available = new Map(recipes.map((recipe) => [recipe.id, recipe]));
   expect(recipePlan(["approve-before-publish", "form-on-a-page", "handle-a-request", "form-on-a-page"], available))
