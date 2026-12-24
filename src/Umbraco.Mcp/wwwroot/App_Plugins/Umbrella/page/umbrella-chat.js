@@ -15,6 +15,8 @@ import style from "./umbrella-chat-style.js";
 
 /** Somebody or something still has to act on these. */
 const OPEN = ["waiting", "working"];
+/** The end of the address when the backoffice opens a page to edit it here (`umbrella-ai-address.js`). */
+const TO_EDIT = "#umbrella-ai";
 const ANSWERS = ["done", "failed", "noAnswer", "question", "options"];
 
 export class Chat {
@@ -66,6 +68,12 @@ export class Chat {
     this.met = always.get("met", false);
     this.open = always.get("open", true);
     this.mode = thisTab.get("mode", "browse");
+    if (location.hash === TO_EDIT) {
+      this.open = true;
+      this.mode = "point";
+      always.set("open", true);
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
     this.here = location.pathname;
     this.pageInfo = pageOf(document);
     this.page = new AskPage(this.host, { pick: this.pick, aim: this.#aimed, key: this.#key });
