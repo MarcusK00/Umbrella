@@ -1,6 +1,6 @@
 import { CAPTURE_RAW_HTTP_RESPONSE, createToolResultError } from "@umbraco-cms/mcp-server-sdk";
 import { z, type ZodType } from "zod";
-import type { ToolPatch } from "../core/tool-patches.js";
+import type { ToolHandler, ToolPatch, ToolPatchContext } from "../core/tool-patches.js";
 
 export interface FileEdit {
   find: string;
@@ -53,7 +53,7 @@ const EDITS = z
 
 const HINT =
   " To change part of the file, send edits instead of the content: find is text copied exactly from the file that is there once," +
-  " replace is what comes in its place. All edits are saved, or none. Saving changes the site at once, as files have no drafts.";
+  " replace is what comes in its place. All edits are saved, or none. Put all changes to a file in one call. Saving changes the site at once, as files have no drafts.";
 
 interface FileTool {
   /** The client method that reads the file. */
@@ -71,7 +71,20 @@ function editsPatch({ read, key, field, write }: FileTool): ToolPatch {
   return {
     description: (description) => description.replace(/\.?\s*$/, ".") + HINT,
     inputSchema: (shape) => ({ ...shape, [field]: optional(shape[field] as ZodType), edits: EDITS }),
-    handler: (original, { createApiClient }) => async (args, extra) => {
+    handler: (original, context) => {
+      const save = saver(original, context);
+      // An AI can send several calls at once. Each has to read what the one before it saved, so they go one by one.
+      let last: Promise<unknown> = Promise.resolve();
+      return (args, extra) => {
+        const result = last.then(() => save(args, extra));
+        last = result.catch(() => undefined);
+        return result;
+      };
+    },
+  };
+
+  function saver(original: ToolHandler, { createApiClient }: ToolPatchContext): ToolHandler {
+    return async (args, extra) => {
       const { edits, ...rest } = args as Args & { edits?: FileEdit[] };
       const whole = field === "content" ? rest.content : (rest.data as Args | undefined)?.content;
       if (!edits) return rest[field] === undefined ? createToolResultError("Send edits, or the whole content.") : original(rest, extra);
@@ -90,8 +103,8 @@ function editsPatch({ read, key, field, write }: FileTool): ToolPatch {
       const result = applyEdits(saved.content ?? "", edits);
       if ("problem" in result) return createToolResultError(result.problem);
       return original({ ...rest, [field]: write(result.content, saved, rest[field]) }, extra);
-    },
-  };
+    };
+  }
 }
 
 /** `optional()` alone hides the description, which for a stylesheet holds the toolkit's "[raw]" mark. */

@@ -141,6 +141,31 @@ describe.each(tools)("$name", ({ name, read, key, shape, full, sent }) => {
   });
 });
 
+// An AI can send several calls at once, and the server runs them side by side.
+it("keeps both of two edits that are sent at the same time, and goes on after a failed one", async () => {
+  let file = "a{color:red}\nb{color:blue}";
+  const wait = () => new Promise((done) => setTimeout(done, 5));
+  const original = async (args: Record<string, unknown>) => {
+    await wait();
+    file = args.content as string;
+    return { content: [] };
+  };
+  const getStylesheetByPath = async () => {
+    const content = file;
+    await wait();
+    return { status: 200, data: { content } };
+  };
+  const patch = fileEditPatches["update-stylesheet"];
+  const run = patch.handler!(original as unknown as ToolHandler, { createApiClient: () => ({ getStylesheetByPath }), inputKeys: [] });
+  await Promise.all([
+    run({ path: "/a.css", edits: [edit("red", "green")] }),
+    run({ path: "/a.css", edits: [edit("not there", "")] }),
+    run({ path: "/a.css", edits: [edit("blue", "pink")] }),
+  ]);
+  expect(file).toBe("a{color:green}\nb{color:pink}");
+  expect(patch.description!("Updates it.")).toContain("Put all changes to a file in one call");
+});
+
 it("keeps a template's name and alias, unless the caller sends new ones", async () => {
   const original = jest.fn(async (..._args: unknown[]) => ({}));
   const handler = fileEditPatches["update-template"].handler!(original as unknown as ToolHandler, {
