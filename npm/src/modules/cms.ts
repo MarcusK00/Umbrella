@@ -1,3 +1,4 @@
+import { fileEditPatches } from "./cms-file-edits.js";
 import type { LoadedModule, McpProductModule } from "../core/module-contract.js";
 
 export const cmsModule: McpProductModule = {
@@ -7,6 +8,7 @@ export const cmsModule: McpProductModule = {
   packageName: "@umbraco-cms/mcp-dev",
   expectedMajor: "17",
   required: true,
+  toolPatches: { ...fileEditPatches },
   description: "Umbraco CMS: the site's content, structure, media, members and settings.",
   useWhen: [
     "content/documents, publishing, blueprints and the content and media recycle bins",
