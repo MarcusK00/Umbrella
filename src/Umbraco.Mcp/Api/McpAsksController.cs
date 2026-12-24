@@ -72,7 +72,8 @@ public sealed class McpAsksController(
         }
 
         if (HasGap(request.Places, request.Pictures)
-            || request.Places?.Any(p => HasGap(p.Contains, p.Element?.Styles?.Values)) == true)
+            || request.Places?.Any(p => HasGap(p.Contains, p.Near, p.Element?.Styles?.Values)
+                || p.Near?.Any(n => n.Element is null || HasGap(n.Element.Styles?.Values)) == true) == true)
         {
             return BadRequest(Problem(EmptyEntry));
         }
@@ -215,14 +216,15 @@ public sealed class McpAsksController(
         }
 
         PointAndAskRules site = rules.Get();
-        HashSet<string> types = ask.Places
+        IReadOnlyList<AskPlace> places = PlacesOf(ask, queue.GetAll(asker.Key));
+        HashSet<string> types = places
             .SelectMany(p => p.Contains.Append(p.Block).Append(p.Before).Append(p.After))
             .Select(b => b?.TypeAlias)
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return Ok(new NextAskResponse(
             new PointAndAskUserName(asker.Key, asker.Name),
-            AskResponse.From(ask),
+            AskResponse.ForAi(ask, places),
             site.HouseRules,
             site.SectionNotes.Where(n => types.Contains(n.Key)).ToDictionary(n => n.Key, n => n.Value)));
     }
@@ -278,14 +280,14 @@ public sealed class McpAsksController(
         var answered = queue.Answer(asker.Key, id, status.Value, message);
         if (answered && status == AskStatus.Done && queue.GetAll(asker.Key).FirstOrDefault(m => m.Id == id) is { } ask)
         {
-            List(ask, message);
+            List(ask, PlacesOf(ask, queue.GetAll(asker.Key)), message);
         }
 
         return Changed(answered);
     }
 
     // Sessions lists a finished request, as the AI may have edited files, which the site doesn't see.
-    private void List(Ask ask, string answer)
+    private void List(Ask ask, IReadOnlyList<AskPlace> places, string answer)
     {
         var text = string.Join(' ', ask.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (text.Length > ListedText)
@@ -295,7 +297,7 @@ public sealed class McpAsksController(
 
         recorder.Noted(
             RewindItemType.Ask, ask.Id, text, text, RewindWhat.None,
-            _ => new RewindAskDetail(ask.Places.FirstOrDefault()?.PageUrl, answer).ToJson());
+            _ => new RewindAskDetail(places.FirstOrDefault()?.PageUrl, answer).ToJson());
     }
 
     [HttpPost("point-and-ask/requests/{id:guid}/options")]
@@ -340,6 +342,17 @@ public sealed class McpAsksController(
                 "Nobody uses Point & ask with this API user yet. Open the site while signed in to Umbraco, and give your AI tool the sentence with the code from the chat there.")));
     }
 
+    /// <summary>An answer to the AI's question comes without places: it is about those of the request it answers.</summary>
+    private static IReadOnlyList<AskPlace> PlacesOf(Ask ask, IReadOnlyList<Ask> all)
+    {
+        while (ask.Places.Count == 0 && all.FirstOrDefault(a => a.Id == ask.ReplyTo) is { } answered)
+        {
+            ask = answered;
+        }
+
+        return ask.Places;
+    }
+
     private AskPlace WithOwners(AskPlace place)
     {
         if (place.DocumentKey is not { } page)
@@ -372,15 +385,18 @@ public sealed class McpAsksController(
         ToBlock(place.Before),
         ToBlock(place.After),
         (place.Contains ?? []).Select(b => ToBlock(b)!).ToList(),
-        place.Element is not { } element
-            ? null
-            : new AskElement(
-                element.Tag ?? "",
-                element.Id,
-                element.Classes,
-                element.Label,
-                element.Text,
-                element.Styles ?? new Dictionary<string, string>()));
+        place.Element is { } element ? ToElement(element) : null,
+        place.Area,
+        place.Near?.Select(n => new AskNeighbour(n.Side, n.Distance, ToElement(n.Element!))).ToList(),
+        place.Html);
+
+    private static AskElement ToElement(AskElementRequest element) => new(
+        element.Tag ?? "",
+        element.Id,
+        element.Classes,
+        element.Label,
+        element.Text,
+        element.Styles ?? new Dictionary<string, string>());
 
     private static AskBlock? ToBlock(AskBlockRequest? block) =>
         block is null ? null : new AskBlock(block.Key, block.TypeAlias is { Length: <= 255 } alias ? alias : null, null, null);

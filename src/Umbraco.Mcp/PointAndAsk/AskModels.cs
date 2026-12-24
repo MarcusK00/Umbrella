@@ -15,9 +15,19 @@ public sealed record AskBlock(Guid Key, string? TypeAlias, Guid? DocumentKey, st
 public sealed record AskElement(
     string Tag, string? Id, string? Classes, string? Label, string? Text, IReadOnlyDictionary<string, string> Styles);
 
+/// <summary>A dragged area on the page, in CSS pixels from its top left.</summary>
+public sealed record AskArea(int X, int Y, int Width, int Height, int PageWidth);
+
+public enum AskSide { Around, Inside, Above, Right, Below, Left }
+
+/// <summary>Something near a dragged area. Around is the smallest element that holds the whole area.</summary>
+public sealed record AskNeighbour(
+    [property: JsonConverter(typeof(CamelCaseEnumConverter<AskSide>))] AskSide Side, int Distance, AskElement Element);
+
 /// <summary>
 /// One place the person pointed at. <paramref name="Number"/> is what the request calls it: "make 2 look like 1". An empty spot lies below
 /// the section <paramref name="Before"/> and above the section <paramref name="After"/>; one of them is null at an end.
+/// <paramref name="Near"/> and <paramref name="Html"/> are for the AI only: what lies around an area, and the HTML there.
 /// </summary>
 public sealed record AskPlace(
     int Number,
@@ -30,7 +40,10 @@ public sealed record AskPlace(
     AskBlock? Before,
     AskBlock? After,
     IReadOnlyList<AskBlock> Contains,
-    AskElement? Element);
+    AskElement? Element,
+    AskArea? Area = null,
+    IReadOnlyList<AskNeighbour>? Near = null,
+    string? Html = null);
 
 public sealed record AskPicture(Guid Id, string Name, string ContentType, byte[] Data);
 

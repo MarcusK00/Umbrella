@@ -12,6 +12,9 @@ public static partial class AskValidation
     private const int MaxElementText = 200;
     private const int MaxAttribute = 500;
     private const int MaxStyles = 40;
+    private const int MaxHtml = 4000;
+    private const int MaxNear = 9;
+    private const int MaxPixels = 1_000_000;
     private const int MaxPictures = 3;
     private const int MaxPictureBytes = 3 * 1024 * 1024;
     private const int MaxOptions = 4;
@@ -96,17 +99,26 @@ public static partial class AskValidation
             return "An area can hold 20 sections at most. Pick a smaller one.";
         }
 
-        if (place.Element is not { } element)
+        if (place.Element is { } element && !Fits(element))
         {
-            return null;
+            return "The element holds more than can be sent.";
         }
 
-        return Fits(element.Tag, MaxName) && Fits(element.Id, MaxAttribute) && Fits(element.Classes, MaxAttribute)
-            && Fits(element.Label, MaxElementText) && Fits(element.Text, MaxElementText)
-            && element.Styles.Count <= MaxStyles && element.Styles.All(s => Fits(s.Key, MaxName) && Fits(s.Value, MaxElementText))
+        return Fits(place.Html, MaxHtml)
+            && (place.Area is not { } area || Fits(area))
+            && (place.Near ?? []) is { Count: <= MaxNear } near && near.All(n => n.Distance is >= 0 and <= MaxPixels && Fits(n.Element))
                 ? null
-                : "The element holds more than can be sent.";
+                : "The place holds more than can be sent.";
     }
+
+    private static bool Fits(AskElement element) =>
+        Fits(element.Tag, MaxName) && Fits(element.Id, MaxAttribute) && Fits(element.Classes, MaxAttribute)
+        && Fits(element.Label, MaxElementText) && Fits(element.Text, MaxElementText)
+        && element.Styles.Count <= MaxStyles && element.Styles.All(s => Fits(s.Key, MaxName) && Fits(s.Value, MaxElementText));
+
+    private static bool Fits(AskArea area) =>
+        area is { X: >= 0 and <= MaxPixels, Y: >= 0 and <= MaxPixels }
+        && area is { Width: > 0 and <= MaxPixels, Height: > 0 and <= MaxPixels, PageWidth: > 0 and <= MaxPixels };
 
     private static string? Option(AskOption option)
     {

@@ -207,6 +207,65 @@ public class PointAndAskControllerTests
     }
 
     [Test]
+    public async Task The_AI_gets_what_lies_around_an_area()
+    {
+        await Requests(Anna).AddAsk(AreaAsk());
+
+        AskPlace place = Value<NextAskResponse>(await Requests(AnnasMcp).TakeNext()).Ask.Places.Single();
+
+        Assert.That(place.Area, Is.EqualTo(new AskArea(40, 900, 300, 120, 1280)));
+        Assert.That(place.Near!.Select(n => (n.Side, n.Distance, n.Element.Text)), Is.EqualTo(new[] { (AskSide.Around, 0, (string?)null), (AskSide.Below, 24, "Opening hours") }));
+        Assert.That(place.Html, Is.EqualTo("<section class=\"intro\">secret-html</section>"));
+    }
+
+    // The chat asks for the list all the time, and has no use for these.
+    [Test]
+    public async Task The_chat_does_not_get_the_html_back()
+    {
+        AskPlace added = Value<AskResponse>(await Requests(Anna).AddAsk(AreaAsk())).Places.Single();
+        AsksResponse list = Value<AsksResponse>(await Requests(Anna).GetAsks());
+
+        foreach (AskPlace place in new[] { added, list.Asks.Single().Places.Single() })
+        {
+            Assert.That((place.Area?.Width, place.Near, place.Html), Is.EqualTo(((int?)300, (IReadOnlyList<AskNeighbour>?)null, (string?)null)));
+        }
+    }
+
+    [Test]
+    public async Task Sides_are_camel_case_words()
+    {
+        await Requests(Anna).AddAsk(AreaAsk());
+
+        string json = JsonSerializer.Serialize(Value<NextAskResponse>(await Requests(AnnasMcp).TakeNext()), JsonSerializerOptions.Web);
+
+        Assert.That(json, Does.Contain("\"side\":\"around\"").And.Contain("\"side\":\"below\"").And.Contain("\"pageWidth\":1280"));
+    }
+
+    [Test]
+    public async Task An_answer_keeps_the_mark()
+    {
+        _rules.Save(new PointAndAskRules("", new Dictionary<string, string> { ["hero"] = "Keep the picture." }, []));
+        Guid first = await Add(Anna, "Change this");
+        await Requests(AnnasMcp).TakeNext();
+        await Requests(AnnasMcp).Answer(first, new AskAnswerRequest("question", "How?"));
+        Guid second = Value<AskResponse>(await Requests(Anna).AddAsk(new AskRequest("Bolder", [], ReplyTo: first))).Id;
+        await Requests(AnnasMcp).TakeNext();
+        await Requests(AnnasMcp).Answer(second, new AskAnswerRequest("question", "How bold?"));
+        Guid third = Value<AskResponse>(await Requests(Anna).AddAsk(new AskRequest("Very", [], ReplyTo: second))).Id;
+
+        NextAskResponse next = Value<NextAskResponse>(await Requests(AnnasMcp).TakeNext());
+
+        Assert.That((next.Ask.Id, next.Ask.Places.Single().Block!.Key), Is.EqualTo((third, Hero)));
+        Assert.That(next.SectionNotes.Keys, Is.EqualTo(new[] { "hero" }));
+        // Otherwise the page would show the same pin three times.
+        AsksResponse list = Value<AsksResponse>(await Requests(Anna).GetAsks());
+        Assert.That(list.Asks.Where(a => a.ReplyTo is not null).SelectMany(a => a.Places), Is.Empty);
+
+        await Requests(AnnasMcp).Answer(third, new AskAnswerRequest("done", "It is bold"));
+        Assert.That(RewindAskDetail.FromJson(_sessions.Changes.Values.Single().Detail)!.Page, Is.EqualTo("/"));
+    }
+
+    [Test]
     public async Task Another_persons_request_and_picture_are_not_found()
     {
         Guid id = Value<AskResponse>(await Requests(Anna).AddAsk(NewAsk() with { Pictures = [new("sketch.png", Png)] })).Id;
@@ -241,6 +300,7 @@ public class PointAndAskControllerTests
     public async Task A_request_over_a_limit_is_refused()
     {
         AskPlaceRequest place = NewAsk().Places!.Single();
+        AskNeighbourRequest near = new(AskSide.Below, 24, new AskElementRequest("p"));
         AskRequest[] tooMuch =
         [
             NewAsk() with { Text = " " },
@@ -250,6 +310,12 @@ public class PointAndAskControllerTests
             NewAsk() with { Places = [place, place] },
             NewAsk() with { Places = [place with { Contains = Enumerable.Repeat(new AskBlockRequest(Hero), 21).ToList() }] },
             NewAsk() with { Places = [place with { Element = new AskElementRequest("p", Text: new string('a', 201)) }] },
+            NewAsk() with { Places = [place with { Html = new string('a', 4001) }] },
+            NewAsk() with { Places = [place with { Near = Enumerable.Repeat(near, 10).ToList() }] },
+            NewAsk() with { Places = [place with { Near = [near with { Element = new AskElementRequest("p", Text: new string('a', 201)) }] }] },
+            NewAsk() with { Places = [place with { Near = [near with { Distance = -1 }] }] },
+            NewAsk() with { Places = [place with { Area = new AskArea(0, 0, 0, 10, 1280) }] },
+            NewAsk() with { Places = [place with { Area = new AskArea(-1, 0, 10, 10, 1280) }] },
             NewAsk() with { Pictures = Enumerable.Repeat(new AskPictureRequest("a.png", Png), 4).ToList() },
             NewAsk() with { Pictures = [new("a.png", [.. Png, .. new byte[3 * 1024 * 1024]])] },
         ];
@@ -271,6 +337,9 @@ public class PointAndAskControllerTests
         [
             NewAsk() with { Places = [null!] },
             NewAsk() with { Places = [place with { Contains = [null!] }] },
+            NewAsk() with { Places = [place with { Near = [null!] }] },
+            NewAsk() with { Places = [place with { Near = [new AskNeighbourRequest(AskSide.Below, 24, null)] }] },
+            NewAsk() with { Places = [place with { Near = [new AskNeighbourRequest(AskSide.Below, 24, new AskElementRequest("p", Styles: new Dictionary<string, string> { ["color"] = null! }))] }] },
             NewAsk() with { Places = [place with { Element = new AskElementRequest("p", Styles: new Dictionary<string, string> { ["color"] = null! }) }] },
             NewAsk() with { Pictures = [null!] },
         ];
@@ -488,6 +557,16 @@ public class PointAndAskControllerTests
     }
 
     [Test]
+    public async Task A_finished_request_keeps_no_html()
+    {
+        Guid id = Value<AskResponse>(await Requests(Anna).AddAsk(AreaAsk())).Id;
+        await Requests(AnnasMcp).TakeNext();
+        await Requests(AnnasMcp).Answer(id, new AskAnswerRequest("done", "Done"));
+
+        Assert.That(_sessions.Changes.Values.Single().Detail, Does.Not.Contain("secret-html").And.Not.Contain("Opening hours"));
+    }
+
+    [Test]
     public async Task A_long_text_is_cut()
     {
         Guid id = await Add(Anna, new string('a', 300));
@@ -529,6 +608,16 @@ public class PointAndAskControllerTests
     private static AskRequest NewAsk(string? url = "/") => new(
         "Make this bolder",
         [new AskPlaceRequest(1, AskKind.Element, "Heading", url, Page, "en-US", new AskBlockRequest(Hero, "hero"))]);
+
+    private static AskRequest AreaAsk() => new(
+        "Put the hours here",
+        [
+            new AskPlaceRequest(
+                1, AskKind.Area, "Area of 1 section", "/", Page, "en-US", Contains: [new AskBlockRequest(Hero, "hero")],
+                Area: new AskArea(40, 900, 300, 120, 1280),
+                Near: [new(AskSide.Around, 0, new AskElementRequest("section", Classes: "intro")), new(AskSide.Below, 24, new AskElementRequest("h2", Text: "Opening hours"))],
+                Html: "<section class=\"intro\">secret-html</section>"),
+        ]);
 
     private static AskOptionsRequest Options(params string[] names) => new(names
         .Select(name => new AskOptionRequest(name, Css: "&{font-size:var(--um-size)}", Controls:

@@ -65,9 +65,14 @@ public sealed record AskResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset ChangedAt)
 {
-    public static AskResponse From(Ask ask) => new(
+    /// <summary>For the browser, which asks for the list all the time: without what only the AI needs.</summary>
+    public static AskResponse From(Ask ask) =>
+        ForAi(ask, ask.Places.Select(p => p with { Near = null, Html = null }).ToList());
+
+    /// <summary>For the AI. The places can be those of the request that this one answers.</summary>
+    public static AskResponse ForAi(Ask ask, IReadOnlyList<AskPlace> places) => new(
         ask.Id,
-        ask.Places,
+        places,
         ask.Text,
         ask.Pictures.Select(p => new AskPictureName(p.Id, p.Name, p.ContentType)).ToList(),
         ask.ReplyTo,
@@ -100,7 +105,13 @@ public sealed record AskPlaceRequest(
     AskBlockRequest? Before = null,
     AskBlockRequest? After = null,
     IReadOnlyList<AskBlockRequest>? Contains = null,
-    AskElementRequest? Element = null);
+    AskElementRequest? Element = null,
+    AskArea? Area = null,
+    IReadOnlyList<AskNeighbourRequest>? Near = null,
+    string? Html = null);
+
+public sealed record AskNeighbourRequest(
+    [property: JsonConverter(typeof(CamelCaseEnumConverter<AskSide>))] AskSide Side, int Distance, AskElementRequest? Element);
 
 public sealed record AskBlockRequest(Guid Key, string? TypeAlias = null);
 
