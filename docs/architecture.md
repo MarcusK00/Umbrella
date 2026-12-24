@@ -56,7 +56,7 @@ The add-on takes **no package dependency** on any product: detection is by name 
 
 ### Endpoints
 
-All under `/umbraco/management/api/v1/mcp/`, in the Management API's "MCP" Swagger group.
+All under `/umbraco/management/api/v1/mcp/`, in the Management API's "MCP" Swagger group. Actions never declare 401 or 403 with `[ProducesResponseType]`: Umbraco adds both to every backoffice operation and throws on a duplicate, which fails the whole document with a 500 (`OpenApiContractTests`).
 
 | Endpoint | Who may call it | What it does |
 |---|---|---|
