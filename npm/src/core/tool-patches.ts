@@ -12,8 +12,8 @@ export interface ToolPatchContext {
 }
 
 /**
- * A fix Umbrella applies to one product tool when it registers it, for a product package bug that Umbrella works
- * around instead of waiting for a package release. Each part is optional and receives what the package defined.
+ * A change Umbrella makes to one product tool when it registers it: a fix for a product package bug, instead of waiting
+ * for a package release, or a shorter way to call the tool. Each part is optional and receives what the package defined.
  */
 export interface ToolPatch {
   description?: (description: string) => string;

@@ -28,6 +28,8 @@ Product detection needs the [`Umbraco.Community.Umbrella`](https://www.nuget.org
 
 Without the NuGet package, the server still starts, with CMS tools only.
 
+To change part of a template, partial view, stylesheet or script, the AI sends only the text that changes (`edits`), not the whole file.
+
 With it, what a session changes in any product is listed on Settings → Umbrella → **Sessions**, where changes to content, elements and media can be compared and undone ([details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo)). For that, the server adds headers to its requests: `X-Umbrella-Session` (a new id per run), `X-Umbrella-Client` (the AI tool's name) and, for a tool that can change something, `X-Umbrella-Tool` (the tool's name).
 
 [Point & ask](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#point--ask) lets a linked user point at a page and ask their AI tool for changes. It is on by default and unavailable in production. Sessions lists finished requests with what the AI says it did. File edits can't be undone there.
