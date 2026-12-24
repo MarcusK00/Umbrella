@@ -24,7 +24,7 @@ body:
       options:
         - Add-on (detection, health checks)
         - Umbrella dashboard (Overview, Tool Permissions)
-        - MCP server (startup, filters, tool names, get-mcp-health)
+        - MCP server (startup, filters, tool names, umbrella-health-check)
         - Support for another Umbraco product
         - Documentation
         - Other

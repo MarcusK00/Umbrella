@@ -35,10 +35,8 @@ import { describeStartupError } from "./startup-error.js";
 import {
   DuplicateToolNameError,
   listToolNames,
-  measureToolListSizes,
   offeredToolNames,
   registerModuleTools,
-  type PreparedTool,
   type RegistrationContext,
   type ToolSelectionOptions,
 } from "./tool-registrar.js";
@@ -216,15 +214,13 @@ export async function startServer(options: {
   };
   ctx.registered.set(RECIPE_TOOL_NAME, "core");
   const reads = new Map<string, ToolHandler>();
-  const registeredTools: Array<{ moduleId: string; collectionName: string; name: string; config: PreparedTool["config"] }> = [];
   for (const { state, loaded, filter, options } of selected) {
     const { module } = state.decision;
     try {
       const result = registerModuleTools(ctx, module, loaded, filter, {
         ...options,
-        onRegister: ({ handler, ...entry }) => {
-          registeredTools.push({ moduleId: module.id, ...entry });
-          if (siteReads.includes(entry.name) && entry.config.annotations.readOnlyHint) reads.set(entry.name, handler);
+        onRegister: ({ name, handler, config }) => {
+          if (siteReads.includes(name) && config.annotations.readOnlyHint) reads.set(name, handler);
         },
       });
       state.toolCount = result.registered;
@@ -234,21 +230,6 @@ export async function startServer(options: {
     } catch (error) {
       failRegistration(state, error);
     }
-  }
-
-  const registeredSizes = measureToolListSizes(registeredTools);
-  for (const { state } of ready) {
-    if (!state.loaded) continue;
-    const byGroup = new Map<string, number>();
-    let total = 0;
-    for (const entry of registeredTools) {
-      if (entry.moduleId !== state.decision.module.id) continue;
-      const bytes = registeredSizes.get(entry.name) ?? 0;
-      total += bytes;
-      byGroup.set(entry.collectionName, (byGroup.get(entry.collectionName) ?? 0) + bytes);
-    }
-    state.sizeBytes = total;
-    state.groupSizes = [...byGroup.entries()].map(([name, sizeBytes]) => ({ name, sizeBytes }));
   }
 
   // Tell the site which tool groups exist, for the backoffice "Umbrella" dashboard. Without the add-on there is nowhere to send it.

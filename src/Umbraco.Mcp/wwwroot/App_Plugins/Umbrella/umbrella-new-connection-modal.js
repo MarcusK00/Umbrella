@@ -547,7 +547,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
                 : a.sectionAccess === false
                   ? "Not loaded: no group grants its section"
                   : a.toolCount === 0
-                    ? "Not loaded at its start. Ask the AI to call get-mcp-health for why."
+                    ? "Not loaded at its start. Ask the AI to call umbrella-health-check for why."
                     : html`Loaded · ${LEVEL_LABELS[a.level]}${a.toolCount ? ` · ${a.toolCount} tools` : ""}`}
             </dd>`,
         )}

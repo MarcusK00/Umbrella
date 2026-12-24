@@ -234,33 +234,33 @@ A publish schedule set after a session isn't noticed. An item put back lands las
 1. **Sign in.** `initializeUmbracoFetch` with the three `UMBRACO_*` variables (missing → exit). API calls then go through a second toolkit client, set with `setCustomTransport`, that adds the [session headers](#sessions).
 2. **Load CMS** and install the client context with the CMS client as the default.
 3. **Credentials check.** `getUserCurrent()` fails fast (exit), and its result is the `user` that `collection.tools(user)` needs. `describeStartupError` (`startup-error.ts`) names the cause in the exit message: the site is not reachable (a socket error code such as `ECONNREFUSED`), its certificate was not accepted, or the token request was refused (bad credentials); anything else keeps the general message and prints the raw error.
-4. **Version check.** The site's version goes to CMS first (`LoadedModule.setUmbracoVersion`), so CMS can offer tools that need a newer minor (CMS 17 and 18 gated some; CMS 19.0.0 gates none yet). Then the check against Umbraco major 19 (the toolkit's `checkUmbracoVersion`). A mismatch does not stop startup: its message goes into the server instructions and `get-mcp-health`.
+4. **Version check.** The site's version goes to CMS first (`LoadedModule.setUmbracoVersion`), so CMS can offer tools that need a newer minor (CMS 17 and 18 gated some; CMS 19.0.0 gates none yet). Then the check against Umbraco major 19 (the toolkit's `checkUmbracoVersion`). A mismatch does not stop startup: its message goes into the server instructions and `umbrella-health-check`.
 5. **Capabilities.** `fetchCapabilities()` returns `ok`, `no-addon` (HTTP 404) or `unavailable`, trying once more after `unavailable`. `unavailable` fails closed: every loaded module is read-only (`siteReadOnly`) and forced modules are skipped. The add-on answers 503 when it can't read its settings (`GetCapabilitiesForMcpServer`).
 6. **Select modules** (below).
 7. **Phase 1: load** each selected product module. A product package that isn't installed, or that has its own nested toolkit copy, is skipped with an issue. A load failure becomes an issue, never a crash.
 8. **Create the `McpServer`.** Its `instructions` are fixed at construction, so they can only be built once phase 1 knows which modules loaded.
 9. **Phase 2: select** the tools each module offers, through its filters (below). This happens for every module before any tool is registered, because a tool's description may only point at tools the API user gets.
 10. **Phase 3: register** the selected tools.
-11. **Report the catalogue** to the site (only when the add-on answered). A failure becomes a note in `get-mcp-health`.
-12. Register `get-mcp-health` and `get-recipe`, then the optional Umbrella AI tools and prompt, then `useDraft202012ToolSchemas(server)`, which must run after every `registerTool`.
+11. **Report the catalogue** to the site (only when the add-on answered). A failure becomes a note in `umbrella-health-check`.
+12. Register `umbrella-health-check` and `get-recipe`, then the optional Umbrella AI tools and prompt, then `useDraft202012ToolSchemas(server)`, which must run after every `registerTool`.
 
 With `--list-tools`, the process prints the sorted tool names after startup and exits instead of connecting to stdio. It still reports the catalogue.
 
-Failure rules: CMS always loads, and a CMS registration failure or a duplicate tool name stops startup. Product modules fail in isolation, and every failure shows in `get-mcp-health`.
+Failure rules: CMS always loads, and a CMS registration failure or a duplicate tool name stops startup. Product modules fail in isolation, and every failure shows in `umbrella-health-check`.
 
 ### Module selection
 
 `selectModules()` decides per module, first match wins:
 
 1. `required` (CMS) → load.
-2. Switched off in the backoffice (`off` in capabilities) → skip, with `switchedOff` set. This wins over forcing, as the site's restrictions always apply. `get-mcp-health` shows the reason as a note, not an issue.
-3. The API user has no access to the product's section (`noSectionAccess` in capabilities) → skip, with `noSectionAccess` set. The product's API would refuse every tool, so this wins over forcing too. A note in `get-mcp-health`, not an issue: an API user without some products is often on purpose.
+2. Switched off in the backoffice (`off` in capabilities) → skip, with `switchedOff` set. This wins over forcing, as the site's restrictions always apply. `umbrella-health-check` shows the reason as a note, not an issue.
+3. The API user has no access to the product's section (`noSectionAccess` in capabilities) → skip, with `noSectionAccess` set. The product's API would refuse every tool, so this wins over forcing too. A note in `umbrella-health-check`, not an issue: an API user without some products is often on purpose.
 4. Listed in `UMBRACO_MCP_MODULES` → load, unless the capabilities are unavailable (the site may have switched it off) → skip.
 5. No add-on, or capabilities unavailable → skip.
 6. Not installed, not enabled, unknown version, or a major other than the module's `expectedMajor` → skip.
 7. Otherwise → load.
 
-The reason is kept and shown in `get-mcp-health`.
+The reason is kept and shown in `umbrella-health-check`.
 
 ### Product modules
 
@@ -270,7 +270,7 @@ A module (`npm/src/modules/<id>.ts`) is data plus a dynamic import:
 { id, displayName, toolPrefix: `${id}--`, packageName, expectedMajor, description, useWhen, defaultDisabledCollections?, toolPatches?, required?, load() }
 ```
 
-Before a product module loads, `checkPackageMajor` (`sdk-instance.ts`) reads the installed package's version. A package for another major than `expectedMajor` (for example a checkout whose `node_modules` still holds another line's packages) skips the module with a `get-mcp-health` issue; for CMS, which must load, it is only an issue. Its tools would describe another API version and fail in ways that look like product bugs.
+Before a product module loads, `checkPackageMajor` (`sdk-instance.ts`) reads the installed package's version. A package for another major than `expectedMajor` (for example a checkout whose `node_modules` still holds another line's packages) skips the module with a `umbrella-health-check` issue; for CMS, which must load, it is only an issue. Its tools would describe another API version and fail in ways that look like product bugs.
 
 `load()` imports the product package's `./collections` entry point and returns its `collections`, `allModes`, `allModeNames`, `allSliceNames`, `createApiClient` and, optionally, `setUmbracoVersion` (CMS only; its `load()` also calls `setAllowFilePathUploads(true)`, so media tools accept local file paths as in the standalone CMS server). Absent products are never imported. `npm/src/modules/index.ts` lists the modules, CMS first, because it is the default module for unprefixed filter entries.
 
@@ -286,7 +286,7 @@ The shared provider only exists once if every product uses the same toolkit copy
 
 ### Tool names, descriptions and routing
 
-- **Names:** every product tool is registered as `<toolPrefix><tool name>` (`forms--list-forms`). Core tools have no prefix (`get-mcp-health`, `get-recipe` and, when enabled, `connect-umbrella-ai`, `wait-for-request` and `answer-request`). Two modules registering the same final name stops startup (`DuplicateToolNameError`).
+- **Names:** every product tool is registered as `<toolPrefix><tool name>` (`forms--list-forms`). Core tools have no prefix (`umbrella-health-check`, `get-recipe` and, when enabled, `connect-umbrella-ai`, `wait-for-request` and `answer-request`). Two modules registering the same final name stops startup (`DuplicateToolNameError`).
 - **Descriptions** start with the product: `[Umbraco Forms] …` (`describeTool`), so keyword-based tool search finds the right product.
 - **Output schemas:** each tool is registered with the toolkit's `getRegisteredOutputSchema(tool)`. It is the tool's `outputSchema`, except while dry-run is on (`UMBRACO_DRY_RUN`, which the toolkit reads itself from beta.48 on): then the mutation tools `withDryRun` intercepts get none, because their preview result would not match it and the MCP SDK would reject it.
 - **Tool mentions:** product descriptions mention sibling tools by their unprefixed names ("use list-forms first"). `prefixToolReferences` rewrites each mention, in the description and in top-level input field descriptions, to the registered name: the module's own tool first, otherwise the only loaded product that has it. A mention of a tool this API user isn't offered (switched off, removed by the access level or a filter, or not allowed) stays as written, so a description never sends the AI to a tool it doesn't have. Ambiguous names (`get-server-info`) and nested field descriptions stay as they are too. Names are looked up among every tool, the switched-off ones included, so a mention never ends up at another product's tool of the same name.
@@ -304,17 +304,17 @@ The shared provider only exists once if every product uses the same toolkit copy
 | `UMBRACO_TOOL_MODES`, `UMBRACO_INCLUDE_/EXCLUDE_TOOLS` | Per module: unprefixed entries → CMS, `forms:<value>` → Forms, `forms:*` → no restriction. The `*_TOOLS` lists also accept `forms--list-forms` |
 | `UMBRACO_INCLUDE_SLICES`, `UMBRACO_EXCLUDE_SLICES`, `UMBRACO_READONLY`, `UMBRACO_NO_DESTRUCTIVE` | Every module |
 | Dashboard: disabled groups (`disabledCollections`) | Become `excludeToolCollections` for that module. A saved `[]` means nothing is off |
-| Module: `defaultDisabledCollections` | Become `excludeToolCollections` only when the site has no saved list for the module (`disabledCollections` is `null` or missing, no add-on, or capabilities unavailable). `get-mcp-health` then names them. No module sets it: every tool group is on by default, and the contract test checks that |
+| Module: `defaultDisabledCollections` | Become `excludeToolCollections` only when the site has no saved list for the module (`disabledCollections` is `null` or missing, no add-on, or capabilities unavailable). `umbrella-health-check` then names them. No module sets it: every tool group is on by default, and the contract test checks that |
 | Dashboard: read-only (`readOnly`) | Always applied, ORed with `UMBRACO_READONLY`, since it can only remove tools |
-| Dashboard: switched-off tools (`disabledTools`) | Not a filter: `registerModuleTools` skips a named tool after `shouldIncludeTool` and the destructive check, so an include list can't bring it back and a tool already removed by its group or level isn't counted. Names the product doesn't have are ignored. `get-mcp-health` notes the removed ones (`disabledToolsRemoved` per product) |
+| Dashboard: switched-off tools (`disabledTools`) | Not a filter: `registerModuleTools` skips a named tool after `shouldIncludeTool` and the destructive check, so an include list can't bring it back and a tool already removed by its group or level isn't counted. Names the product doesn't have are ignored. `umbrella-health-check` notes the removed ones (`disabledToolsRemoved` per product) |
 | Dashboard: off (`off`) | Not a filter: `selectModules()` does not load the module at all (see Module selection) |
 | Dashboard: no destructive tools (`noDestructive`) | Always applied, ORed with `UMBRACO_NO_DESTRUCTIVE`. Removes tools where `isDestructive(tool)` (`npm/src/core/destructive.ts`: `annotations.destructiveHint === true`) holds. Read-only is the stricter level and wins in the stored levels. Umbrella keeps no list of its own |
 
-`buildEffectiveFilterInput` combines these: the saved site list, else the module's defaults. `UMBRACO_INCLUDE_TOOL_COLLECTIONS` and `UMBRACO_EXCLUDE_TOOL_COLLECTIONS` were removed in 18.1.0; `removedCollectionEnvVars` lists the ones still set, and `get-mcp-health` notes that they are no longer read. The catalogue sent back to the site is built before filters, so the dashboard can also show groups that are switched off; it marks default-off groups with `disabledByDefault: true`, and the dashboard starts a product without a saved list from them.
+`buildEffectiveFilterInput` combines these: the saved site list, else the module's defaults. `UMBRACO_INCLUDE_TOOL_COLLECTIONS` and `UMBRACO_EXCLUDE_TOOL_COLLECTIONS` were removed in 18.1.0; `removedCollectionEnvVars` lists the ones still set, and `umbrella-health-check` notes that they are no longer read. The catalogue sent back to the site is built before filters, so the dashboard can also show groups that are switched off; it marks default-off groups with `disabledByDefault: true`, and the dashboard starts a product without a saved list from them.
 
 ### Health
 
-`get-mcp-health` (`health.ts`) reports first `access`: the API user's name and one sentence on what it can use (each loaded product with its level and tool count, the products whose section it lacks, the products switched off). Then the add-on status, the Umbraco version check, and for each module whether it was detected, installed, enabled, loaded, its `access` (`full`, `noDestructive`, `readOnly`, `off`, `noSectionAccess` or `notLoaded`, with `UMBRACO_READONLY` and `UMBRACO_NO_DESTRUCTIVE` counted), its tool count and its issues, plus notes: products without section access, products the site has but the server has no module for, unknown ids in `UMBRACO_MCP_MODULES`, tools switched off in the backoffice (worded "for this API user" when `settingsScope` is `"user"`), removed `UMBRACO_*_TOOL_COLLECTIONS` variables still set, default-off tool groups, a failed catalogue report, and a server version that differs from the add-on's. The report's `server.version` is the running umbrella-mcp. On the site, the "MCP client setup" check and the dashboard compare each connected API user's last reported `umbrellaVersion` with the add-on's version in the same way.
+`umbrella-health-check` (`health.ts`) reports first `access`: the API user's name and one sentence on what it can use (each loaded product with its level and tool count, the products whose section it lacks, the products switched off). Then the add-on status, the Umbraco version check, and for each module whether it was detected, installed, enabled, loaded, its `access` (`full`, `noDestructive`, `readOnly`, `off`, `noSectionAccess` or `notLoaded`, with `UMBRACO_READONLY` and `UMBRACO_NO_DESTRUCTIVE` counted), its tool count and its issues, plus notes: products without section access, products the site has but the server has no module for, unknown ids in `UMBRACO_MCP_MODULES`, tools switched off in the backoffice (worded "for this API user" when `settingsScope` is `"user"`), removed `UMBRACO_*_TOOL_COLLECTIONS` variables still set, default-off tool groups, a failed catalogue report, and a server version that differs from the add-on's. The report's `server.version` is the running umbrella-mcp. On the site, the "MCP client setup" check and the dashboard compare each connected API user's last reported `umbrellaVersion` with the add-on's version in the same way.
 
 ## The cross-language contract
 

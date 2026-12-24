@@ -19,7 +19,7 @@ Tired of having to configure multiple config files to be able to use Umbraco's o
 - **Plugins for Claude Code, Codex and Antigravity.** The Overview gives you install commands so you don't edit config files by hand and secrets stay out of source control.
 - **Access per MCP user.** Each person or agent connects as its own API user. In **Settings → Umbrella → Tool Permissions** (called **Permissions** on Umbraco 19) each one gets its own access per product: **Off**, **Read-only**, **No deletes** or **Full**, and single groups of tools can be switched off.
 - **See and undo what AI changed (Umbraco 19).** **Settings → Umbrella → Sessions** lists what each AI session changed, in the CMS, Forms, Automate and Engage, with search and filters. Compare a page with how it was before, and undo one change or the whole session. Undo covers content, elements and media, and changes are kept for about 14 days.
-- **Easy to check.** Backoffice health checks show which products were found and which API user the AI signed in as. In the AI tool, `get-mcp-health` explains what loaded and why.
+- **Easy to check.** Backoffice health checks show which products were found and which API user the AI signed in as. In the AI tool, `umbrella-health-check` explains what loaded and why.
 
 ## How it works
 
@@ -36,9 +36,9 @@ The server signs in as an Umbraco API user, asks the site which products it has,
 
 ## Multiple API users, each with its own access
 
-![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks get-mcp-health what it can use. A table then shows each agent's access per product.](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-agents.svg)
+![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks umbrella-health-check what it can use. A table then shows each agent's access per product.](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-agents.svg)
 
-Each person, or each AI agent (up to you how you want to use it), connects as its own API user and gets its own access per product. A content agent can list forms but never gets a tool to delete pages; an ops agent can run automations while Forms stays off for it. `get-mcp-health` tells each agent what it can use.
+Each person, or each AI agent (up to you how you want to use it), connects as its own API user and gets its own access per product. A content agent can list forms but never gets a tool to delete pages; an ops agent can run automations while Forms stays off for it. `umbrella-health-check` tells each agent what it can use.
 
 ### Overview Tab
 ![Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/1%20Overview.png)
@@ -80,7 +80,7 @@ If you really want to dig down into the tool permissions, it's also possible to 
 
    Without `--version`, NuGet installs the newest version, which needs the newest Umbraco (19), so on Umbraco 18 and 17 the `--version` is needed.
 2. **Create the connection.** In **Settings → Umbrella → Overview**, click **New connection**: name the person or agent, pick what it may use per product and its user groups, and create it. Copy the client secret it shows once (Umbraco only keeps a hash), then the config for their AI tool, and follow the steps it shows. Using Claude Code, Codex or Antigravity? Pick the plugin there: see *Plugins* below.
-3. **Say hello.** Ask the AI to *"call get-mcp-health"*. It lists each product and how many tools it loaded.
+3. **Say hello.** Ask the AI to *"call umbrella-health-check"*. It lists each product and how many tools it loaded.
 
 No access to the Users section? Then New connection isn't shown: ask someone who has it, or have them create the API user in Users → Create → API user, then click **Client setup** on the Overview to copy its config. Older Umbrella versions have no New connection and work that way too.
 
