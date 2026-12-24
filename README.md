@@ -321,13 +321,15 @@ On a development site, you can point at a place on a page and tell your AI tool 
 3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Point & ask, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
 4. Tell the AI tool to **wait for my requests**. In the chat, choose **Point**, click a place and send your request.
 
+The AI saves changes to content as drafts, unless you ask it to publish, and you see your drafts on the page. Changes to templates, partial views, stylesheets and scripts are live at once, as files have no drafts; the chat says when that happens.
+
 Everybody connects this way, administrators and editors alike, and nobody needs access to Settings for it. A code works once, for 10 minutes. Only give your AI tool a code from your own chat: with a code from somebody else, their requests would go to your AI tool.
 
 You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, open **Look** in the chat (the sliders icon) and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Point & ask**.
 
 An administrator can end or pause somebody's link through the Management API, under `/umbraco/management/api/v1/mcp`: `GET point-and-ask` lists the people, `DELETE point-and-ask/people/{userKey}` removes a link, and `PUT point-and-ask/people/{userKey}` with `{"enabled":false}` switches it off, so that person can't connect again until it is switched on.
 
-The AI connects with `connect-point-and-ask`, and uses `wait-for-request` and `answer-request` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished request: what you wrote, the page, and what the AI says it did. That is the only trace there of a change to site files, which needs an AI tool with file access and can't be undone through Sessions. The rest of the conversation isn't recorded. Several requests can share a session, so check the other changes before using **Undo session**.
+The AI connects with `connect-point-and-ask`, and uses `wait-for-request` and `answer-request` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished request: what you wrote, the page, and what the AI says it did. That is the only trace there of a change an AI tool makes to the project's files itself, without Umbrella's tools. No change to a file can be undone through Sessions. The rest of the conversation isn't recorded. Several requests can share a session, so check the other changes before using **Undo session**.
 
 ## Sessions and undo
 

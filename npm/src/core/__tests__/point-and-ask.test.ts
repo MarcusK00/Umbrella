@@ -17,6 +17,10 @@ const connect = (name: string, connected: boolean, extraRights: string[] = []): 
 
 /** The registered tools, on a site that gives these answers in order. */
 function setup(...answers: Answer[]) {
+  return setupAt("https://site.test", answers);
+}
+
+function setupAt(siteUrl: string, answers: Answer[]) {
   const calls: unknown[][] = [];
   const request: AskRequest = async (...call) => {
     calls.push(call);
@@ -25,18 +29,22 @@ function setup(...answers: Answer[]) {
     return next;
   };
   const handlers = new Map<string, (args: unknown, extra: unknown) => Promise<Result>>();
+  const descriptions = new Map<string, string>();
   registerPointAndAskTools(
     {
-      registerTool: ((name: string, _config: unknown, handler: never) => handlers.set(name, handler)) as never,
+      registerTool: ((name: string, config: { description: string }, handler: never) => {
+        handlers.set(name, handler);
+        descriptions.set(name, config.description);
+      }) as never,
       registerPrompt: (() => undefined) as never,
     },
-    { request, pictures: { save: () => "", clear: () => undefined } as never, now: () => 0, sleep: async () => undefined },
+    { request, siteUrl, pictures: { save: () => "" }, now: () => 0, sleep: async () => undefined },
   );
   const run = async (name: string, args: unknown = {}) => {
     const result = await handlers.get(name)!(args, {});
     return { isError: result.isError === true, text: result.content.map((c) => c.text ?? "").join("\n") };
   };
-  return { calls, handlers, answer: (next: Answer) => answers.push(next), connect: (args: unknown) => run("connect-point-and-ask", args), wait: () => run("wait-for-request") };
+  return { calls, handlers, descriptions, answer: (next: Answer) => answers.push(next), connect: (args: unknown) => run("connect-point-and-ask", args), wait: () => run("wait-for-request") };
 }
 
 describe("connect-point-and-ask", () => {
@@ -107,5 +115,20 @@ describe("connect-point-and-ask", () => {
     await tools.wait();
     await tools.connect({ code: "K7M-42Q" });
     expect((await tools.wait()).isError).toBe(true);
+  });
+});
+
+describe("wait-for-request", () => {
+  it.each(["https://site.test", "https://site.test/"])("says where the site is (%s)", async (siteUrl) => {
+    const { text } = await setupAt(siteUrl, [askFrom("Anna")]).wait();
+    expect(text).toContain("The site is at https://site.test. Page addresses below are paths on it.");
+  });
+
+  it("says where files are changed, and that they are live at once", () => {
+    const text = setup().descriptions.get("wait-for-request")!;
+    expect(text).toContain("with edits for a small change");
+    expect(text).toContain("live at once");
+    expect(text).toContain("Don't search the disk");
+    expect(text).not.toContain("if you don't, answer \"failed\"");
   });
 });

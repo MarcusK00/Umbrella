@@ -278,11 +278,10 @@ export async function startServer(options: {
   server.preparePointAndAsk = registerRecipeTool(server, ctx.registered, reads);
   registerHealthTool(server, () => healthState);
   if (pointAndAsk) {
-    const pictures = createPictureStore();
-    process.on("exit", () => pictures.clear());
     registerPointAndAskTools(server, {
       request: defaultAskRequest,
-      pictures,
+      siteUrl: baseUrl,
+      pictures: createPictureStore(uploads.path),
       now: Date.now,
       sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     });

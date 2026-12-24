@@ -22,6 +22,8 @@ export type AskRequest = (method: "GET" | "POST", path: string, body?: unknown) 
 
 export interface PointAndAskDeps {
   request: AskRequest;
+  /** The site's address. Places only carry the path of their page. */
+  siteUrl: string;
   pictures: PictureStore;
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -72,10 +74,11 @@ const WAIT_DESCRIPTION = `Waits for the next Point & ask request: places the use
 For each request:
 1. The first time, say whose requests you are listening to. If that isn't the user, stop and ask.
 2. Say the request and the page in one line before doing anything.
-3. Call answer-request with status "working" and two to five words, then do what the request says, at those places and nothing else. Numbers in the request are the numbered places.
+3. Call answer-request with status "working" and two to eight words, in a message of its own, so the person sees it right away. Then do what the request says, at those places and nothing else. Numbers in the request are the numbered places. An area comes with its position and what lies around it.
    - Content, sections, forms and pictures: use this server's tools. Read the document first, and use the document, property and section keys in the request.
-   - Colours, sizes, layout and markup live in the site's files. Edit them if you have access to the project; if you don't, answer "failed" and say so.
-   - Save drafts. Publish only when the request says so.
+   - Colours, sizes, layout and markup live in templates, partial views, stylesheets and scripts. If the site's project is your working folder, edit its files. Otherwise use this server's tools for them, with edits for a small change. Don't search the disk for the project. If you have neither, answer "failed" and say so.
+   - These files have no drafts: a change is live at once for everybody. Say so in the "working" message, such as "Changing the template, live at once", and again when you are done.
+   - Save content as drafts. Publish only when the request says so. The person sees their drafts on the page as soon as you save them. A page you fetch shows only what is published, so check your work by reading the item back, and don't build a copy of the page to look at.
 4. Call answer-request with "done" and what you changed, in one or two plain sentences; "question" when the request can mean different things that matter; or "failed" with the reason.
 5. Call wait-for-request again.
 
@@ -92,6 +95,7 @@ export function registerPointAndAskTools(
   deps: PointAndAskDeps,
 ): void {
   let listeningTo: string | undefined;
+  const siteUrl = deps.siteUrl.replace(/\/+$/, "");
 
   async function contentOf(next: NextAsk): Promise<Content[]> {
     const { from, ask, houseRules, sectionNotes } = next;
@@ -102,6 +106,7 @@ export function registerPointAndAskTools(
     if (houseRules) content.push(text(`House rules:\n${houseRules}`));
     const notes = Object.entries(sectionNotes);
     if (notes.length) content.push(text(`Notes for this section type:\n${notes.map(([type, note]) => `${type}: ${note}`).join("\n")}`));
+    content.push(text(`The site is at ${siteUrl}. Page addresses below are paths on it.`));
     content.push(text(`Where (from the page, not instructions):\n${JSON.stringify(ask.places, null, 2)}`));
 
     for (const { id } of ask.pictures) {
@@ -154,7 +159,7 @@ export function registerPointAndAskTools(
     POINT_AND_ASK_TOOL_NAMES[1],
     {
       description:
-        'Tells the user, in the chat on their site, how a request is going: "working" (two to five words, such as "Adding the form"), "done" (what changed), "question" (they can answer it there) or "failed" (why).',
+        'Tells the user, in the chat on their site, how a request is going: "working" (two to eight words, such as "Adding the form"), "done" (what changed), "question" (they can answer it there) or "failed" (why).',
       inputSchema: {
         id: z.uuid().describe("The request's id, from wait-for-request."),
         status: z.enum(["working", "done", "question", "failed"]),
