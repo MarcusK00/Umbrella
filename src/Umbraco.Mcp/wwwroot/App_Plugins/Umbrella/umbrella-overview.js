@@ -1,6 +1,7 @@
 import { css, html, nothing } from "@umbraco-cms/backoffice/external/lit";
 import { UmbLitElement } from "@umbraco-cms/backoffice/lit-element";
 import { UMB_AUTH_CONTEXT } from "@umbraco-cms/backoffice/auth";
+import { UMB_DOCUMENT_PICKER_MODAL } from "@umbraco-cms/backoffice/document";
 import { UMB_NOTIFICATION_CONTEXT } from "@umbraco-cms/backoffice/notification";
 import { umbConfirmModal, umbOpenModal } from "@umbraco-cms/backoffice/modal";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
@@ -11,12 +12,16 @@ import { UMBRELLA_CONNECT_MODAL } from "./umbrella-connect-modal.js";
 import { UMBRELLA_API_USER_INFO_MODAL, UMBRELLA_NEW_CONNECTION_MODAL, UMBRELLA_NEW_SECRET_MODAL } from "./umbrella-modals.js";
 import { disableUser, enableUser } from "./umbrella-users-api.js";
 import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
+import { bannerStyles } from "./umbrella-banner.js";
+import { TEXT as UMBRELLA_AI, loadUmbrellaAi } from "./umbrella-ai-people.js";
+import { chatAllowed } from "./umbrella-ai-allowed.js";
+import { openInChat } from "./umbrella-ai-open.js";
 
 const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users" };
 
 /**
  * Settings → Umbrella → Overview:
- * 1. Compact status banner (all good, ready to connect, or what needs attention).
+ * 1. Compact status banner beside the view switcher (all good, ready to connect, or what needs attention).
  * 2. Default permissions card (lists active products, their versions and default levels, with a prominent Edit default permissions action).
  * 3. Connections table (connected and created API users, when each last connected, their per-product access and row actions).
  */
@@ -27,6 +32,8 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     _setup: { state: true },
     _busy: { state: true },
     _notesOpen: { state: true },
+    _umbrellaAi: { state: true },
+    _chatAllowed: { state: true },
   };
 
   #auth;
@@ -40,6 +47,8 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this._setup = null;
     this._busy = false;
     this._notesOpen = false;
+    this._umbrellaAi = null;
+    this._chatAllowed = false;
     this.consumeContext(UMB_NOTIFICATION_CONTEXT, (ctx) => (this.#notifications = ctx));
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx) return;
@@ -56,6 +65,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   async #load() {
     const seq = ++this.#seq;
     const setup = this.#loadSetup();
+    const umbrellaAi = Promise.all([loadUmbrellaAi(this.#auth), chatAllowed(this.#auth)]);
     try {
       const data = await request(this.#auth, "GET", "overview");
       if (seq !== this.#seq) return;
@@ -66,6 +76,10 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       this._error = error.message;
     }
     await setup;
+    const [loaded, allowed] = await umbrellaAi;
+    if (seq !== this.#seq) return;
+    this._umbrellaAi = loaded;
+    this._chatAllowed = allowed;
   }
 
   async #loadSetup() {
@@ -143,16 +157,10 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   async #openConnect(userKey) {
     const user = userKey ? this.#user(userKey) : null;
     const clientId = user?.clientIds?.[0] ?? undefined;
-    let result;
     try {
-      result = await umbOpenModal(this, UMBRELLA_CONNECT_MODAL, {
-        data: { clientId, canManageUsers: this._data?.canManageUsers === true },
-      });
+      await umbOpenModal(this, UMBRELLA_CONNECT_MODAL, { data: { clientId } });
     } catch {
-      return;
-    }
-    if (result?.action === "new-connection") {
-      await this.#newConnection();
+      // Close is the only way out.
     }
   }
 
@@ -201,6 +209,24 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this.dispatchEvent(new CustomEvent("umbrella-edit-permissions", { detail: { key, productId }, bubbles: true, composed: true }));
   }
 
+  #showSessions(key) {
+    this.dispatchEvent(new CustomEvent("umbrella-show-sessions", { detail: { key }, bubbles: true, composed: true }));
+  }
+
+  /** Lets somebody choose a page, and opens it with the chat. */
+  async #openChat() {
+    let picked;
+    try {
+      picked = await umbOpenModal(this, UMB_DOCUMENT_PICKER_MODAL, { data: { multiple: false, hideTreeRoot: true } });
+    } catch {
+      return;
+    }
+    const documentKey = picked?.selection?.[0];
+    if (!documentKey) return;
+    const problem = await openInChat(async () => ({ auth: this.#auth, documentKey, culture: null }));
+    if (problem) this.#notifications?.peek("warning", { data: { message: problem } });
+  }
+
   #renderStatus() {
     const { findings } = this._data;
     const apiUsers = this.#connectedUsers();
@@ -214,13 +240,19 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       : users === 0
         ? "Ready to connect"
         : "Everything is working";
+    const connected = `${users} API ${users === 1 ? "user has" : "users have"} connected through MCP`;
     const lead = attention
       ? "AI tools may be missing tools until these are fixed."
       : users === 0
         ? "The add-on is installed. Create a new connection or open Client setup to start using MCP with this site."
-        : html`${users} API ${users === 1 ? "user has" : "users have"} connected through MCP${latest
+        : html`${connected}${latest
             ? html` <span class="sep">·</span> Last connected <span title=${formatDate(latest.lastConnected)}>${formatRelative(latest.lastConnected)}</span> by <strong>${latest.name}</strong>`
             : nothing}.`;
+    // The line can be cut short, so all of it is in its tooltip too.
+    const leadText =
+      typeof lead === "string"
+        ? lead
+        : `${connected}${latest ? ` · Last connected ${formatRelative(latest.lastConnected)} by ${latest.name}` : ""}.`;
     const areas = Object.keys(AREAS).filter((a) => warnings.some((f) => f.area === a));
 
     return html`<uui-box class="status ${attention ? "attention" : users === 0 ? "ready" : "ok"}">
@@ -229,10 +261,16 @@ export class UmbrellaOverviewElement extends UmbLitElement {
           <umb-icon name=${attention ? "icon-alert" : users === 0 ? "icon-wall-plug" : "icon-check"}></umb-icon>
         </span>
         <div class="status-text">
-          <h2>${headline}</h2>
-          <p>${lead}</p>
+          <h2 title=${headline}>${headline}</h2>
+          <p title=${leadText}>${lead}</p>
         </div>
         <div class="status-actions">
+          ${this._chatAllowed
+            ? html`<uui-tag look="secondary">Experimental</uui-tag>
+                <uui-button look="secondary" compact label="Open ${UMBRELLA_AI.name}" @click=${this.#openChat}>
+                  <umb-icon name="icon-chat"></umb-icon> Open ${UMBRELLA_AI.name}
+                </uui-button>`
+            : nothing}
           ${notes.length > 0
             ? html`<uui-button
                 look="secondary"
@@ -391,7 +429,9 @@ export class UmbrellaOverviewElement extends UmbLitElement {
             .products=${products}
             .busy=${this._busy}
             .canManageUsers=${canManageUsers === true}
+            .umbrellaAi=${this._umbrellaAi}
             @edit-permissions=${(e) => this.#editPermissions(e.detail.key)}
+            @sessions=${(e) => this.#showSessions(e.detail.key)}
             @info=${(e) => this.#showInfo(e.detail.key)}
             @new-secret=${(e) => this.#newSecret(e.detail.key)}
             @toggle-disabled=${(e) => this.#toggleDisabled(e.detail.key)}
@@ -400,15 +440,30 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     </uui-box>`;
   }
 
+  /** In the banner's place while the overview loads, or when it can't be loaded, so that nothing moves. */
+  #renderPending(error) {
+    return html`<uui-box class="status ${error ? "attention" : "ready"}">
+      <div class="status-head" role="status">
+        <span class="status-icon">
+          ${error ? html`<umb-icon name="icon-alert"></umb-icon>` : html`<uui-loader-circle></uui-loader-circle>`}
+        </span>
+        <div class="status-text">
+          <h2>${error ? "Could not load the overview" : "Loading…"}</h2>
+          ${error ? html`<p title=${error}>${error}</p>` : nothing}
+        </div>
+      </div>
+    </uui-box>`;
+  }
+
   render() {
-    if (this._error) return html`<uui-box headline="Umbrella"><p>Could not load the overview: ${this._error}</p></uui-box>`;
-    if (!this._data) return html`<div class="loader-wrap"><uui-loader></uui-loader></div>`;
+    if (this._error || !this._data) return this.#renderPending(this._error);
     return html`${this.#renderStatus()} ${this.#renderDefaultProducts()} ${this.#renderUsers()}`;
   }
 
   static styles = [
     UmbTextStyles,
     glyphStyles,
+    bannerStyles,
     css`
       :host {
         display: flex;
@@ -427,71 +482,6 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       .small {
         font-size: var(--uui-type-small-size);
       }
-      .sep {
-        margin: 0 2px;
-        opacity: 0.6;
-      }
-      .loader-wrap {
-        display: flex;
-        justify-content: center;
-        padding: var(--uui-size-layout-2);
-      }
-
-      .status {
-        border-left: 4px solid var(--uui-color-positive-standalone);
-      }
-      .status.ready {
-        border-left-color: var(--uui-color-interactive-emphasis);
-      }
-      .status.attention {
-        border-left-color: var(--uui-color-warning-standalone);
-      }
-      .status-head {
-        display: flex;
-        align-items: center;
-        gap: var(--uui-size-space-4);
-        flex-wrap: wrap;
-      }
-      .status-icon {
-        display: inline-grid;
-        place-items: center;
-        flex: none;
-        width: 2.5rem;
-        height: 2.5rem;
-        border-radius: 50%;
-        font-size: 1.25rem;
-        color: var(--uui-color-positive-contrast);
-        background: var(--uui-color-positive-standalone);
-      }
-      .ready .status-icon {
-        color: var(--uui-color-interactive-contrast);
-        background: var(--uui-color-interactive-emphasis);
-      }
-      .attention .status-icon {
-        color: var(--uui-color-warning-contrast);
-        background: var(--uui-color-warning-standalone);
-      }
-      .status-text {
-        flex: 1 1 18rem;
-        min-width: 0;
-      }
-      .status-text h2 {
-        font-size: var(--uui-type-h5-size, 1.125rem);
-      }
-      .status-text p {
-        margin: 2px 0 0;
-        color: var(--uui-color-text-alt);
-      }
-      .status-text strong {
-        color: var(--uui-color-text);
-      }
-      .status-actions {
-        display: flex;
-        align-items: center;
-        gap: var(--uui-size-space-2);
-        flex-wrap: wrap;
-      }
-
       .findings {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
@@ -520,6 +510,11 @@ export class UmbrellaOverviewElement extends UmbLitElement {
         font-size: var(--uui-type-small-size);
       }
 
+      /* Room under what made the banner grow. */
+      .findings:last-child,
+      .notes-panel:last-child {
+        margin-bottom: var(--uui-size-space-2);
+      }
       .notes-panel {
         margin-top: var(--uui-size-space-4);
         padding: var(--uui-size-space-3) var(--uui-size-space-4);

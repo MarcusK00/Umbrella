@@ -8,6 +8,7 @@ import {
 } from "@umbraco-cms/mcp-server-sdk";
 import { installClientContext } from "../client-context.js";
 import type { LoadedModule, McpProductModule } from "../module-contract.js";
+import { currentTool } from "../tool-context.js";
 import { DuplicateToolNameError, offeredToolNames, registerModuleTools, type RegistrationContext } from "../tool-registrar.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -304,6 +305,16 @@ describe("registerModuleTools", () => {
   });
 
   // Review Focus 1 through the real registration path
+  it("lets the requests of a tool that can change something name it, and not those of a read-only one", async () => {
+    const seen = async () => { await sleep(1); return { content: [{ type: "text", text: String(currentTool()) }] }; };
+    const c = ctx();
+    const l = loaded("f", [tool("get-form", { handler: seen }), tool("create-form", { handler: seen, annotations: {} })]);
+    registerModuleTools(c, mod("forms"), l, noFilter(l));
+
+    expect((await c.calls.get("forms--get-form")!({}, {})).content[0].text).toBe("undefined");
+    expect((await c.calls.get("forms--create-form")!({}, {})).content[0].text).toBe("forms--create-form");
+  });
+
   it("binds each registered handler to its own product client under concurrency", async () => {
     const c = ctx();
     const f = loaded("forms-client", [tool("slow-list")]);

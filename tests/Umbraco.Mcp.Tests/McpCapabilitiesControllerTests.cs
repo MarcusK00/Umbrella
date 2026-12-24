@@ -40,8 +40,8 @@ public class McpCapabilitiesControllerTests
     private static IUser User(UserKind kind) =>
         new User(new GlobalSettings()) { Key = Guid.NewGuid(), Kind = kind };
 
-    private static McpCapabilitiesController Controller(IUser? currentUser, FakeConnectionStore store, StubService? service = null) =>
-        new(service ?? new StubService(Caps), new FakeBackOfficeSecurityAccessor(currentUser), store,
+    private static McpCapabilitiesController Controller(IUser? currentUser, FakeConnectionStore store, StubService? service = null, bool umbrellaAi = false) =>
+        new(service ?? new StubService(Caps), new FakeBackOfficeSecurityAccessor(currentUser), store, new FakeUmbrellaAiGate(umbrellaAi),
             NullLogger<McpCapabilitiesController>.Instance);
 
     [Test]
@@ -51,6 +51,15 @@ public class McpCapabilitiesControllerTests
 
         Assert.That(result, Is.InstanceOf<OkObjectResult>());
         Assert.That(((OkObjectResult)result).Value, Is.SameAs(Caps));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Capabilities_say_whether_umbrella_ai_is_allowed(bool allowed)
+    {
+        IActionResult result = Controller(User(UserKind.Api), new FakeConnectionStore(), umbrellaAi: allowed).GetCapabilities();
+
+        Assert.That(((McpCapabilities)((OkObjectResult)result).Value!).UmbrellaAi, Is.EqualTo(allowed));
     }
 
     [Test]

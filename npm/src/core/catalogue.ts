@@ -135,7 +135,7 @@ const defaultRequest = async (payload: CataloguePayload): Promise<RawResponse> =
     CAPTURE_RAW_HTTP_RESPONSE,
   )) as unknown as HttpResponse<unknown>;
 
-/** Sends the catalogue to the site. Never throws: a failure is returned for `get-mcp-health`. */
+/** Sends the catalogue to the site. Never throws: a failure is returned for `umbrella-health-check`. */
 export async function reportCatalogue(
   payload: CataloguePayload,
   request: (payload: CataloguePayload) => Promise<RawResponse> = defaultRequest,

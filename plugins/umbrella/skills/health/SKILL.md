@@ -5,7 +5,7 @@ description: Check Umbrella's connection to the Umbraco site and explain what th
 
 # Umbrella health
 
-Call the `get-mcp-health` tool of the `umbraco` MCP server from the Umbrella plugin, with no arguments. It only reads; it changes nothing on the site.
+Call the `umbrella-health-check` tool of the `umbraco` MCP server from the Umbrella plugin, with no arguments. It only reads; it changes nothing on the site.
 
 If the tool is not available, the MCP server did not start. Tell the user how to check their client:
 
