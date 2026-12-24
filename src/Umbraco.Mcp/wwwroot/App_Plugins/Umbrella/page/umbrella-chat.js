@@ -583,8 +583,9 @@ export class Chat {
   meet = (mode) => {
     this.met = true;
     always.set("met", true);
-    if (mode === "point") this.setMode("point");
-    else this.setOpen(false);
+    // Always, as a page opened from the backoffice starts in Edit.
+    this.setMode(mode);
+    if (mode === "browse") this.setOpen(false);
   };
 
   switchSide = () => {
