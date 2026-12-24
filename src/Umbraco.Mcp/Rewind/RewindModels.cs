@@ -2,10 +2,10 @@ namespace Umbraco.Mcp.Rewind;
 
 /// <summary>
 /// The kinds of item Rewind records. <see cref="Tool"/> is anything a product's tool changed that the CMS's notifications
-/// don't tell about, and <see cref="Mark"/> a wish from the page that the AI finished; neither can be undone. The numbers are
+/// don't tell about, and <see cref="Ask"/> a request from the page that the AI finished; neither can be undone. The numbers are
 /// stored, so existing ones must not change: add new kinds last.
 /// </summary>
-public enum RewindItemType { Document, Element, Media, DocumentType, MediaType, DataType, Template, DictionaryItem, ElementFolder, Tool, Mark }
+public enum RewindItemType { Document, Element, Media, DocumentType, MediaType, DataType, Template, DictionaryItem, ElementFolder, Tool, Ask }
 
 /// <summary>
 /// What happened to an item. One change can do several of these, for example save and publish. The numbers are stored, so
@@ -50,7 +50,7 @@ public sealed record RewindSession(
 /// restores from, null when there is nothing to restore, when it was <paramref name="TooLarge"/> to keep or when the item
 /// is gone for good. <paramref name="Fingerprint"/> is the item as the session left it, and
 /// <paramref name="EditedInBetweenBy"/> names who else edited it between two of the session's changes. <paramref name="Detail"/> is a
-/// <see cref="RewindToolDetail"/> or a <see cref="RewindMarkDetail"/> for those kinds. Times are UTC.
+/// <see cref="RewindToolDetail"/> or a <see cref="RewindAskDetail"/> for those kinds. Times are UTC.
 /// </summary>
 public sealed record RewindChange(
     Guid Id,

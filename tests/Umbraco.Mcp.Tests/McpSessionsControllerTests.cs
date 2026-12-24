@@ -820,12 +820,12 @@ public class McpSessionsControllerTests
     }
 
     [Test]
-    public async Task A_tool_change_says_the_product_and_the_tools_and_a_mark_the_page_and_the_answer()
+    public async Task A_tool_change_says_the_product_and_the_tools_and_a_request_the_page_and_the_answer()
     {
         RewindChange tool = Change(RewindItemType.Tool) with { Detail = new RewindToolDetail("forms", ["create-form", "move-form"]).ToJson() };
         RewindChange gone = Change(RewindItemType.Tool) with { Detail = new RewindToolDetail("shop", ["x"]).ToJson() };
-        RewindChange mark = Change(RewindItemType.Mark) with { Detail = new RewindMarkDetail("/about", "Made it bold").ToJson() };
-        _undo.Statuses = new[] { tool, gone, mark }
+        RewindChange ask = Change(RewindItemType.Ask) with { Detail = new RewindAskDetail("/about", "Made it bold").ToJson() };
+        _undo.Statuses = new[] { tool, gone, ask }
             .Select(change => new RewindStatus(change, RewindBlock.NotSupported, null, RewindLive.None)).ToList();
 
         var details = (McpSessionDetails)((OkObjectResult)await Controller().GetSession(_session)).Value!;
@@ -833,6 +833,6 @@ public class McpSessionsControllerTests
         Assert.That((details.Changes[0].ItemType, details.Changes[0].Product), Is.EqualTo(("tool", "Umbraco Forms")));
         Assert.That(details.Changes[0].Tools, Is.EqualTo(new[] { "create-form", "move-form" }));
         Assert.That(details.Changes[1].Product, Is.EqualTo("shop"));
-        Assert.That((details.Changes[2].ItemType, details.Changes[2].Page, details.Changes[2].Answer), Is.EqualTo(("mark", "/about", "Made it bold")));
+        Assert.That((details.Changes[2].ItemType, details.Changes[2].Page, details.Changes[2].Answer), Is.EqualTo(("ask", "/about", "Made it bold")));
     }
 }

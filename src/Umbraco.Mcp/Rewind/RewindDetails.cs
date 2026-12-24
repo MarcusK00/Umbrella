@@ -23,14 +23,14 @@ public sealed record RewindToolDetail(string Product, IReadOnlyList<string> Tool
 }
 
 /// <summary>
-/// What a <see cref="RewindItemType.Mark"/> entry adds to a change: the page that was marked, and what the AI says it did.
+/// What a <see cref="RewindItemType.Ask"/> entry adds to a change: the page it was sent from, and what the AI says it did.
 /// The site can't check the answer, as the AI may have edited files.
 /// </summary>
-public sealed record RewindMarkDetail(string? Page, string Answer)
+public sealed record RewindAskDetail(string? Page, string Answer)
 {
     public string ToJson() => JsonSerializer.Serialize(this);
 
-    public static RewindMarkDetail? FromJson(string? json) => RewindDetails.Read<RewindMarkDetail>(json);
+    public static RewindAskDetail? FromJson(string? json) => RewindDetails.Read<RewindAskDetail>(json);
 }
 
 internal static class RewindDetails

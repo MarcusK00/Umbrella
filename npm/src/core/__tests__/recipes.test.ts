@@ -18,14 +18,14 @@ it("returns only recipes whose referenced tools are registered, including for di
   try {
     expect((await client.listTools()).tools[0].annotations?.readOnlyHint).toBe(true);
     const list = await client.callTool({ name: "get-recipe" });
-    expect(list.content).toEqual([{ type: "text", text: expect.stringContaining("handle-a-mark") }]);
+    expect(list.content).toEqual([{ type: "text", text: expect.stringContaining("handle-a-request") }]);
     expect(JSON.stringify(list.content)).not.toContain("form-on-a-page");
-    const recipe = await client.callTool({ name: "get-recipe", arguments: { name: "handle-a-mark" } });
+    const recipe = await client.callTool({ name: "get-recipe", arguments: { name: "handle-a-request" } });
     expect(JSON.stringify(recipe.content)).toContain("owner document key");
     const unavailable = await client.callTool({ name: "get-recipe", arguments: { name: "form-on-a-page" } });
     expect(unavailable.isError).toBe(true);
     const mixed = await client.callTool({
-      name: "get-recipe", arguments: { name: "handle-a-mark", also: ["form-on-a-page"] },
+      name: "get-recipe", arguments: { name: "handle-a-request", also: ["form-on-a-page"] },
     });
     expect(mixed.isError).toBe(true);
     expect(JSON.stringify(mixed.content)).not.toContain("forms--create-simple-form");
@@ -45,13 +45,13 @@ it("has 5 distinct recipes with at least one tool prerequisite each", () => {
 
 it("orders combined work, adds the related steps and drops duplicates", () => {
   const available = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-  expect(recipePlan(["approve-before-publish", "form-on-a-page", "handle-a-mark", "form-on-a-page"], available))
-    .toEqual(["understand-site", "handle-a-mark", "form-on-a-page", "approve-before-publish"]);
+  expect(recipePlan(["approve-before-publish", "form-on-a-page", "handle-a-request", "form-on-a-page"], available))
+    .toEqual(["understand-site", "handle-a-request", "form-on-a-page", "approve-before-publish"]);
   available.delete("understand-site");
-  expect(recipePlan(["handle-a-mark"], available)).toEqual(["handle-a-mark"]);
+  expect(recipePlan(["handle-a-request"], available)).toEqual(["handle-a-request"]);
 });
 
-it("prepares Marking on demand with permitted metadata only", async () => {
+it("prepares Point & ask on demand with permitted metadata only", async () => {
   const calls: string[] = [];
   const id = "b871f83c-2395-4894-be0f-5422c1a71e48";
   const root = { id, documentType: { id }, isTrashed: false };
@@ -82,10 +82,10 @@ it("prepares Marking on demand with permitted metadata only", async () => {
   try {
     await client.callTool({ name: "get-recipe" });
     expect(calls).toEqual([]);
-    const result = await client.callTool({ name: "get-recipe", arguments: { name: "handle-a-mark", also: ["understand-site"] } });
+    const result = await client.callTool({ name: "get-recipe", arguments: { name: "handle-a-request", also: ["understand-site"] } });
     expect(calls).toEqual(["roots", "page", "types"]);
     const content = JSON.stringify(result.content);
-    expect(content.indexOf("Understand this site")).toBeLessThan(content.indexOf("Handle a visual mark"));
+    expect(content.indexOf("Understand this site")).toBeLessThan(content.indexOf("Handle a Point & ask request"));
     expect(content).toContain("Quote");
     expect(content).toContain("Umbraco.BlockList");
     expect(content).not.toContain("private text");

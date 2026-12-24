@@ -27,8 +27,8 @@ export interface ProductCapability {
 
 export interface CapabilitiesPayload {
   addonVersion: string;
-  /** The site allows marking. Missing or null on older add-ons means it doesn't. */
-  marking?: boolean | null;
+  /** The site allows Point & ask. Missing or null on older add-ons means it doesn't. */
+  pointAndAsk?: boolean | null;
   products: ProductCapability[];
 }
 
@@ -65,7 +65,7 @@ const isProduct = (p: unknown): p is ProductCapability => {
 const isPayload = (d: unknown): d is CapabilitiesPayload => {
   if (typeof d !== "object" || d === null) return false;
   const o = d as Record<string, unknown>;
-  return (o.marking === undefined || o.marking === null || typeof o.marking === "boolean") &&
+  return (o.pointAndAsk === undefined || o.pointAndAsk === null || typeof o.pointAndAsk === "boolean") &&
     typeof o.addonVersion === "string" && Array.isArray(o.products) && o.products.every(isProduct);
 };
 

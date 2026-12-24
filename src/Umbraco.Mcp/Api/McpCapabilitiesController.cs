@@ -11,7 +11,7 @@ using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Mcp.ApiUser;
 using Umbraco.Mcp.Capabilities;
 using Umbraco.Mcp.Connections;
-using Umbraco.Mcp.Marking;
+using Umbraco.Mcp.PointAndAsk;
 
 namespace Umbraco.Mcp.Api;
 
@@ -23,7 +23,7 @@ public sealed class McpCapabilitiesController(
     IMcpCapabilitiesService capabilities,
     IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
     IMcpConnectionStore connections,
-    IMarkingGate marking,
+    IPointAndAskGate pointAndAsk,
     ILogger<McpCapabilitiesController> logger) : ManagementApiControllerBase
 {
     [HttpGet("capabilities")]
@@ -39,7 +39,7 @@ public sealed class McpCapabilitiesController(
             McpCapabilities caps = capabilities.GetCapabilitiesForMcpServer(
                 apiUser?.Key,
                 apiUser is null ? null : ConnectedMcpApiUserProvider.ToSectionNames(apiUser.AllowedSections));
-            return Ok(marking.IsAllowed ? caps with { Marking = true } : caps);
+            return Ok(pointAndAsk.IsAllowed ? caps with { PointAndAsk = true } : caps);
         }
         catch (Exception ex)
         {

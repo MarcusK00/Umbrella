@@ -61,7 +61,7 @@ const sessionRange = (s) => rangeText(formatDate(s.firstChange), formatDate(s.la
 /** The icon on the timeline: undone and blocked say so, else what was done. */
 function changeIcon(change) {
   if (isUndone(change)) return "icon-undo";
-  if (change.itemType === "mark") return "icon-chat";
+  if (change.itemType === "ask") return "icon-chat";
   if (change.error || (change.block !== "none" && !isListedOnly(change))) return "icon-alert";
   if (change.what.includes("created")) return "icon-add";
   if (change.what.includes("trashed") || change.what.includes("deleted")) return "icon-trash";

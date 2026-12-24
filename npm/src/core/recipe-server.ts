@@ -3,13 +3,13 @@ import type { TextContent } from "@modelcontextprotocol/sdk/types.js";
 
 type Preparation = () => Promise<TextContent[]>;
 
-// Marking is optional. Hook its public, empty-input tool at registration so neither
+// Point & ask is optional. Hook its public, empty-input tool at registration so neither
 // ordinary MCP startup nor other tools trigger CMS reads.
 export class RecipeServer extends McpServer {
-  prepareMarking?: Preparation;
+  preparePointAndAsk?: Preparation;
 
   override registerTool: McpServer["registerTool"] = (name, config, handler) => {
-    if (name !== "wait-for-mark") return super.registerTool(name, config, handler);
+    if (name !== "wait-for-request") return super.registerTool(name, config, handler);
     const wait = this.firstWait(handler as ToolCallback<{}>);
     return super.registerTool(name, {
       ...config,
@@ -21,10 +21,10 @@ export class RecipeServer extends McpServer {
     let pending: Promise<TextContent[]> | undefined;
     let delivered = false;
     return async (args, extra) => {
-      if (delivered || !this.prepareMarking) return wait(args, extra);
-      // Start before polling, even for an already queued mark. A successful empty
+      if (delivered || !this.preparePointAndAsk) return wait(args, extra);
+      // Start before polling, even for an already queued request. A successful empty
       // poll can give the client context before the user has submitted anything.
-      pending ??= boundedPreparation(this.prepareMarking);
+      pending ??= boundedPreparation(this.preparePointAndAsk);
       const [result, context] = await Promise.all([wait(args, extra), pending]);
       if (delivered || result.isError || extra.signal.aborted) return result;
       delivered = true;

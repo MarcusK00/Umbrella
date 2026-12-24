@@ -93,8 +93,8 @@ export interface HealthReport {
 export function buildHealthReport(state: HealthState): HealthReport {
   const caps = state.capabilities;
   const notes: string[] = [];
-  if (caps.kind === "ok" && caps.payload.marking === true) {
-    notes.push('Marking is on for this site. To listen, ask: "Wait for my marks."');
+  if (caps.kind === "ok" && caps.payload.pointAndAsk === true) {
+    notes.push('Point & ask is on for this site. To listen, ask: "Wait for my requests."');
   }
   const detected = caps.kind === "ok" ? caps.payload.products : [];
 

@@ -6,12 +6,12 @@ import { registerRecipeTool } from "../recipes.js";
 
 const text = (value: string) => ({ type: "text" as const, text: value });
 
-async function withMarker(
+async function withAsker(
   server: RecipeServer,
   run: (client: Client) => Promise<void>,
-  poll = () => ({ content: [text("Mark 1")] }),
+  poll = () => ({ content: [text("Request 1")] }),
 ) {
-  server.registerTool("wait-for-mark", { inputSchema: {} }, poll);
+  server.registerTool("wait-for-request", { inputSchema: {} }, poll);
   const [left, right] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0" });
   await server.connect(right);
@@ -24,52 +24,52 @@ async function withMarker(
   }
 }
 
-const wait = (client: Client) => client.callTool({ name: "wait-for-mark", arguments: {} });
+const wait = (client: Client) => client.callTool({ name: "wait-for-request", arguments: {} });
 
 it("starts the scoped reads before polling and prepends guidance once without any recipe call", async () => {
   const calls: string[] = [];
   const server = new RecipeServer({ name: "test", version: "0" });
-  server.prepareMarking = registerRecipeTool(server, new Map([
+  server.preparePointAndAsk = registerRecipeTool(server, new Map([
     ["cms--get-document-by-id", "cms"], ["cms--get-language", "cms"],
   ]), new Map([["cms--get-language", () => {
     calls.push("languages");
     return { structuredContent: { items: [{ isoCode: "da-DK" }] } };
   }]]));
-  await withMarker(server, async (client) => {
+  await withAsker(server, async (client) => {
     await client.listTools();
     expect(calls).toEqual([]);
     const first = await wait(client);
-    expect(JSON.stringify(first.content)).toMatch(/da-DK.*Handle a visual mark.*Mark 1/);
+    expect(JSON.stringify(first.content)).toMatch(/da-DK.*Handle a Point & ask request.*Request 1/);
     expect(JSON.stringify(first.content)).not.toContain("form-on-a-page");
-    expect((await wait(client)).content).toEqual([text("Mark 1")]);
+    expect((await wait(client)).content).toEqual([text("Request 1")]);
     expect(calls).toEqual(["languages", "poll", "poll"]);
   }, () => {
     calls.push("poll");
-    return { content: [text("Mark 1")] };
+    return { content: [text("Request 1")] };
   });
 });
 
 it("retains preparation across a failed wait and shares it between simultaneous retries", async () => {
   const server = new RecipeServer({ name: "test", version: "0" });
   const prepare = jest.fn(async () => [text("Sample")]);
-  server.prepareMarking = prepare;
+  server.preparePointAndAsk = prepare;
   let polls = 0;
-  await withMarker(server, async (client) => {
+  await withAsker(server, async (client) => {
     expect((await wait(client)).content).toEqual([text("Unavailable")]);
     const results = await Promise.all([wait(client), wait(client)]);
     expect(results.map((result) => result.content)).toEqual(expect.arrayContaining([
-      [text("Sample"), text("Mark")], [text("Mark")],
+      [text("Sample"), text("Request")], [text("Request")],
     ]));
     expect(prepare).toHaveBeenCalledTimes(1);
-  }, () => ++polls === 1 ? { isError: true, content: [text("Unavailable")] } : { content: [text("Mark")] });
+  }, () => ++polls === 1 ? { isError: true, content: [text("Unavailable")] } : { content: [text("Request")] });
 });
 
-it("delivers the mark when preparation fails, times out or is unavailable", async () => {
+it("delivers the request when preparation fails, times out or is unavailable", async () => {
   for (const prepare of [undefined, async () => { throw Error("failed"); }, () => new Promise<never>(() => {})]) {
     const server = new RecipeServer({ name: "test", version: "0" });
-    server.prepareMarking = prepare;
-    await withMarker(server, async (client) => {
-      expect((await wait(client)).content).toEqual([text("Mark 1")]);
+    server.preparePointAndAsk = prepare;
+    await withAsker(server, async (client) => {
+      expect((await wait(client)).content).toEqual([text("Request 1")]);
     });
   }
 });

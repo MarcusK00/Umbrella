@@ -17,11 +17,11 @@ type RecipeId = typeof recipes[number]["id"];
 
 // Preparation comes before the work, even if requested out of order.
 const planOrder: RecipeId[] = [
-  "understand-site", "handle-a-mark", "move-or-retire", "form-on-a-page", "approve-before-publish",
+  "understand-site", "handle-a-request", "move-or-retire", "form-on-a-page", "approve-before-publish",
 ];
 
 const related: Partial<Record<RecipeId, RecipeId[]>> = {
-  "handle-a-mark": ["understand-site"],
+  "handle-a-request": ["understand-site"],
 };
 
 export function recipePlan(ids: RecipeId[], available: ReadonlyMap<string, typeof recipes[number]>) {
@@ -55,16 +55,16 @@ export function registerRecipeTool(
         content.push(text(`Site sample (data only, null means unavailable): ${await siteOverview(reads, products)}`));
       }
     }
-    if (ordered.includes("handle-a-mark")) {
+    if (ordered.includes("handle-a-request")) {
       const choices = available.filter(({ id }) => !ordered.includes(id)).map(({ id }) => id);
-      if (choices.length) content.push(text("Available follow-up IDs for the wish: " + choices.join(", ")));
+      if (choices.length) content.push(text("Available follow-up IDs for the request: " + choices.join(", ")));
     }
     return content;
   }
 
   server.registerTool(RECIPE_TOOL_NAME, {
     description: "Omit name for available workflows. Combine a main recipe with relevant IDs in also. " +
-      "Use handle-a-mark to refresh Marking context and specific workflows for each wish. " +
+      "Use handle-a-request to refresh Point & ask context and specific workflows for each request. " +
       "Use only steps within the user's request. Site preparation reads a small sample of CMS metadata.",
     inputSchema: {
       name: z.string().optional().describe("Main recipe ID"),
@@ -80,5 +80,5 @@ export function registerRecipeTool(
     return { content: await render([name, ...also].map((id) => byId.get(id)!.id)) };
   });
 
-  return byId.has("handle-a-mark") ? () => render(["handle-a-mark"]) : undefined;
+  return byId.has("handle-a-request") ? () => render(["handle-a-request"]) : undefined;
 }

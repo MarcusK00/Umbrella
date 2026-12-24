@@ -69,7 +69,7 @@ public sealed record McpSessionDetails(
 /// null when it wasn't written since. <paramref name="Live"/> lists what undoing does to the live site. It never holds the
 /// item's content: <paramref name="StateHash"/> is only a hash of it, to send back with a forced undo, and is only given
 /// to somebody who may read the item. A "tool" change has the <paramref name="Product"/>'s name and the
-/// <paramref name="Tools"/> that made it; a "mark" has the <paramref name="Page"/> that was marked and the AI's own
+/// <paramref name="Tools"/> that made it; an "ask" has the <paramref name="Page"/> it was sent from and the AI's own
 /// <paramref name="Answer"/>, which the site can't check.
 /// </summary>
 public sealed record McpSessionChange(
@@ -102,7 +102,7 @@ public sealed record McpSessionChange(
     {
         RewindChange change = status.Change;
         RewindToolDetail? tool = change.ItemType == RewindItemType.Tool ? RewindToolDetail.FromJson(change.Detail) : null;
-        RewindMarkDetail? mark = change.ItemType == RewindItemType.Mark ? RewindMarkDetail.FromJson(change.Detail) : null;
+        RewindAskDetail? ask = change.ItemType == RewindItemType.Ask ? RewindAskDetail.FromJson(change.Detail) : null;
 
         return new McpSessionChange(
             change.Id,
@@ -124,8 +124,8 @@ public sealed record McpSessionChange(
             McpSessionText.IsSessionUser(status.LaterByUserId, sessionUser),
             tool is null ? null : productName(tool.Product) ?? tool.Product,
             tool?.Tools,
-            mark?.Page,
-            mark?.Answer);
+            ask?.Page,
+            ask?.Answer);
     }
 }
 

@@ -1,20 +1,20 @@
 /** The chat's panel, the round button it folds into, and the welcome. */
 import { html, nothing } from "./lit-html.js";
-import { icon, umbrella } from "./umbrella-mark-icons.js";
+import { icon, umbrella } from "./umbrella-ask-icons.js";
 
-const COMMAND = "Wait for my marks";
+const COMMAND = "Wait for my requests";
 const SHOWN = 20;
-const CONNECT = "Connect to Point & Ask, code";
+const CONNECT = "Connect to Point & ask, code";
 const COLOURS = [["#3544b1", "Blue"], ["#c2255c", "Pink"], ["#0b7285", "Teal"], ["#a34700", "Orange"], ["#5f3dc4", "Purple"]];
 
 export function chatView(chat) {
   const { look, mode, open, card, unread, ready, met } = chat;
-  const marking = mode === "mark" && ready;
+  const pointing = mode === "point" && ready;
   if (!open || card) {
     return html`
-      <button class="bubble ${look.side} ${marking ? "marking" : ""}" title="Change this page with your AI tool"
+      <button class="bubble ${look.side} ${pointing ? "pointing" : ""}" title="Change this page with your AI tool"
         ?hidden=${!!card} @click=${() => chat.setOpen(true)}>
-        ${umbrella}<span>${marking ? "Marking" : "Change this page"}</span>
+        ${umbrella}<span>${pointing ? "Pointing" : "Change this page"}</span>
         ${unread ? html`<i aria-label="${unread} new">${unread}</i>` : nothing}
       </button>`;
   }
@@ -27,10 +27,10 @@ export function chatView(chat) {
         <button class="icon" data-first aria-label="Fold the chat away" title="Fold away" @click=${() => chat.setOpen(false)}>${icon("down")}</button>
       </header>
       ${chat.problem ? problemView(chat) : !ready ? notLinkedView(chat) : !met ? helloView(chat) : [
-        switchView(chat, marking),
+        switchView(chat, pointing),
         chat.prefs ? prefsView(chat) : nothing,
         connectedView(chat),
-        logView(chat, marking),
+        logView(chat, pointing),
         sayView(chat),
       ]}
     </section>`;
@@ -54,7 +54,7 @@ const problemView = ({ problem }) => html`
 /** Shows the idea without words, for somebody who has never heard of it. */
 const demo = html`
   <div class="demo" aria-hidden="true">
-    <i class="line1"></i><i class="line2"></i><i class="button"></i><span class="wish">Make it red</span>
+    <i class="line1"></i><i class="line2"></i><i class="button"></i><span class="request">Make it red</span>
     <svg class="mouse" viewBox="0 0 24 24"><path d="M5 3l6 17 2.5-6.500L20 11z"></path></svg>
   </div>`;
 
@@ -98,27 +98,27 @@ const helloView = (chat) => html`
     <b>Point at anything. Say what you want.</b>
     <p>Your AI tool changes the page while you watch. Visitors don't see this chat, and content is saved as a draft.</p>
     <div class="row">
-      <button class="btn main" @click=${() => chat.meet("mark")}>Try it on this page</button>
+      <button class="btn main" @click=${() => chat.meet("point")}>Try it on this page</button>
       <button class="btn" @click=${() => chat.meet("browse")}>Not now</button>
     </div>
   </div>`;
 
-const switchView = (chat, marking) => html`
-  <div class="switch ${marking ? "marking" : ""}" role="group" aria-label="What a click on the page does">
-    <button aria-pressed=${!marking} @click=${() => chat.setMode("browse")}>${icon("hand")}Look around</button>
-    <button aria-pressed=${marking} @click=${(e) => chat.setMode("mark", e.detail === 0)}>${icon("pin")}Mark</button>
+const switchView = (chat, pointing) => html`
+  <div class="switch ${pointing ? "pointing" : ""}" role="group" aria-label="What a click on the page does">
+    <button aria-pressed=${!pointing} @click=${() => chat.setMode("browse")}>${icon("hand")}Look around</button>
+    <button aria-pressed=${pointing} @click=${(e) => chat.setMode("point", e.detail === 0)}>${icon("pin")}Point</button>
   </div>`;
 
-function logView(chat, marking) {
-  const { marks, site } = chat;
+function logView(chat, pointing) {
+  const { asks, site } = chat;
   return html`
-    <div class="body" role="group" aria-label="Your wishes">
-      ${marks.length ? marks.slice(-SHOWN).map((mark) => markView(chat, mark)) : marking
+    <div class="body" role="group" aria-label="Your requests">
+      ${asks.length ? asks.slice(-SHOWN).map((ask) => askView(chat, ask)) : pointing
         ? html`<p><b>Click what you want to change.</b></p>
           <p class="muted">Or click the line between two sections to add something. <span class="keys">Drag for an area, hold
             Shift for several places, and hold Alt to use the page for a moment. With the keyboard: arrows, then Enter.</span></p>`
         : html`<p><b>The site works as normal.</b></p>
-          <p class="muted">Switch to Mark when you want to change something. You see your drafts too, not only what is live.</p>`}
+          <p class="muted">Switch to Point when you want to change something. You see your drafts too, not only what is live.</p>`}
       ${site.listening || chat.settling ? nothing : html`
         <div class="listen">Your AI tool isn't listening. Tell it this, once:
           <span class="row"><code>${COMMAND}</code>
@@ -138,23 +138,23 @@ async function copy(button, text) {
   setTimeout(() => { button.textContent = "Copy"; }, 2000);
 }
 
-function markView(chat, mark) {
-  const place = mark.places[0];
+function askView(chat, ask) {
+  const place = ask.places[0];
   const elsewhere = place && place.pageUrl !== chat.here;
-  const question = chat.isOpenQuestion(mark);
+  const question = chat.isOpenQuestion(ask);
   return html`
-    <p class="me"><small>${whereOf(mark)}${elsewhere ? html` on <a href=${place.pageUrl}>${place.pageUrl}</a>` : nothing}</small>${mark.wish}</p>
-    <div class="ai ${mark.status}">
-      <p>${answerOf(chat, mark)}</p>
-      ${question ? html`<button class="link" @click=${() => chat.answer(mark)}>Answer</button>` : nothing}
-      ${mark.status === "waiting" ? html`<button class="link" @click=${() => chat.act(mark, "DELETE", `marks/${mark.id}`)}>Cancel</button>` : nothing}
-      ${mark.status === "failed" || mark.status === "noAnswer" ? html`
-        <button class="link" @click=${() => chat.act(mark, "POST", `marks/${mark.id}/again`)}>Send again</button>
-        <button class="link" @click=${() => chat.act(mark, "DELETE", `marks/${mark.id}`)}>Remove</button>` : nothing}
+    <p class="me"><small>${whereOf(ask)}${elsewhere ? html` on <a href=${place.pageUrl}>${place.pageUrl}</a>` : nothing}</small>${ask.text}</p>
+    <div class="ai ${ask.status}">
+      <p>${answerOf(chat, ask)}</p>
+      ${question ? html`<button class="link" @click=${() => chat.answer(ask)}>Answer</button>` : nothing}
+      ${ask.status === "waiting" ? html`<button class="link" @click=${() => chat.act(ask, "DELETE", `point-and-ask/requests/${ask.id}`)}>Cancel</button>` : nothing}
+      ${ask.status === "failed" || ask.status === "noAnswer" ? html`
+        <button class="link" @click=${() => chat.act(ask, "POST", `point-and-ask/requests/${ask.id}/again`)}>Send again</button>
+        <button class="link" @click=${() => chat.act(ask, "DELETE", `point-and-ask/requests/${ask.id}`)}>Remove</button>` : nothing}
     </div>`;
 }
 
-const whereOf = (mark) => mark.places.map((p) => (p.kind === "page" ? "Whole page" : p.title)).join(" + ") || "Your answer";
+const whereOf = (ask) => ask.places.map((p) => (p.kind === "page" ? "Whole page" : p.title)).join(" + ") || "Your answer";
 
 function answerOf({ site }, { status, message, options }) {
   switch (status) {
@@ -171,10 +171,10 @@ function sayView(chat) {
   const submit = async (e) => {
     e.preventDefault();
     const input = e.target.querySelector("input");
-    const wish = input.value;
-    if (!wish.trim() || input.readOnly) return;
+    const text = input.value;
+    if (!text.trim() || input.readOnly) return;
     input.readOnly = true;
-    if (await chat.askPage(wish)) input.value = "";
+    if (await chat.askPage(text)) input.value = "";
     input.readOnly = false;
   };
   return html`

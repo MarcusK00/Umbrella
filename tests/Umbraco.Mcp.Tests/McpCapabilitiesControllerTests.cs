@@ -40,8 +40,8 @@ public class McpCapabilitiesControllerTests
     private static IUser User(UserKind kind) =>
         new User(new GlobalSettings()) { Key = Guid.NewGuid(), Kind = kind };
 
-    private static McpCapabilitiesController Controller(IUser? currentUser, FakeConnectionStore store, StubService? service = null, bool marking = false) =>
-        new(service ?? new StubService(Caps), new FakeBackOfficeSecurityAccessor(currentUser), store, new FakeMarkingGate(marking),
+    private static McpCapabilitiesController Controller(IUser? currentUser, FakeConnectionStore store, StubService? service = null, bool pointAndAsk = false) =>
+        new(service ?? new StubService(Caps), new FakeBackOfficeSecurityAccessor(currentUser), store, new FakePointAndAskGate(pointAndAsk),
             NullLogger<McpCapabilitiesController>.Instance);
 
     [Test]
@@ -55,11 +55,11 @@ public class McpCapabilitiesControllerTests
 
     [TestCase(true)]
     [TestCase(false)]
-    public void Capabilities_say_whether_marking_is_allowed(bool allowed)
+    public void Capabilities_say_whether_point_and_ask_is_allowed(bool allowed)
     {
-        IActionResult result = Controller(User(UserKind.Api), new FakeConnectionStore(), marking: allowed).GetCapabilities();
+        IActionResult result = Controller(User(UserKind.Api), new FakeConnectionStore(), pointAndAsk: allowed).GetCapabilities();
 
-        Assert.That(((McpCapabilities)((OkObjectResult)result).Value!).Marking, Is.EqualTo(allowed));
+        Assert.That(((McpCapabilities)((OkObjectResult)result).Value!).PointAndAsk, Is.EqualTo(allowed));
     }
 
     [Test]

@@ -1,5 +1,5 @@
 import { CAPTURE_RAW_HTTP_RESPONSE, UmbracoManagementClient, setCustomTransport, type CustomTransport } from "@umbraco-cms/mcp-server-sdk";
-import { MARKS_PATH, defaultMarkRequest } from "../marking.js";
+import { POINT_AND_ASK_PATH, defaultAskRequest } from "../point-and-ask.js";
 import { CLIENT_HEADER, SESSION_HEADER, TOOL_HEADER, cleanClientName, withSessionHeaders } from "../session-headers.js";
 import { bindTool } from "../tool-context.js";
 
@@ -116,21 +116,21 @@ describe("the tool header", () => {
   });
 });
 
-it("keeps mark polling, CMS work and the answer in one client session", async () => {
+it("keeps request polling, CMS work and the answer in one client session", async () => {
   const { calls, send } = recorder();
   setCustomTransport(withSessionHeaders(send, SESSION, () => "Editor"));
   try {
-    await defaultMarkRequest("GET", "/next");
+    await defaultAskRequest("GET", "/requests/next");
     await UmbracoManagementClient({ url: "/umbraco/management/api/v1/document/123", method: "GET" });
-    await defaultMarkRequest("POST", "/abc/answer", { status: "done", message: "Updated" });
+    await defaultAskRequest("POST", "/requests/abc/answer", { status: "done", message: "Updated" });
   } finally {
     setCustomTransport(null);
   }
 
   expect(calls.map(({ config }) => config.url)).toEqual([
-    `${MARKS_PATH}/next`,
+    `${POINT_AND_ASK_PATH}/requests/next`,
     "/umbraco/management/api/v1/document/123",
-    `${MARKS_PATH}/abc/answer`,
+    `${POINT_AND_ASK_PATH}/requests/abc/answer`,
   ]);
   for (const { config } of calls) {
     expect(config.headers).toMatchObject({ [SESSION_HEADER]: SESSION, [CLIENT_HEADER]: "Editor" });

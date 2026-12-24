@@ -3,14 +3,14 @@
  * the page, in a closed shadow root, so the site's styles don't reach it and its styles don't reach the site.
  */
 import { html, render } from "./lit-html.js";
-import { MAX_PLACES, cardView, nextStep, readPicture, restorePicture, takesMore } from "./umbrella-mark-card.js";
+import { MAX_PLACES, cardView, nextStep, readPicture, restorePicture, takesMore } from "./umbrella-ask-card.js";
 import { chatView, extraRightsText, noticeView } from "./umbrella-chat-view.js";
-import { overlayView, placeCard, placeOverlay } from "./umbrella-mark-overlay.js";
-import { MarkPage, labelOfTarget } from "./umbrella-mark-page.js";
-import { pageOf, placeFor, rectOf } from "./umbrella-mark-logic.js";
-import { PageRefresh, softly, typedOnPage } from "./umbrella-mark-refresh.js";
-import { always, thisTab } from "./umbrella-mark-store.js";
-import { call } from "./umbrella-mark-server.js";
+import { overlayView, placeCard, placeOverlay } from "./umbrella-ask-overlay.js";
+import { AskPage, labelOfTarget } from "./umbrella-ask-page.js";
+import { pageOf, placeFor, rectOf } from "./umbrella-ask-logic.js";
+import { PageRefresh, softly, typedOnPage } from "./umbrella-ask-refresh.js";
+import { always, thisTab } from "./umbrella-ask-store.js";
+import { call } from "./umbrella-ask-server.js";
 import style from "./umbrella-chat-style.js";
 
 /** Somebody or something still has to act on these. */
@@ -20,7 +20,7 @@ const ANSWERS = ["done", "failed", "noAnswer", "question", "options"];
 const LOOK = { colour: "#3544b1", side: "right", move: true };
 
 export class Chat {
-  /** From the site: `{ state, listening, marks, shortcuts, ownShortcuts, connection, code }`. Null until the first answer. */
+  /** From the site: `{ state, listening, asks, shortcuts, ownShortcuts, connection, code }`. Null until the first answer. */
   site = null;
   /** Why the site doesn't answer, or null. */
   problem = null;
@@ -49,7 +49,7 @@ export class Chat {
   #checking = null;
   #pins = new Map();
   #refresh = new PageRefresh();
-  /** The last status of each mark, to see what is new. It lasts for as long as the tab, across pages. */
+  /** The last status of each request, to see what is new. It lasts for as long as the tab, across pages. */
   #seen = thisTab.get("seen", {});
   #anchors = thisTab.get("anchors", {});
 
@@ -69,7 +69,7 @@ export class Chat {
     this.mode = thisTab.get("mode", "browse");
     this.here = location.pathname;
     this.pageInfo = pageOf(document);
-    this.page = new MarkPage(this.host, { pick: this.pick, aim: this.#aimed, key: this.#key });
+    this.page = new AskPage(this.host, { pick: this.pick, aim: this.#aimed, key: this.#key });
   }
 
   async start() {
@@ -109,7 +109,7 @@ export class Chat {
     return this.code !== null && Date.now() < this.code.until;
   }
 
-  /** Until the first wish, the chat says what the person is connected to. */
+  /** Until the first request, the chat says what the person is connected to. */
   get justConnected() {
     return this.ready && this.#connectedAt > 0;
   }
@@ -119,21 +119,21 @@ export class Chat {
     return this.justConnected && !this.site?.listening && Date.now() - this.#connectedAt < 60_000;
   }
 
-  get marks() {
-    return this.site?.marks ?? [];
+  get asks() {
+    return this.site?.asks ?? [];
   }
 
   get shortcuts() {
     return this.site ? [...this.site.ownShortcuts, ...this.site.shortcuts] : [];
   }
 
-  /** Whether a question still waits for an answer: it has none once another mark replies to it. */
-  isOpenQuestion = (mark) => mark.status === "question" && !this.marks.some((m) => m.replyTo === mark.id);
+  /** Whether a question still waits for an answer: it has none once another request replies to it. */
+  isOpenQuestion = (ask) => ask.status === "question" && !this.asks.some((m) => m.replyTo === ask.id);
 
   /** Asks the site how things stand, and goes on asking for as long as something can change. */
   ask() {
     clearTimeout(this.#timer);
-    this.#asking ??= call("GET", "marks")
+    this.#asking ??= call("GET", "point-and-ask/requests")
       .then((site) => {
         this.problem = null;
         this.#wait = 1000;
@@ -147,7 +147,7 @@ export class Chat {
       .finally(() => {
         this.#asking = null;
         const again = this.problem ? this.problem.status !== 401
-          : this.ready ? this.mode === "mark" || this.settling || this.marks.some((m) => OPEN.includes(m.status))
+          : this.ready ? this.mode === "point" || this.settling || this.asks.some((m) => OPEN.includes(m.status))
           : this.open && this.codeValid;
         if (again && !document.hidden) this.#timer = setTimeout(() => this.ask(), this.#wait);
         // The code or the moment to settle ran out, which no answer from the site will show any more.
@@ -164,13 +164,13 @@ export class Chat {
     const connected = this.site?.state === "notLinked" && site.state === "ready";
     this.site = site;
     if (site.state === "switchedOff" || site.state === "notAllowedHere") {
-      this.page.setMarking(false);
+      this.page.setPointing(false);
       this.host.remove();
       return;
     }
     if (this.ready) this.code = this.codeError = null;
     else {
-      this.page.setMarking(false);
+      this.page.setPointing(false);
       this.#connected(0);
       this.#checkCode();
     }
@@ -185,21 +185,21 @@ export class Chat {
       this.#sayConnected();
     }
     if (site.state === "notLinked" && this.open && !this.code && !this.codeError) this.getCode();
-    const answered = site.marks.filter((m) => ANSWERS.includes(m.status) && this.#seen[m.id] && this.#seen[m.id] !== m.status);
-    this.#seen = Object.fromEntries(site.marks.map((m) => [m.id, m.status]));
+    const answered = site.asks.filter((m) => ANSWERS.includes(m.status) && this.#seen[m.id] && this.#seen[m.id] !== m.status);
+    this.#seen = Object.fromEntries(site.asks.map((m) => [m.id, m.status]));
     thisTab.set("seen", this.#seen);
-    for (const mark of answered) this.#answered(mark);
+    for (const ask of answered) this.#answered(ask);
     // To see what an answer changes, the page has to be known from before.
-    if (site.marks.some((m) => OPEN.includes(m.status))) this.#refresh.remember();
+    if (site.asks.some((m) => OPEN.includes(m.status))) this.#refresh.remember();
     if (answered.length) this.#showChanges();
     this.draw();
   }
 
-  #answered(mark) {
+  #answered(ask) {
     if (!this.open || this.card) this.unread++;
-    this.status = `${mark.message ?? { done: "Done", noAnswer: "No answer", options: "Ready to try" }[mark.status] ?? "It didn't work"}`;
-    const pin = this.#pins.get(mark.id);
-    if (mark.status !== "done" || !pin) return;
+    this.status = `${ask.message ?? { done: "Done", noAnswer: "No answer", options: "Ready to try" }[ask.status] ?? "It didn't work"}`;
+    const pin = this.#pins.get(ask.id);
+    if (ask.status !== "done" || !pin) return;
     pin.until = Date.now() + 4000;
     setTimeout(() => this.draw(), 4000);
     setTimeout(() => this.draw(), 4250);
@@ -235,7 +235,7 @@ export class Chat {
     this.#coding = true;
     this.codeError = null;
     try {
-      const { code, validSeconds } = await call("POST", "marks/code");
+      const { code, validSeconds } = await call("POST", "point-and-ask/code");
       this.code = { code, until: Date.now() + validSeconds * 1000 };
     } catch (error) {
       this.code = null;
@@ -257,7 +257,7 @@ export class Chat {
 
   disconnect = async () => {
     try {
-      await call("DELETE", "marks/link");
+      await call("DELETE", "point-and-ask/link");
       this.sayError = null;
       this.status = "Disconnected";
     } catch (error) {
@@ -279,7 +279,7 @@ export class Chat {
       const change = await this.#refresh.check();
       if (!change) return;
       const { card } = this;
-      const busy = this.page.drag || (card && (change.reload || card.wish.trim() || card.places.length > 1 || card.pictures.length));
+      const busy = this.page.drag || (card && (change.reload || card.text.trim() || card.places.length > 1 || card.pictures.length));
       if (busy || (change.reload && typedOnPage())) this.held = change;
       else this.#show(change);
       this.draw();
@@ -312,36 +312,36 @@ export class Chat {
 
   // ---- Pins
 
-  /** One per mark that is open, or was finished a moment ago, on this page. */
+  /** One per request that is open, or was finished a moment ago, on this page. */
   #currentPins() {
     const now = Date.now();
-    this.marks.forEach((mark, i) => {
-      const known = this.#pins.get(mark.id);
-      const first = mark.places[0];
-      const open = OPEN.includes(mark.status) || ["failed", "noAnswer", "options"].includes(mark.status) || this.isOpenQuestion(mark);
+    this.asks.forEach((ask, i) => {
+      const known = this.#pins.get(ask.id);
+      const first = ask.places[0];
+      const open = OPEN.includes(ask.status) || ["failed", "noAnswer", "options"].includes(ask.status) || this.isOpenQuestion(ask);
       if (!first || first.kind === "page" || first.pageUrl !== this.here || !(open || known?.until > now - 250)) {
-        this.#pins.delete(mark.id);
+        this.#pins.delete(ask.id);
         return;
       }
-      const spot = known?.spot ?? this.page.follow(this.#anchors[mark.id]?.[0] ?? anchorFrom(first));
-      this.#pins.set(mark.id, { mark, spot, number: i + 1, until: known?.until, leaving: known?.until <= now });
+      const spot = known?.spot ?? this.page.follow(this.#anchors[ask.id]?.[0] ?? anchorFrom(first));
+      this.#pins.set(ask.id, { ask, spot, number: i + 1, until: known?.until, leaving: known?.until <= now });
     });
-    for (const id of this.#pins.keys()) if (!this.marks.some((m) => m.id === id)) this.#pins.delete(id);
-    return this.mode === "mark" ? [...this.#pins.values()] : [];
+    for (const id of this.#pins.keys()) if (!this.asks.some((m) => m.id === id)) this.#pins.delete(id);
+    return this.mode === "point" ? [...this.#pins.values()] : [];
   }
 
-  openPin = (mark) => {
-    if (this.isOpenQuestion(mark)) this.answer(mark);
+  openPin = (ask) => {
+    if (this.isOpenQuestion(ask)) this.answer(ask);
     else this.setOpen(true);
   };
 
-  // ---- Marking
+  // ---- Pointing
 
   setMode = (mode, byKeys = false) => {
     this.mode = mode;
     thisTab.set("mode", mode);
-    this.page.setMarking(mode === "mark" && this.ready && this.met, byKeys);
-    if (mode === "mark") this.ask();
+    this.page.setPointing(mode === "point" && this.ready && this.met, byKeys);
+    if (mode === "point") this.ask();
     this.draw();
   };
 
@@ -374,19 +374,19 @@ export class Chat {
       card.places = [...card.places, place];
       return this.#cardChanged(true);
     }
-    if (card && (card.reply || card.wish.trim() || card.places.length > 1 || card.pictures.length)) return this.#nudge();
+    if (card && (card.reply || card.text.trim() || card.places.length > 1 || card.pictures.length)) return this.#nudge();
     this.page.aim(null);
     this.prefs = false;
-    this.card = { places: [place], wish: "", pictures: [], reply: null, at: 0, error: null, sending: false, saved: false };
+    this.card = { places: [place], text: "", pictures: [], reply: null, at: 0, error: null, sending: false, saved: false };
     this.#cardChanged(true);
   };
 
-  answer = (mark) => {
-    if (this.card?.wish.trim()) return this.#nudge();
-    const pin = this.#pins.get(mark.id);
-    const anchor = this.#anchors[mark.id]?.[0] ?? (mark.places[0] && anchorFrom(mark.places[0]));
-    const places = anchor ? [{ target: null, anchor, spot: pin?.spot ?? this.page.follow(anchor), place: mark.places[0] }] : [];
-    this.card = { places, wish: "", pictures: [], reply: mark, at: 0, error: null, sending: false, saved: false };
+  answer = (ask) => {
+    if (this.card?.text.trim()) return this.#nudge();
+    const pin = this.#pins.get(ask.id);
+    const anchor = this.#anchors[ask.id]?.[0] ?? (ask.places[0] && anchorFrom(ask.places[0]));
+    const places = anchor ? [{ target: null, anchor, spot: pin?.spot ?? this.page.follow(anchor), place: ask.places[0] }] : [];
+    this.card = { places, text: "", pictures: [], reply: ask, at: 0, error: null, sending: false, saved: false };
     this.#cardChanged(true);
   };
 
@@ -399,14 +399,14 @@ export class Chat {
   escape = () => {
     if (this.prefs) this.prefs = false;
     else if (this.card) return this.card.sending || this.closeCard();
-    else if (this.mode === "mark") return this.setMode("browse");
+    else if (this.mode === "point") return this.setMode("browse");
     this.draw();
   };
 
   #key = (e) => {
     if (e.key === "Escape") this.escape();
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || this.card || !this.ready || !this.met) return;
-    if (e.key.toLowerCase() === "m") this.setMode(this.mode === "mark" ? "browse" : "mark", true);
+    if (e.key.toLowerCase() === "p") this.setMode(this.mode === "point" ? "browse" : "point", true);
   };
 
   #cardChanged(focus) {
@@ -418,7 +418,7 @@ export class Chat {
 
   /** The card as plain data. Pictures may be too much for a browser to keep; the words never are. */
   #keep = (card, pictures) => ({
-    wish: card.wish,
+    text: card.text,
     reply: card.reply,
     places: card.places.map(({ anchor, place }) => ({ anchor, place })),
     pictures: pictures ? card.pictures.map(({ name, data }) => ({ name, data })) : [],
@@ -431,7 +431,7 @@ export class Chat {
     const places = kept.places.map(({ anchor, place }) => ({
       anchor, place, target: null, spot: place.pageUrl === this.here ? this.page.follow(anchor) : () => null,
     }));
-    this.card = { places, wish: kept.wish, reply: kept.reply, pictures: pictures.filter(Boolean), at: 0, error: null, sending: false, saved: false };
+    this.card = { places, text: kept.text, reply: kept.reply, pictures: pictures.filter(Boolean), at: 0, error: null, sending: false, saved: false };
   }
 
   resize = (by) => {
@@ -472,15 +472,15 @@ export class Chat {
 
   saveShortcut = async () => {
     const { card } = this;
-    const wish = card.wish.trim();
+    const text = card.text.trim();
     const own = this.site.ownShortcuts;
-    const name = wish.replace(/\s+/g, " ");
+    const name = text.replace(/\s+/g, " ");
     const shortcut = {
-      id: newId(), name: name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name, icon: "own", wish,
+      id: newId(), name: name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name, icon: "own", text,
       fits: card.places[0].place.kind === "gap" ? "gap" : "any", sectionTypes: [],
     };
     try {
-      if (!own.some((s) => s.wish === wish)) await call("PUT", "marks/shortcuts", { shortcuts: [shortcut, ...own] });
+      if (!own.some((s) => s.text === text)) await call("PUT", "point-and-ask/requests/shortcuts", { shortcuts: [shortcut, ...own] });
       card.saved = true;
       card.error = null;
       this.ask();
@@ -492,21 +492,21 @@ export class Chat {
 
   // ---- Sending
 
-  send = async (wish) => {
+  send = async (text) => {
     const { card } = this;
     if (card.sending) return;
-    if (!wish.trim()) return this.#nudge();
+    if (!text.trim()) return this.#nudge();
     card.sending = true;
     card.error = null;
     this.draw();
     try {
-      const mark = await call("POST", "marks", {
-        wish: wish.trim(),
+      const ask = await call("POST", "point-and-ask/requests", {
+        text: text.trim(),
         places: card.reply ? [] : card.places.map((p, i) => ({ ...p.place, number: i + 1 })),
         pictures: card.pictures.map(({ name, data }) => ({ name, data })),
         replyTo: card.reply?.id ?? null,
       });
-      this.#sent(mark, card.places.map((p) => p.anchor));
+      this.#sent(ask, card.places.map((p) => p.anchor));
       if (this.card !== card) return;
       await this.#shrink(card);
       this.closeCard();
@@ -518,12 +518,12 @@ export class Chat {
   };
 
   /** Asks for something on the whole page, from the chat. Gives false when the text has to stay where it was. */
-  askPage = async (wish) => {
+  askPage = async (text) => {
     try {
-      const mark = await call("POST", "marks", {
-        wish: wish.trim(), places: [placeFor(1, { kind: "page" }, [], this.pageInfo, this.here)], pictures: [], replyTo: null,
+      const ask = await call("POST", "point-and-ask/requests", {
+        text: text.trim(), places: [placeFor(1, { kind: "page" }, [], this.pageInfo, this.here)], pictures: [], replyTo: null,
       });
-      this.#sent(mark, []);
+      this.#sent(ask, []);
       this.sayError = null;
       return true;
     } catch (error) {
@@ -533,10 +533,10 @@ export class Chat {
     }
   };
 
-  #sent(mark, anchors) {
-    this.site = { ...this.site, marks: [...this.marks, mark] };
-    this.#seen[mark.id] = mark.status;
-    this.#anchors = Object.fromEntries([...Object.entries(this.#anchors).slice(-49), [mark.id, anchors]]);
+  #sent(ask, anchors) {
+    this.site = { ...this.site, asks: [...this.asks, ask] };
+    this.#seen[ask.id] = ask.status;
+    this.#anchors = Object.fromEntries([...Object.entries(this.#anchors).slice(-49), [ask.id, anchors]]);
     thisTab.set("seen", this.#seen);
     thisTab.set("anchors", this.#anchors);
     this.#refresh.remember();
@@ -547,14 +547,14 @@ export class Chat {
   }
 
   /** Again, or away with it. */
-  act = async (mark, method, path) => {
+  act = async (ask, method, path) => {
     try {
       await call(method, path);
     } catch (error) {
       if (error.status !== 404) this.sayError = error.message;
     }
     // Sent again it is as good as new, so the next answer counts.
-    if (method === "POST") this.#seen[mark.id] = "waiting";
+    if (method === "POST") this.#seen[ask.id] = "waiting";
     this.ask();
   };
 
@@ -572,7 +572,7 @@ export class Chat {
   meet = (mode) => {
     this.met = true;
     always.set("met", true);
-    if (mode === "mark") this.setMode("mark");
+    if (mode === "point") this.setMode("point");
     else this.setOpen(false);
   };
 
@@ -670,7 +670,7 @@ export class Chat {
   }
 }
 
-/** Where a mark is when this tab didn't make it: its section. */
+/** Where a request is when this tab didn't make it: its section. */
 function anchorFrom(place) {
   const ref = (b) => (b ? { key: b.key, nth: 0 } : null);
   if (place.kind === "gap") return { kind: "gap", before: ref(place.before), after: ref(place.after) };

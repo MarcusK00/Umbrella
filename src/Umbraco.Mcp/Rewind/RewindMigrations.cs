@@ -41,7 +41,7 @@ public sealed class CreateRewindTables(IMigrationContext context) : AsyncMigrati
     }
 }
 
-/// <summary>Adds what tools and marks say about a change. A site that has just made the tables has the column already.</summary>
+/// <summary>Adds what tools and requests say about a change. A site that has just made the tables has the column already.</summary>
 public sealed class AddRewindDetail(IMigrationContext context) : AsyncMigrationBase(context)
 {
     protected override Task MigrateAsync()
