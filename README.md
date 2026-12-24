@@ -313,16 +313,23 @@ When each developer has their own API user, the tool settings can differ per use
 
 ## Umbrella AI
 
-On a development site, you can point at a place on a page and tell your AI tool what to change. This is called **Umbrella AI**. It is on by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production. Anywhere else, a test or staging site included, every signed-in backoffice user gets the chat on the site's pages.
+**Umbrella AI** is experimental. On a development site, you choose a place on a page and tell your AI tool what to change. It is on by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production. Anywhere else, a test or staging site included, every signed-in backoffice user gets the chat on the site's pages.
 
 1. To switch it off for a site, set `Umbraco:Mcp:UmbrellaAi:Enabled` to `false` and restart the site.
 2. Restart the AI tool if it was running before the site had Umbrella AI. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
 3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Umbrella AI, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
-4. Tell the AI tool to **wait for my requests**. In the chat, choose **Point**, click a place and send your request.
+4. Tell the AI tool to **wait for my requests**. In the chat, choose **Edit**, click a place and send your request. Drag to mark an area, or hold Shift and click to choose several elements. **Browse** lets you use the page as usual.
+
+There are two quick ways to a page with the chat ready to edit, each in a new tab:
+
+- **Content:** open the page and choose **Open in Umbrella AI** in the menu beside **Save and preview**.
+- **Settings → Umbrella → Overview:** choose **Open Umbrella AI** and pick a page.
+
+The page has to be published, and on the domain you are signed in to. Save first: changes you haven't saved in the editor aren't on the page.
 
 Everybody connects this way, administrators and editors alike, and nobody needs access to Settings for it. A code works once, for 10 minutes. Only give your AI tool a code from your own chat: with a code from somebody else, their requests would go to your AI tool.
 
-You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, open **Look** in the chat (the sliders icon) and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Umbrella AI**.
+You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, press **AI is listening** (or **AI isn't listening**) at the top of the chat and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Umbrella AI**.
 
 An administrator can end or pause somebody's link through the Management API, under `/umbraco/management/api/v1/mcp`: `GET umbrella-ai` lists the people, `DELETE umbrella-ai/people/{userKey}` removes a link, and `PUT umbrella-ai/people/{userKey}` with `{"enabled":false}` switches it off, so that person can't connect again until it is switched on.
 
@@ -330,7 +337,7 @@ The AI connects with `connect-umbrella-ai`, and uses `wait-for-request` and `ans
 
 ## Sessions and undo
 
-Settings → **Umbrella** → **Sessions** shows what each AI session changed, in the CMS, Forms, Automate and Engage. Changes to content, elements and media can be undone: one, or the whole session. The site records the changes, for API users that have connected through Umbrella (or send a session id, as `umbrella-mcp` does). What people edit themselves isn't recorded.
+Settings → **Umbrella** → **Sessions** is a log of what each AI session changed, in the CMS, Forms, Automate and Engage, so you can follow and check what the AI does. Changes to content, elements and media can also be undone. The site records the changes, for API users that have connected through Umbrella (or send a session id, as `umbrella-mcp` does). What people edit themselves isn't recorded.
 
 A **session** is what one API user changed from one run of the MCP server. It ends after 30 minutes without changes, after 24 hours, or when something in it is undone; the next change starts a new one. An older `umbrella-mcp` sends no session id, so its changes are grouped per API user and show no AI tool.
 
@@ -355,8 +362,8 @@ The row "Everything else" needs an `umbrella-mcp` of the same version as the add
 ### The tab
 
 - **At the top:** the number of sessions, the changes counted as **Created**, **Edited**, **Published or unpublished** and **Moved or deleted**, and changes by day. Press a count or a day to filter the list.
-- **The list:** sessions by day, each named after what it changed, with its API user (the avatar is that user's) and AI tool. Search by item name, and filter by API user and status (**Not undone**, **Partly undone**, **Undone**). A session marked **Incomplete** has a change that couldn't be recorded.
-- **An open session:** its changes, oldest first. **Open** goes to the item, **Compare** shows it before the session next to now, **Undo** puts that one back, and **Undo session** everything that can be.
+- **The list:** sessions by day, each named after what it changed, with its API user (the avatar is that user's) and AI tool. Search the changes by the name of what was changed, and filter by API user. A session marked **Incomplete** has a change that couldn't be recorded.
+- **An open session:** its changes, oldest first. **Open** goes to the item, **Compare** shows it before the session next to now, **Undo** puts that one back, and **Undo session** everything that can be. The buttons show only where they work.
 
 ### What undo does
 
