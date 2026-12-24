@@ -38,6 +38,7 @@ To change part of a template, partial view, stylesheet or script, the AI sends o
 | `UMBRACO_READONLY` | `true` registers only read-only tools, for every product |
 | `UMBRACO_NO_DESTRUCTIVE` | `true` leaves out tools the products mark as destructive (`destructiveHint`), for every product |
 | `UMBRACO_INCLUDE_SLICES`, `UMBRACO_EXCLUDE_SLICES` | Toolkit slice filters, for every product |
+| `UMBRACO_ALLOWED_MEDIA_PATHS` | Folders on the machine the MCP server runs on that files may be uploaded to Media from, separated by commas. A temporary folder is always allowed; the AI is told which one, and copies a file there first |
 | `UMBRACO_INCLUDE_TOOLS`, `UMBRACO_EXCLUDE_TOOLS`, `UMBRACO_TOOL_MODES` | Filters. Unprefixed entries apply to CMS, `forms:<value>` to Forms; the tool lists also accept names like `forms--list-forms` |
 
 Tool groups switched off in the backoffice (Settings → Umbrella) are left out on the next start. A product set to read-only there registers only its read-only tools, and one set to no destructive tools leaves out its destructive tools; both always apply.
