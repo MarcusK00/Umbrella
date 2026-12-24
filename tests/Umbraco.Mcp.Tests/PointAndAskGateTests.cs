@@ -33,7 +33,7 @@ public class PointAndAskGateTests
     public void A_live_site_is_told_apart_from_one_where_the_setting_is_off(string environment, RuntimeMode mode, bool expected)
     {
         var gate = new PointAndAskGate(
-            new Monitor<PointAndAskOptions>(new PointAndAskOptions()),
+            new Monitor<PointAndAskOptions>(new PointAndAskOptions { Enabled = false }),
             new Monitor<RuntimeSettings>(new RuntimeSettings { Mode = mode }),
             new Host(environment));
 
@@ -41,7 +41,7 @@ public class PointAndAskGateTests
     }
 
     [Test]
-    public void It_is_off_unless_it_is_switched_on() => Assert.That(new PointAndAskOptions().Enabled, Is.False);
+    public void It_is_on_unless_it_is_switched_off() => Assert.That(new PointAndAskOptions().Enabled, Is.True);
 
     private sealed class Monitor<T>(T value) : Microsoft.Extensions.Options.IOptionsMonitor<T>
     {

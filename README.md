@@ -242,7 +242,7 @@ Tool settings are guardrails, not access control: see [Known limitations](#known
 | Setting | Default | Meaning |
 |---|---|---|
 | `Umbraco:Mcp:ClientId` | `umbraco-back-office-mcp` | The client id the config on Settings → Umbrella → Overview starts with when no API user is picked yet. The "MCP API user" check does not use it: it reports on whichever API user the MCP server connected as |
-| `Umbraco:Mcp:PointAndAsk:Enabled` | `false` | Allow [Point & ask](#point--ask) outside production |
+| `Umbraco:Mcp:PointAndAsk:Enabled` | `true` | Allow [Point & ask](#point--ask) outside production |
 | `Umbraco:Mcp:Rewind:Enabled` | `true` | Record what API users change, for [Sessions and undo](#sessions-and-undo) |
 | `Umbraco:Mcp:Rewind:RetentionDays` | `14` | How many days a session, with its copies of content, is kept after its last change. At least 1 |
 
@@ -313,10 +313,10 @@ When each developer has their own API user, the tool settings can differ per use
 
 ## Point & ask
 
-On a development site, you can point at a place on a page and tell your AI tool what to change. This is called **Point & ask**. It is off by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production.
+On a development site, you can point at a place on a page and tell your AI tool what to change. This is called **Point & ask**. It is on by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production. Anywhere else, a test or staging site included, every signed-in backoffice user gets the chat on the site's pages.
 
-1. Set `Umbraco:Mcp:PointAndAsk:Enabled` to `true` and restart the site.
-2. Restart the AI tool if it was running before you changed the setting. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
+1. To switch it off for a site, set `Umbraco:Mcp:PointAndAsk:Enabled` to `false` and restart the site.
+2. Restart the AI tool if it was running before the site had Point & ask. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
 3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Point & ask, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
 4. Tell the AI tool to **wait for my requests**. In the chat, choose **Point**, click a place and send your request.
 

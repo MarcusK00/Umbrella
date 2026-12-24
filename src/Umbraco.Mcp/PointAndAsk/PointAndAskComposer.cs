@@ -25,9 +25,9 @@ public sealed class PointAndAskComposer : IComposer
         builder.Services.AddSingleton<IPointAndAskRulesStore, KeyValuePointAndAskRulesStore>();
         builder.Services.AddScoped<IPointAndAskAccess, PointAndAskAccess>();
 
-        // Both only change pages for people who may use it, and nothing at all while the setting is off.
+        // Both only change pages for people who may use it, and nothing at all while the setting is false.
         builder.Services.AddTransient<IStartupFilter, PointAndAskPageStartupFilter>();
-        if (builder.Config.GetValue<bool>("Umbraco:Mcp:PointAndAsk:Enabled"))
+        if (builder.Config.GetValue("Umbraco:Mcp:PointAndAsk:Enabled", new PointAndAskOptions().Enabled))
         {
             WrapViewEngine(builder.Services);
         }

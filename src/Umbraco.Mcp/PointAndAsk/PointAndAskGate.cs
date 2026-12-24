@@ -14,8 +14,8 @@ public interface IPointAndAskGate
 }
 
 /// <summary>
-/// Point &amp; ask changes styles and templates, which are live at once, so it needs the setting and a site that isn't live.
-/// ASP.NET's environment is Production unless something else is configured, so a forgotten setting refuses too.
+/// Point &amp; ask changes styles and templates, which are live at once, so it needs a site that isn't live and a setting nobody has switched off.
+/// ASP.NET's environment is Production unless something else is configured, so a site with nothing configured refuses.
 /// </summary>
 public sealed class PointAndAskGate(
     IOptionsMonitor<PointAndAskOptions> options,
