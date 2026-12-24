@@ -243,16 +243,7 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
             sql = sql.Where($"{session} IN ({changes} {string.Join(" AND ", conditions)})", values.ToArray());
         }
 
-        var undone = $"{session} IN ({changes} {Column("undoneAt")} IS NOT NULL)";
-        var left = $"{session} IN ({changes} {Column("undoneAt")} IS NULL)";
-
-        return filter.State switch
-        {
-            RewindUndoState.NotUndone => sql.Where($"NOT {undone}"),
-            RewindUndoState.PartlyUndone => sql.Where($"{undone} AND {left}"),
-            RewindUndoState.Undone => sql.Where($"{undone} AND NOT {left}"),
-            _ => sql,
-        };
+        return sql;
     }
 
     public void ForgetItems(RewindItemType type, IReadOnlyCollection<Guid> itemKeys)

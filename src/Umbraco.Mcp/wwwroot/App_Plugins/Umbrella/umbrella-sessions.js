@@ -9,7 +9,6 @@ import { bannerStyles } from "./umbrella-banner.js";
 import { kindColor, kindStyles } from "./umbrella-session-activity.js";
 import {
   NO_FILTERS,
-  STATUSES,
   activeFilters,
   changeKind,
   isFiltered,
@@ -25,7 +24,6 @@ import "./umbrella-session-compare-modal.js";
 import { UMBRELLA_SESSION_COMPARE_MODAL } from "./umbrella-session-modals.js";
 import {
   answerText,
-  blockText,
   canCompare,
   canForceUndo,
   canUndo,
@@ -33,12 +31,12 @@ import {
   forceLiveText,
   forceText,
   groupByDay,
-  isListedOnly,
   isUndone,
   itemName,
   liveText,
   namesText,
   rangeText,
+  reasonText,
   resultDetails,
   resultText,
   summaryText,
@@ -58,11 +56,10 @@ const memory = { filters: NO_FILTERS, page: 1, open: null };
 const sessionTitle = (s) => [s.userName, s.clientName].filter(Boolean).join(" · ");
 const sessionRange = (s) => rangeText(formatDate(s.firstChange), formatDate(s.lastChange));
 
-/** The icon on the timeline: undone and blocked say so, else what was done. */
+/** The icon on the timeline: undone says so, else what was done. */
 function changeIcon(change) {
   if (isUndone(change)) return "icon-undo";
   if (change.itemType === "ask") return "icon-chat";
-  if (change.error || (change.block !== "none" && !isListedOnly(change))) return "icon-alert";
   if (change.what.includes("created")) return "icon-add";
   if (change.what.includes("trashed") || change.what.includes("deleted")) return "icon-trash";
   if (change.what.includes("moved")) return "icon-enter";
@@ -79,7 +76,7 @@ const nameList = (heading, names) =>
     : nothing;
 
 /**
- * Settings → Umbrella → Sessions: what each AI session changed, with compare and undo. A banner, the changes by kind and
+ * Settings → Umbrella → Sessions: a log of what each AI session changed, with compare, and undo where it is possible. A banner, the changes by kind and
  * by day (`umbrella-session-activity.js`), and a paged list with search and filters, grouped by day and titled by what was
  * changed, with one session open at a time as a timeline. A confirmation is built from the session as loaded right
  * before it. The result of an undo stays under the session's summary (or at the top, when that session isn't open) until
@@ -492,8 +489,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       return this.#renderBanner({
         look: "ready",
         icon: "icon-history",
-        headline: "Nothing to undo yet",
-        lead: "What an AI tool changes shows up here, ready to undo. Try asking it: “Change the opening hours on the About page”.",
+        headline: "No changes yet",
+        lead: "What AI tools change on this site is logged here. Try asking one: “Change the opening hours on the About page”.",
       });
     }
     const changes = countText(s.changes);
@@ -525,8 +522,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         <uui-input
           class="search"
           type="search"
-          label="Search by page or item name"
-          placeholder="Search by page or item name"
+          label="Search changes"
+          placeholder="Search changes"
           maxlength="100"
           .value=${this._filters.search}
           @input=${(e) => this.#search(e.target.value)}
@@ -534,7 +531,6 @@ export class UmbrellaSessionsElement extends UmbLitElement {
           <umb-icon slot="prepend" name="icon-search"></umb-icon>
         </uui-input>
         ${this.#renderSelect("API user", "userKey", "All API users", users.map((u) => ({ name: u.name, value: u.key })))}
-        ${this.#renderSelect("Status", "status", "All statuses", STATUSES.filter((o) => o.value))}
       </div>
       ${tags.length
         ? html`<div class="active-filters">
@@ -553,7 +549,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
   /** One change on the timeline. The two button columns are kept when a button isn't offered, so that the buttons line up. */
   #renderChange(change) {
     const undone = isUndone(change);
-    const reason = undone ? "" : blockText(change);
+    const reason = undone ? "" : reasonText(change);
     const name = itemName(change);
     const waiting = this.#isBusy(this._details.id, change.id);
     // The pressed button isn't disabled while it waits, which would drop the keyboard's focus.
@@ -562,11 +558,10 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     // aria-describedby stays on the host and doesn't reach the button inside, so the label says it too.
     const effect = live ? `. ${live}` : "";
     const path = openPath(change);
-    const blocked = Boolean(reason) && !isListedOnly(change);
-    const kind = undone || blocked ? "" : changeKind(change);
+    const kind = undone ? "" : changeKind(change);
     const answer = answerText(change);
     return html`<li
-      class="change ${undone ? "is-undone" : ""} ${blocked ? "is-blocked" : ""} ${this._settled.has(change.id) ? "is-settling" : ""}"
+      class="change ${undone ? "is-undone" : ""} ${this._settled.has(change.id) ? "is-settling" : ""}"
       data-change=${change.id}
       tabindex="-1"
     >
@@ -627,7 +622,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     </li>`;
   }
 
-  /** What is under an open session's row: what can be undone, the last result, and the changes. */
+  /** What is under an open session's row: the last result and the changes. */
   #renderDetails(id) {
     const details = this._details?.id === id ? this._details : null;
     const result = this._result?.sessionId === id ? this.#renderResult() : nothing;
@@ -652,14 +647,16 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       <div class="details">
         <div class="details-head">
           <span class="summary muted">${summaryText(changes)}</span>
-          <uui-button
-            class="undo-session"
-            look="outline"
-            label="Undo session"
-            ?disabled=${undoable === 0 || (this._busy !== null && !waiting)}
-            state=${waiting ? "waiting" : nothing}
-            @click=${() => this.#confirmUndo(null)}
-          ></uui-button>
+          ${undoable > 0 || waiting
+            ? html`<uui-button
+                class="undo-session"
+                look="outline"
+                label="Undo session"
+                ?disabled=${this._busy !== null && !waiting}
+                state=${waiting ? "waiting" : nothing}
+                @click=${() => this.#confirmUndo(null)}
+              ></uui-button>`
+            : nothing}
         </div>
         ${result}
         ${incomplete
@@ -812,8 +809,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         : nothing}
       ${summary?.ready
         ? html`<p class="footnote muted small">
-            Lists what AI tools change in every product. Only content, elements and media can be undone. Changes are kept for
-            ${summary.retentionDays} days.
+            Lists what AI tools change in every product. Changes are kept for
+            ${summary.retentionDays === 1 ? "1 day" : `${summary.retentionDays} days`}.
           </p>`
         : nothing}
       <div class="announcer" role="status">${this._announcement}</div>`;
@@ -1182,11 +1179,6 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       }
       .change.is-undone .node-icon {
         border: 1px dashed var(--uui-color-border-emphasis);
-      }
-      .change.is-blocked .node-icon {
-        border: 1px solid var(--uui-color-warning-standalone);
-        background: color-mix(in srgb, var(--uui-color-warning-standalone) 18%, var(--uui-color-surface));
-        color: color-mix(in srgb, var(--uui-color-warning-standalone) 75%, var(--uui-color-text));
       }
       .change-text {
         grid-area: text;

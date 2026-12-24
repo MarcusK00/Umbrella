@@ -159,8 +159,8 @@ public class McpSessionsControllerTests
     private static T Value<T>(IActionResult result) => (T)((OkObjectResult)result).Value!;
 
     private async Task<McpSessionList> List(
-        int skip = 0, int take = 20, Guid? userKey = null, string? search = null, string? kind = null, string? status = null) =>
-        Value<McpSessionList>(await Controller().GetSessions(skip, take, userKey, search, kind: kind, status: status));
+        int skip = 0, int take = 20, Guid? userKey = null, string? search = null, string? kind = null) =>
+        Value<McpSessionList>(await Controller().GetSessions(skip, take, userKey, search, kind: kind));
 
     private async Task<IActionResult[]> All(McpSessionsController controller, Guid session, Guid change) =>
     [
@@ -306,7 +306,6 @@ public class McpSessionsControllerTests
             userKey: Claude.Key,
             search: "  Home ",
             kind: "moved",
-            status: "partlyUndone",
             from: new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.FromHours(1)),
             to: new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.FromHours(1)));
 
@@ -316,27 +315,24 @@ public class McpSessionsControllerTests
                 Claude.Key,
                 "Home",
                 RewindKind.Moved,
-                RewindUndoState.PartlyUndone,
                 new DateTime(2026, 12, 22, 23, 0, 0, DateTimeKind.Utc),
                 new DateTime(2026, 12, 23, 23, 0, 0, DateTimeKind.Utc))));
         Assert.That(_repository.Filter!.From!.Value.Kind, Is.EqualTo(DateTimeKind.Utc));
     }
 
     [Test]
-    public async Task Blank_search_and_status_all_filter_nothing()
+    public async Task A_blank_search_filters_nothing()
     {
-        await Controller().GetSessions(search: "  ", status: "all");
+        await Controller().GetSessions(search: "  ");
 
         Assert.That(_repository.Filter, Is.EqualTo(new RewindSessionFilter()));
     }
 
-    [TestCase("removed", null)]
-    [TestCase("3", null)]
-    [TestCase(null, "gone")]
-    [TestCase(null, "1")]
-    public async Task An_unknown_kind_or_status_is_refused(string? kind, string? status)
+    [TestCase("removed")]
+    [TestCase("3")]
+    public async Task An_unknown_kind_is_refused(string kind)
     {
-        Assert.That(Status(await Controller().GetSessions(kind: kind, status: status)), Is.EqualTo(400));
+        Assert.That(Status(await Controller().GetSessions(kind: kind)), Is.EqualTo(400));
         Assert.That(_repository.Filter, Is.Null);
     }
 
@@ -365,12 +361,12 @@ public class McpSessionsControllerTests
     {
         for (var i = 1; i <= 5; i++)
         {
-            Stored($"Page {i}", RewindWhat.Trashed, session: Session(Claude.Key, Start.AddMinutes(i)), undone: i <= 3);
+            Stored($"Page {i}", i <= 3 ? RewindWhat.Trashed : RewindWhat.Edited, session: Session(Claude.Key, Start.AddMinutes(i)));
         }
 
-        Stored("Page 6", RewindWhat.Trashed, session: Session(Guid.NewGuid(), Start.AddMinutes(6)), undone: true);
+        Stored("Page 6", RewindWhat.Trashed, session: Session(Guid.NewGuid(), Start.AddMinutes(6)));
 
-        McpSessionList list = await List(skip: 2, take: 2, userKey: Claude.Key, kind: "moved", status: "undone");
+        McpSessionList list = await List(skip: 2, take: 2, userKey: Claude.Key, kind: "moved");
 
         Assert.That(list.Total, Is.EqualTo(3));
         Assert.That(list.Items.Select(item => item.Names.Single()), Is.EqualTo(new[] { "Page 1" }));
