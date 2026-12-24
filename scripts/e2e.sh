@@ -26,7 +26,7 @@ TOOLS=$(node dist/index.js --list-tools)
 for prefix in "cms--" "forms--" "automate--" "engage--"; do
   grep -q "^$prefix" <<<"$TOOLS" || fail "no $prefix tools"
 done
-grep -qx "get-mcp-health" <<<"$TOOLS" || fail "get-mcp-health missing"
+grep -qx "umbrella-health-check" <<<"$TOOLS" || fail "umbrella-health-check missing"
 echo "   $(echo "$TOOLS" | wc -l | tr -d ' ') tools"
 LIST=$(inspect --method tools/list) || fail "tools/list through the Inspector failed"
 grep -q '\[Umbraco Forms\]' <<<"$LIST" || fail "tool descriptions are not product-prefixed"
@@ -120,11 +120,11 @@ echo "4. Smoke calls"
 call() {
   inspect --method tools/call --tool-name "$1" || fail "$1 call failed"
 }
-for tool in get-mcp-health forms--list-forms automate--list-automations; do
+for tool in umbrella-health-check forms--list-forms automate--list-automations; do
   OUT=$(call "$tool")
   if grep -Eq '"isError": *true' <<<"$OUT"; then fail "$tool returned isError (excerpt: ${OUT:0:300})"; fi
   case "$tool" in
-    get-mcp-health)
+    umbrella-health-check)
       # The report is returned as structuredContent; check forms, automate and engage are loaded.
       node -e "
         const r = JSON.parse(require('fs').readFileSync(0, 'utf8')).result.structuredContent;

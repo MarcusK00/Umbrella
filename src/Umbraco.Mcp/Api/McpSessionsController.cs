@@ -70,8 +70,7 @@ public sealed class McpSessionsController(
     /// <summary>
     /// One page of sessions, newest last change first; <paramref name="take"/> is kept within 1 to 100. The other
     /// parameters filter, as <see cref="RewindSessionFilter"/> says: <paramref name="kind"/> is created, edited, published
-    /// or moved, and <paramref name="status"/> all, notUndone, partlyUndone or undone. 400 for another one of either, or a
-    /// search of more than 100 characters.
+    /// or moved. 400 for another one, or a search of more than 100 characters.
     /// </summary>
     [HttpGet("sessions")]
     [MapToApiVersion("1.0")]
@@ -84,7 +83,6 @@ public sealed class McpSessionsController(
         Guid? userKey = null,
         string? search = null,
         string? kind = null,
-        string? status = null,
         DateTimeOffset? from = null,
         DateTimeOffset? to = null)
     {
@@ -104,17 +102,10 @@ public sealed class McpSessionsController(
             return Refused("Unknown kind.");
         }
 
-        if (!TryParse(string.Equals(status, "all", StringComparison.OrdinalIgnoreCase) ? null : status, out RewindUndoState? state)
-            || state == RewindUndoState.Any)
-        {
-            return Refused("Unknown status.");
-        }
-
         var filter = new RewindSessionFilter(
             userKey,
             search,
             ofKind,
-            state ?? RewindUndoState.Any,
             from?.UtcDateTime,
             to?.UtcDateTime);
 

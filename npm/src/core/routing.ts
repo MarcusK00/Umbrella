@@ -1,6 +1,6 @@
 import type { McpProductModule } from "./module-contract.js";
 
-export const HEALTH_TOOL_NAME = "get-mcp-health";
+export const HEALTH_TOOL_NAME = "umbrella-health-check";
 
 /** Every tool description starts with its product so keyword-based tool search finds the right product. */
 export function describeTool(module: Pick<McpProductModule, "displayName">, description: string): string {

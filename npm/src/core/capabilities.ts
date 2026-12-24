@@ -27,8 +27,8 @@ export interface ProductCapability {
 
 export interface CapabilitiesPayload {
   addonVersion: string;
-  /** The site allows Point & ask. Missing or null on older add-ons means it doesn't. */
-  pointAndAsk?: boolean | null;
+  /** The site allows Umbrella AI. Missing or null on older add-ons means it doesn't. */
+  umbrellaAi?: boolean | null;
   products: ProductCapability[];
 }
 
@@ -65,7 +65,7 @@ const isProduct = (p: unknown): p is ProductCapability => {
 const isPayload = (d: unknown): d is CapabilitiesPayload => {
   if (typeof d !== "object" || d === null) return false;
   const o = d as Record<string, unknown>;
-  return (o.pointAndAsk === undefined || o.pointAndAsk === null || typeof o.pointAndAsk === "boolean") &&
+  return (o.umbrellaAi === undefined || o.umbrellaAi === null || typeof o.umbrellaAi === "boolean") &&
     typeof o.addonVersion === "string" && Array.isArray(o.products) && o.products.every(isProduct);
 };
 

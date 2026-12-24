@@ -16,7 +16,6 @@ import {
   validateSuffix,
 } from "./umbrella-connection-logic.js";
 import { addClientCredentials, createApiUser, getCurrentUser, getUser, listUserGroups } from "./umbrella-users-api.js";
-import { TEXT as POINT_AND_ASK, loadPointAndAsk } from "./umbrella-point-and-ask.js";
 import "./umbrella-client-setup.js";
 
 const STEPS = [
@@ -70,7 +69,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
     _setup: { state: true },
     _connected: { state: true },
     _secretCopied: { state: true },
-    _pointAndAsk: { state: true },
   };
 
   #auth;
@@ -100,13 +98,11 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
     this._setup = null;
     this._connected = null;
     this._secretCopied = false;
-    this._pointAndAsk = null;
     this.consumeContext(UMB_NOTIFICATION_CONTEXT, (ctx) => (this.#notifications = ctx));
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx || this.#auth) return;
       this.#auth = ctx;
       this.#load();
-      this.#loadPointAndAsk();
     });
   }
 
@@ -135,10 +131,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
     } catch (error) {
       this._loadError = error.message;
     }
-  }
-
-  async #loadPointAndAsk() {
-    this._pointAndAsk = await loadPointAndAsk(this.#auth);
   }
 
   /** Preselects the groups for the products that end up on, until the person picks groups themselves. */
@@ -340,22 +332,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
     </uui-box>`;
   }
 
-  /** Nothing on a live site. Where only the setting is missing, it says which one: nobody would find it otherwise. */
-  #renderPointAndAsk() {
-    const setup = this._pointAndAsk;
-    if (!setup || setup.status === "live") return nothing;
-    return html`<uui-box headline=${POINT_AND_ASK.name}>
-      <div class="stack">
-        <p class="muted">${POINT_AND_ASK.explain}</p>
-        ${setup.status === "off"
-          ? html`<p class="small">${POINT_AND_ASK.settingHelp}</p>
-              <code class="mono-pill setting">${POINT_AND_ASK.setting}</code>`
-          : html`<p>${POINT_AND_ASK.connect}</p>
-              <div><uui-button look="secondary" label="Open the site" href="/" target="_blank"></uui-button></div>`}
-      </div>
-    </uui-box>`;
-  }
-
   #setChoice(productId, value) {
     this._choices = { ...this._choices, [productId]: value };
     this.#suggest();
@@ -547,7 +523,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
                 : a.sectionAccess === false
                   ? "Not loaded: no group grants its section"
                   : a.toolCount === 0
-                    ? "Not loaded at its start. Ask the AI to call get-mcp-health for why."
+                    ? "Not loaded at its start. Ask the AI to call umbrella-health-check for why."
                     : html`Loaded · ${LEVEL_LABELS[a.level]}${a.toolCount ? ` · ${a.toolCount} tools` : ""}`}
             </dd>`,
         )}
@@ -583,7 +559,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
       <uui-box headline="Connection status">
         ${this.#renderStatus()}
       </uui-box>
-      ${this.#renderPointAndAsk()}
     `;
   }
 
@@ -701,11 +676,6 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
         border-radius: var(--uui-border-radius);
         background: var(--uui-color-surface-alt);
         border: 1px solid var(--uui-color-divider);
-      }
-      .setting {
-        align-self: flex-start;
-        overflow-wrap: anywhere;
-        user-select: all;
       }
       .prefix {
         padding-left: var(--uui-size-space-3);

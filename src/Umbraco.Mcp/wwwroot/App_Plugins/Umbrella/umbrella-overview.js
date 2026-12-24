@@ -1,6 +1,7 @@
 import { css, html, nothing } from "@umbraco-cms/backoffice/external/lit";
 import { UmbLitElement } from "@umbraco-cms/backoffice/lit-element";
 import { UMB_AUTH_CONTEXT } from "@umbraco-cms/backoffice/auth";
+import { UMB_DOCUMENT_PICKER_MODAL } from "@umbraco-cms/backoffice/document";
 import { UMB_NOTIFICATION_CONTEXT } from "@umbraco-cms/backoffice/notification";
 import { umbConfirmModal, umbOpenModal } from "@umbraco-cms/backoffice/modal";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
@@ -12,7 +13,9 @@ import { UMBRELLA_API_USER_INFO_MODAL, UMBRELLA_NEW_CONNECTION_MODAL, UMBRELLA_N
 import { disableUser, enableUser } from "./umbrella-users-api.js";
 import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
 import { bannerStyles } from "./umbrella-banner.js";
-import { loadPointAndAsk } from "./umbrella-point-and-ask.js";
+import { TEXT as UMBRELLA_AI, loadUmbrellaAi } from "./umbrella-ai-people.js";
+import { chatAllowed } from "./umbrella-ai-allowed.js";
+import { openInChat } from "./umbrella-ai-open.js";
 
 const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users" };
 
@@ -29,7 +32,8 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     _setup: { state: true },
     _busy: { state: true },
     _notesOpen: { state: true },
-    _pointAndAsk: { state: true },
+    _umbrellaAi: { state: true },
+    _chatAllowed: { state: true },
   };
 
   #auth;
@@ -43,7 +47,8 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this._setup = null;
     this._busy = false;
     this._notesOpen = false;
-    this._pointAndAsk = null;
+    this._umbrellaAi = null;
+    this._chatAllowed = false;
     this.consumeContext(UMB_NOTIFICATION_CONTEXT, (ctx) => (this.#notifications = ctx));
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx) return;
@@ -60,7 +65,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   async #load() {
     const seq = ++this.#seq;
     const setup = this.#loadSetup();
-    const pointAndAsk = loadPointAndAsk(this.#auth);
+    const umbrellaAi = Promise.all([loadUmbrellaAi(this.#auth), chatAllowed(this.#auth)]);
     try {
       const data = await request(this.#auth, "GET", "overview");
       if (seq !== this.#seq) return;
@@ -71,8 +76,10 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       this._error = error.message;
     }
     await setup;
-    const loaded = await pointAndAsk;
-    if (seq === this.#seq) this._pointAndAsk = loaded;
+    const [loaded, allowed] = await umbrellaAi;
+    if (seq !== this.#seq) return;
+    this._umbrellaAi = loaded;
+    this._chatAllowed = allowed;
   }
 
   async #loadSetup() {
@@ -150,16 +157,10 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   async #openConnect(userKey) {
     const user = userKey ? this.#user(userKey) : null;
     const clientId = user?.clientIds?.[0] ?? undefined;
-    let result;
     try {
-      result = await umbOpenModal(this, UMBRELLA_CONNECT_MODAL, {
-        data: { clientId, canManageUsers: this._data?.canManageUsers === true },
-      });
+      await umbOpenModal(this, UMBRELLA_CONNECT_MODAL, { data: { clientId } });
     } catch {
-      return;
-    }
-    if (result?.action === "new-connection") {
-      await this.#newConnection();
+      // Close is the only way out.
     }
   }
 
@@ -212,6 +213,20 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this.dispatchEvent(new CustomEvent("umbrella-show-sessions", { detail: { key }, bubbles: true, composed: true }));
   }
 
+  /** Lets somebody choose a page, and opens it with the chat. */
+  async #openChat() {
+    let picked;
+    try {
+      picked = await umbOpenModal(this, UMB_DOCUMENT_PICKER_MODAL, { data: { multiple: false, hideTreeRoot: true } });
+    } catch {
+      return;
+    }
+    const documentKey = picked?.selection?.[0];
+    if (!documentKey) return;
+    const problem = await openInChat(async () => ({ auth: this.#auth, documentKey, culture: null }));
+    if (problem) this.#notifications?.peek("warning", { data: { message: problem } });
+  }
+
   #renderStatus() {
     const { findings } = this._data;
     const apiUsers = this.#connectedUsers();
@@ -250,6 +265,12 @@ export class UmbrellaOverviewElement extends UmbLitElement {
           <p title=${leadText}>${lead}</p>
         </div>
         <div class="status-actions">
+          ${this._chatAllowed
+            ? html`<uui-tag look="secondary">Experimental</uui-tag>
+                <uui-button look="secondary" compact label="Open ${UMBRELLA_AI.name}" @click=${this.#openChat}>
+                  <umb-icon name="icon-chat"></umb-icon> Open ${UMBRELLA_AI.name}
+                </uui-button>`
+            : nothing}
           ${notes.length > 0
             ? html`<uui-button
                 look="secondary"
@@ -408,7 +429,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
             .products=${products}
             .busy=${this._busy}
             .canManageUsers=${canManageUsers === true}
-            .pointAndAsk=${this._pointAndAsk}
+            .umbrellaAi=${this._umbrellaAi}
             @edit-permissions=${(e) => this.#editPermissions(e.detail.key)}
             @sessions=${(e) => this.#showSessions(e.detail.key)}
             @info=${(e) => this.#showInfo(e.detail.key)}

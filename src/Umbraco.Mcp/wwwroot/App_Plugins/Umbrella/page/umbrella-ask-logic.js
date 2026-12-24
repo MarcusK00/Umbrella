@@ -2,7 +2,7 @@
  * Finding, naming and describing places on a page of the site. It has no state, so it can be tested alone.
  *
  * A section is a block the site drew between two comments, `<!--umb <key> <type alias>-->` and `<!--/umb-->`, which the
- * add-on writes for a person who may use Point & ask: `{ key, alias, start, end, parent }`.
+ * add-on writes for a person who may use Umbrella AI: `{ key, alias, start, end, parent }`.
  *
  * A target is what somebody points at:
  * - `{ kind: "element", element, section }`, where `section` is set when the whole section is meant,
@@ -103,6 +103,12 @@ export function pageOf(root) {
   const script = root.querySelector("script[data-umbrella-page]");
   return script ? { documentKey: script.dataset.umbrellaPage, culture: script.dataset.umbrellaCulture ?? null } : null;
 }
+
+// ---- Requests
+
+/** Whether the AI is doing a request, or has one to start on. One that waits while nobody listens isn't being done. */
+export const isWorking = (asks, listening) =>
+  asks.some(({ status }) => status === "working" || (status === "waiting" && listening));
 
 // ---- Pointing
 
@@ -296,7 +302,7 @@ const areaOf = ({ x, y, width, height }) => ({
   pageWidth: document.documentElement.clientWidth,
 });
 
-/** One place of a request, as `POST point-and-ask/requests` takes it. `page` is what `pageOf` gave, and `url` the path of the page. */
+/** One place of a request, as `POST umbrella-ai/requests` takes it. `page` is what `pageOf` gave, and `url` the path of the page. */
 export function placeFor(number, target, sections, page, url) {
   const { kind } = target;
   const section = kind === "element" ? target.section ?? sectionOf(target.element, sections) : null;

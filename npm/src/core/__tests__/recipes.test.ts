@@ -67,7 +67,7 @@ it("orders combined work, adds the related steps and drops duplicates", () => {
   expect(recipePlan(["handle-a-request"], available)).toEqual(["handle-a-request"]);
 });
 
-it("prepares Point & ask on demand with permitted metadata only", async () => {
+it("prepares Umbrella AI on demand with permitted metadata only", async () => {
   const calls: string[] = [];
   const id = "b871f83c-2395-4894-be0f-5422c1a71e48";
   const root = { id, documentType: { id }, isTrashed: false };
@@ -101,7 +101,7 @@ it("prepares Point & ask on demand with permitted metadata only", async () => {
     const result = await client.callTool({ name: "get-recipe", arguments: { name: "handle-a-request", also: ["understand-site"] } });
     expect(calls).toEqual(["roots", "page", "types"]);
     const content = JSON.stringify(result.content);
-    expect(content.indexOf("Understand this site")).toBeLessThan(content.indexOf("Handle a Point & ask request"));
+    expect(content.indexOf("Understand this site")).toBeLessThan(content.indexOf("Handle an Umbrella AI request"));
     expect(content).toContain("Quote");
     expect(content).toContain("Umbraco.BlockList");
     expect(content).not.toContain("private text");

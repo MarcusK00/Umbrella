@@ -3,9 +3,6 @@ namespace Umbraco.Mcp.Rewind;
 /// <summary>A kind of change, as the dashboard counts and filters them. One change can be of several.</summary>
 public enum RewindKind { Created, Edited, Published, Moved }
 
-/// <summary>How much of a session has been undone, by what is stored; <see cref="Any"/> doesn't filter.</summary>
-public enum RewindUndoState { Any, NotUndone, PartlyUndone, Undone }
-
 /// <summary>
 /// Which sessions to list. A session matches when it matches the session's own filters and one of its changes matches
 /// every change filter (<paramref name="Kind"/>, <paramref name="Search"/>, <paramref name="From"/>,
@@ -16,7 +13,6 @@ public sealed record RewindSessionFilter(
     Guid? UserKey = null,
     string? Search = null,
     RewindKind? Kind = null,
-    RewindUndoState State = RewindUndoState.Any,
     DateTime? From = null,
     DateTime? To = null);
 

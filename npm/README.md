@@ -1,6 +1,6 @@
 # umbrella-mcp
 
-One MCP server for your Umbraco site. It loads the Umbraco CMS tools, plus Umbraco Forms, Umbraco Automate and Umbraco Engage tools when the site has those products installed. Tools are prefixed `cms--`, `forms--`, `automate--` and `engage--`, and `get-mcp-health` explains what loaded and why.
+One MCP server for your Umbraco site. It loads the Umbraco CMS tools, plus Umbraco Forms, Umbraco Automate and Umbraco Engage tools when the site has those products installed. Tools are prefixed `cms--`, `forms--`, `automate--` and `engage--`, and `umbrella-health-check` explains what loaded and why.
 
 ## Setup
 
@@ -30,7 +30,7 @@ Without the NuGet package, the server still starts, with CMS tools only.
 
 With it, what a session changes in any product is listed on Settings → Umbrella → **Sessions**, where changes to content, elements and media can be compared and undone ([details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo)). For that, the server adds headers to its requests: `X-Umbrella-Session` (a new id per run), `X-Umbrella-Client` (the AI tool's name) and, for a tool that can change something, `X-Umbrella-Tool` (the tool's name).
 
-[Point & ask](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#point--ask) lets a linked user point at a page and ask their AI tool for changes. It is on by default and unavailable in production. Sessions lists finished requests with what the AI says it did. File edits can't be undone there.
+[Umbrella AI](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#umbrella-ai) (experimental) lets a linked user choose a place on a page and ask their AI tool to change it. It is on by default and unavailable in production. Sessions lists finished requests with what the AI says it did. File edits can't be undone there.
 
 To change part of a template, partial view, stylesheet or script, the AI sends only the text that changes (`edits`), not the whole file.
 

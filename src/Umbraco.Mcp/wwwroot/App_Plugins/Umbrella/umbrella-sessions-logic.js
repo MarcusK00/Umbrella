@@ -48,9 +48,6 @@ const BLOCK_TEXTS = {
 /** The name to show for a change or an undo outcome. */
 export const itemName = (item) => item.name || "(no name)";
 
-/** Whether the change is of a kind that is there to be read, never to be undone; nothing is wrong with it then. */
-export const isListedOnly = (change) => change.itemType === "tool" || change.itemType === "ask";
-
 /** What the AI says it did about a request, "" for anything else. The site can't check it, so it says whose words they are. */
 export const answerText = (change) => (change.itemType === "ask" && change.answer ? `The AI says: ${change.answer}` : "");
 
@@ -114,6 +111,12 @@ export function blockText(change) {
 
 export const isUndone = (change) => Boolean(change.undoneAt);
 
+/**
+ * What a row says about undoing: only what somebody needs to know before "Undo anyway", and an item that couldn't be read.
+ * That something can't be undone is not worth a word: the tab is there to see what changed.
+ */
+export const reasonText = (change) => (change.error || canForceUndo(change) ? blockText(change) : "");
+
 /** Whether a plain "Undo" is offered. */
 export const canUndo = (change) => !isUndone(change) && !change.error && change.block === "none";
 
@@ -161,12 +164,12 @@ export const canCompare = (change) =>
  * What "Undo session" would do: the names it undoes and skips (with why), and the names that go live, go offline or get
  * an earlier published version back. A name can be in more than one of the last three.
  * `ids` are the changes to send, only the ones listed as undone, and `left` the skipped changes themselves, for the
- * result. Changes that are undone already are left out.
+ * result. Changes that are undone already, and those of a kind that is only listed, are left out.
  */
 export function undoSummary(changes) {
   const summary = { ids: [], left: [], undo: [], skip: [], goesLive: [], goesOffline: [], changesPublished: [] };
   for (const change of changes) {
-    if (isUndone(change)) continue;
+    if (isUndone(change) || change.block === "notSupported") continue;
     const name = itemName(change);
     if (!canUndo(change)) {
       summary.skip.push({ name, reason: blockText(change) });
@@ -246,13 +249,8 @@ export function rangeText(first, last) {
 
 export const countText = (n) => `${n} ${n === 1 ? "change" : "changes"}`;
 
-/** "4 changes, 2 can be undone", above an open session's changes. */
-export function summaryText(changes) {
-  const undoable = undoSummary(changes).ids.length;
-  return undoable
-    ? `${countText(changes.length)}, ${undoable} can be undone`
-    : `${countText(changes.length)}. Nothing here can be undone.`;
-}
+/** "4 changes", above an open session's changes. */
+export const summaryText = (changes) => countText(changes.length);
 
 /** The given names of what a session changed, all of them; "" when it has none. */
 export const namesText = (session) => (session.names ?? []).join(", ");

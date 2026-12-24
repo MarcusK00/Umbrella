@@ -1,5 +1,5 @@
 import { CAPTURE_RAW_HTTP_RESPONSE, UmbracoManagementClient, setCustomTransport, type CustomTransport } from "@umbraco-cms/mcp-server-sdk";
-import { POINT_AND_ASK_PATH, defaultAskRequest } from "../point-and-ask.js";
+import { UMBRELLA_AI_PATH, defaultAskRequest } from "../umbrella-ai.js";
 import { CLIENT_HEADER, SESSION_HEADER, TOOL_HEADER, cleanClientName, withSessionHeaders } from "../session-headers.js";
 import { bindTool } from "../tool-context.js";
 
@@ -128,9 +128,9 @@ it("keeps request polling, CMS work and the answer in one client session", async
   }
 
   expect(calls.map(({ config }) => config.url)).toEqual([
-    `${POINT_AND_ASK_PATH}/requests/next`,
+    `${UMBRELLA_AI_PATH}/requests/next`,
     "/umbraco/management/api/v1/document/123",
-    `${POINT_AND_ASK_PATH}/requests/abc/answer`,
+    `${UMBRELLA_AI_PATH}/requests/abc/answer`,
   ]);
   for (const { config } of calls) {
     expect(config.headers).toMatchObject({ [SESSION_HEADER]: SESSION, [CLIENT_HEADER]: "Editor" });

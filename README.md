@@ -9,7 +9,7 @@ One MCP server for your Umbraco site. Umbrella detects which Umbraco products th
 | Package | Where it runs | What it does |
 |---|---|---|
 | [`Umbraco.Community.Umbrella`](https://www.nuget.org/packages/Umbraco.Community.Umbrella) (NuGet) | In your Umbraco site | Detects installed products, serves `GET /umbraco/management/api/v1/mcp/capabilities`, adds **MCP** health checks, and the **Umbrella** dashboard with the config for each AI tool and [undo for what an AI changed](#sessions-and-undo) |
-| [`umbrella-mcp`](https://www.npmjs.com/package/umbrella-mcp) (npm) | On your machine, started by your AI tool | Stdio MCP server: CMS tools always, Forms, Automate and Engage tools when the site has them. Tools are prefixed `cms--`, `forms--`, `automate--`, `engage--`; `get-mcp-health` explains what loaded and why |
+| [`umbrella-mcp`](https://www.npmjs.com/package/umbrella-mcp) (npm) | On your machine, started by your AI tool | Stdio MCP server: CMS tools always, Forms, Automate and Engage tools when the site has them. Tools are prefixed `cms--`, `forms--`, `automate--`, `engage--`; `umbrella-health-check` explains what loaded and why |
 
 The site only needs the NuGet package, but installing it doesn't connect your AI tool. Each person connects their own: on Settings → **Umbrella** → **Overview**, **New connection** creates their API user, its access and its client secret, and hands over the config for their AI tool ([Get started](#get-started)). The AI tool then starts `umbrella-mcp` with `npx`, which downloads it the first time.
 
@@ -29,7 +29,7 @@ Then run `/plugin configure umbrella@umbrella` in Claude Code to add the client 
 - [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)
 - [Configuration](#configuration)
 - [Tool permissions](#tool-permissions)
-- [Point & ask](#point--ask)
+- [Umbrella AI](#umbrella-ai)
 - [Sessions and undo](#sessions-and-undo)
 - [Recipes](#recipes)
 - [Health checks](#health-checks)
@@ -108,7 +108,7 @@ On Umbraco 17 or 18, use Umbrella 17.x or 18.x instead: follow the [Umbraco 17](
 
 4. **Start it.** Restart or reload your AI tool and approve the `umbraco` server when it asks. `npx` downloads and starts `umbrella-mcp`.
 
-5. **Check it works.** If the New connection panel is still open, it says when the AI tool has connected and which products it loaded. Ask the AI to call `get-mcp-health`: it sums up what the API user can use, and lists each product, whether its tools loaded, and how many. In the backoffice, Settings → **Umbrella** → **Overview** shows the API user the server connected as, whether it can reach each product, and what to fix if not.
+5. **Check it works.** If the New connection panel is still open, it says when the AI tool has connected and which products it loaded. Ask the AI to call `umbrella-health-check`: it sums up what the API user can use, and lists each product, whether its tools loaded, and how many. In the backoffice, Settings → **Umbrella** → **Overview** shows the API user the server connected as, whether it can reach each product, and what to fix if not.
 
 ### The config
 
@@ -130,7 +130,7 @@ Every tab on the Overview is a variant of this config:
 }
 ```
 
-- **Version:** the config pins `umbrella-mcp` to the add-on's version: the two packages are released together with the same version number. After upgrading the add-on, change the version in your config; the Overview, the "MCP client setup" check and `get-mcp-health` say when they differ.
+- **Version:** the config pins `umbrella-mcp` to the add-on's version: the two packages are released together with the same version number. After upgrading the add-on, change the version in your config; the Overview, the "MCP client setup" check and `umbrella-health-check` say when they differ.
 - **HTTPS:** `UMBRACO_BASE_URL` must be `https://`, because the Management API token endpoint rejects plain HTTP. Open the backoffice over HTTPS to get the right address in the config.
 - **Local sites:** for a site on `localhost` the config sets `NODE_TLS_REJECT_UNAUTHORIZED=0`, because Node does not trust the ASP.NET Core development certificate. This turns off certificate checks for the MCP server process only, and only when the site is on the local machine.
 
@@ -154,7 +154,7 @@ In Claude Code (the terminal, the VS Code and JetBrains extensions, and the Desk
 
 3. **Start it.** Restart Claude Code, or run `/reload-plugins`. `/mcp` lists the server as `plugin:umbrella:umbraco`.
 
-The plugin also adds `/umbrella:health`, which calls `get-mcp-health` and explains what loaded and what to fix.
+The plugin also adds `/umbrella:health`, which calls `umbrella-health-check` and explains what loaded and what to fix.
 
 | Value | Meaning |
 |---|---|
@@ -164,7 +164,7 @@ The plugin also adds `/umbrella:health`, which calls `get-mcp-health` and explai
 | `tls_reject_unauthorized` | `1` (the default) checks the site's HTTPS certificate. `0` turns the checks off for this MCP server: only for a site on your own machine with the ASP.NET Core development certificate. The Overview's command sets it for a `localhost` site |
 
 - **Updates:** Claude Code doesn't update plugins from this marketplace on its own unless you turn auto-update on (`/plugin` → Marketplaces). After upgrading the add-on, run `claude plugin marketplace update umbrella` and `claude plugin update umbrella@umbrella`, then restart Claude Code.
-- **Version:** the marketplace follows `v19/main`, so it installs the latest 19.x release. If your site runs an older add-on, the Overview and `get-mcp-health` note that the versions differ. To install a specific release instead, add the marketplace from its release tag, for example `MarcusK00/Umbrella#v<version>`.
+- **Version:** the marketplace follows `v19/main`, so it installs the latest 19.x release. If your site runs an older add-on, the Overview and `umbrella-health-check` note that the versions differ. To install a specific release instead, add the marketplace from its release tag, for example `MarcusK00/Umbrella#v<version>`.
 - **One site per install:** the plugin keeps one set of values. For a second site, use the `claude mcp add` command from the Overview.
 - **Claude Code only:** Claude Desktop's chat, Cursor and VS Code's own MCP settings don't load Claude Code plugins. Use their configs from the Overview; Codex and Antigravity have their own plugin setups below.
 
@@ -189,7 +189,7 @@ This repository is also a Codex plugin marketplace (`.agents/plugins/marketplace
 
    Add those exports to your shell profile so Codex sees them across sessions, then restart Codex.
 
-3. **Check it.** Ask Codex to run `$health` (or call `get-mcp-health`). After upgrading the add-on, run `codex plugin marketplace upgrade umbrella` and reinstall `umbrella@umbrella`.
+3. **Check it.** Ask Codex to run `$health` (or call `umbrella-health-check`). After upgrading the add-on, run `codex plugin marketplace upgrade umbrella` and reinstall `umbrella@umbrella`.
 
 ### Antigravity plugin
 
@@ -212,13 +212,13 @@ This repository is also a Codex plugin marketplace (`.agents/plugins/marketplace
    | `UMBRACO_CLIENT_SECRET` | The API user's client secret |
    | `NODE_TLS_REJECT_UNAUTHORIZED` | `1` to verify HTTPS certificates, or `0` only for a `localhost` site using the ASP.NET Core development certificate |
 
-3. **Check it.** Restart or reload, then run `/health` (or ask Antigravity to call `get-mcp-health`). To update after upgrading the add-on, run `agy plugin install` again from the release branch or checkout.
+3. **Check it.** Restart or reload, then run `/health` (or ask Antigravity to call `umbrella-health-check`). To update after upgrading the add-on, run `agy plugin install` again from the release branch or checkout.
 
 ## Teams, editors and hosted sites
 
 Several people, or several AI agents, can work on the same site at once. Each connects as its own API user, and each API user can have its own access per product:
 
-![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks get-mcp-health what it can use. A table then shows each agent's access per product.](docs/images/umbrella-agents.svg)
+![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks umbrella-health-check what it can use. A table then shows each agent's access per product.](docs/images/umbrella-agents.svg)
 
 ![Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection](docs/images/1%20Overview.png)
 
@@ -242,7 +242,7 @@ Tool settings are guardrails, not access control: see [Known limitations](#known
 | Setting | Default | Meaning |
 |---|---|---|
 | `Umbraco:Mcp:ClientId` | `umbraco-back-office-mcp` | The client id the config on Settings → Umbrella → Overview starts with when no API user is picked yet. The "MCP API user" check does not use it: it reports on whichever API user the MCP server connected as |
-| `Umbraco:Mcp:PointAndAsk:Enabled` | `true` | Allow [Point & ask](#point--ask) outside production |
+| `Umbraco:Mcp:UmbrellaAi:Enabled` | `true` | Allow [Umbrella AI](#umbrella-ai) outside production |
 | `Umbraco:Mcp:Rewind:Enabled` | `true` | Record what API users change, for [Sessions and undo](#sessions-and-undo) |
 | `Umbraco:Mcp:Rewind:RetentionDays` | `14` | How many days a session, with its copies of content, is kept after its last change. At least 1 |
 
@@ -276,7 +276,7 @@ The command `npx -y umbrella-mcp@<version> --list-tools`, run with the same envi
 
 Settings → **Umbrella** → **Permissions** sets which tools the MCP server exposes. (The switcher at the top left has **Overview**, and under it **Permissions** and **Sessions**.) On the left you pick whose settings you edit: **Defaults** (shared by every API user) or one API user. On the right, pick a product tab to configure its **access** setting, four steps from least to most:
 
-- **Off:** the MCP server doesn't load the product at all. Your AI tool sees none of its tools, and the server's instructions don't mention it. `get-mcp-health` notes that it was switched off in the backoffice. Umbraco CMS can't be switched off, because the MCP server signs in through it.
+- **Off:** the MCP server doesn't load the product at all. Your AI tool sees none of its tools, and the server's instructions don't mention it. `umbrella-health-check` notes that it was switched off in the backoffice. Umbraco CMS can't be switched off, because the MCP server signs in through it.
 - **Read-only:** only tools marked read-only (the ones that list and fetch), so the AI can look at that product but not change it.
 - **No deletes:** leaves out the tools the product marks as destructive (`destructiveHint`), so the AI can create and edit but not delete. That is mostly deletes, emptying recycle bins and terminating runs, plus removing and disconnecting Automate steps, Automate version rollback, running a Forms record action, and a few Engage switches and permission changes. Unpublishing, moving to the recycle bin, and CMS and Forms version rollback are not flagged, so they stay available.
 - **Full:** every tool in the groups that are switched on, the default.
@@ -287,9 +287,9 @@ Under the access setting, a bar shows how many of the product's tools the AI too
 - **On by default:** every group starts ticked. Untick the ones you don't want; once you save a product, the saved list is used from then on.
 - **When it applies:** the next time the MCP server starts. Reconnect it in your AI tool after saving.
 - **Before the first start:** Permissions has no tool groups until an MCP server has started once, because the server reports its tool groups when it starts.
-- **The access setting always applies:** it only removes tools, so the environment can't undo it. A product switched off stays off even when `UMBRACO_MCP_MODULES` forces it on. If the MCP server can't read the settings when it starts (the site answers with an error), it loads the CMS read-only and no other product, also not a forced one, and `get-mcp-health` says so; restart it once the site answers. `UMBRACO_READONLY=true` makes every product read-only and `UMBRACO_NO_DESTRUCTIVE=true` removes destructive tools from every product, whatever the dashboard says.
+- **The access setting always applies:** it only removes tools, so the environment can't undo it. A product switched off stays off even when `UMBRACO_MCP_MODULES` forces it on. If the MCP server can't read the settings when it starts (the site answers with an error), it loads the CMS read-only and no other product, also not a forced one, and `umbrella-health-check` says so; restart it once the site answers. `UMBRACO_READONLY=true` makes every product read-only and `UMBRACO_NO_DESTRUCTIVE=true` removes destructive tools from every product, whatever the dashboard says.
 - **If the site can't be read:** when the MCP server can't read the site's settings it can't apply the dashboard's access settings, so set `UMBRACO_NO_DESTRUCTIVE=true` (or `UMBRACO_READONLY=true`) in the AI tool's config to enforce it regardless.
-- **Older servers:** an MCP server from before the No deletes step ignores it, one from before Off loads the product anyway, and one older than 18.1.0 still offers the tools switched off one by one. The Overview warns when that is the case (for example **1 tool is switched off, but the MCP server of … is older and still offers them**); update the server version in each AI tool's config. The version notes on the Overview and in `get-mcp-health` flag a server that isn't the add-on's version.
+- **Older servers:** an MCP server from before the No deletes step ignores it, one from before Off loads the product anyway, and one older than 18.1.0 still offers the tools switched off one by one. The Overview warns when that is the case (for example **1 tool is switched off, but the MCP server of … is older and still offers them**); update the server version in each AI tool's config. The version notes on the Overview and in `umbrella-health-check` flag a server that isn't the add-on's version.
 - **Not a security control:** anyone with the API user's credentials can call the Management API directly. Use the API user's groups and sections to limit what it can do.
 
 The settings and the reported tool groups are stored in the `umbracoKeyValue` table, so they survive restarts and are shared by every server of a load-balanced site. Changing them needs access to the Settings section.
@@ -308,18 +308,25 @@ When each developer has their own API user, the tool settings can differ per use
 - **No section access:** for a single API user, a product whose section none of its user groups grant isn't listed: its MCP server doesn't load that product, whatever the access says. The Overview's Connections table shows it as **No access**. Grant the section to one of its groups in Users to give it access.
 - **Per product, all or nothing:** a custom setting holds a product's groups and access together. A user can't follow the default groups with its own access.
 - **Any API user:** every API user on the site can be picked, also one that has never connected, so you can set up a new developer before their first start. Disabled API users aren't listed; enable one again (**Enable API user** on its row on the Overview) to edit its settings.
-- **When it applies:** the next time that user's MCP server starts, so they reconnect it in their AI tool. `get-mcp-health` says when the settings are the user's own ("for this API user").
+- **When it applies:** the next time that user's MCP server starts, so they reconnect it in their AI tool. `umbrella-health-check` says when the settings are the user's own ("for this API user").
 - **Counts:** for a single API user, the tool counts come from that user's own last start. A user whose MCP server hasn't started yet shows its groups and access without counts until it has, because the counts depend on each API user's permissions (the CMS tools in particular). A product that was off for the user isn't in its last report, so its groups come from the defaults until the user's server starts with it on. Under **Defaults**, each group shows the highest count any API user's MCP server reported.
-- **Overview:** Settings → Umbrella → **Overview** has a status banner beside the view switcher (**Everything is working**, **Ready to connect**, or how many things need attention, grouped by products, MCP server and API users, with info notes such as an older `umbrella-mcp` behind an info toggle). Below it, **Default permissions** shows one card per installed product with its version, default access level and tool count, plus **Edit default permissions**. **Connections** lists each connected API user (and users created with **New connection**, marked **Not connected** until first start) with **Default**, **Custom**, **Off** or **No access** per product, its last connected date and time, and, when you click the row, **Edit permissions**, **Sessions**, **Info** and **More** (see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)). A product that is installed but that an API user's MCP server didn't load at its last start (although it is on for that user and the user has its section) is a warning under products; ask the AI to call `get-mcp-health` for the reason.
+- **Overview:** Settings → Umbrella → **Overview** has a status banner beside the view switcher (**Everything is working**, **Ready to connect**, or how many things need attention, grouped by products, MCP server and API users, with info notes such as an older `umbrella-mcp` behind an info toggle). Below it, **Default permissions** shows one card per installed product with its version, default access level and tool count, plus **Edit default permissions**. **Connections** lists each connected API user (and users created with **New connection**, marked **Not connected** until first start) with **Default**, **Custom**, **Off** or **No access** per product, its last connected date and time, and, when you click the row, **Edit permissions**, **Sessions**, **Info** and **More** (see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)). A product that is installed but that an API user's MCP server didn't load at its last start (although it is on for that user and the user has its section) is a warning under products; ask the AI to call `umbrella-health-check` for the reason.
 
-## Point & ask
+## Umbrella AI
 
-On a development site, you can point at a place on a page and tell your AI tool what to change. This is called **Point & ask**. It is on by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production. Anywhere else, a test or staging site included, every signed-in backoffice user gets the chat on the site's pages.
+**Umbrella AI** is experimental. On a development site, you choose a place on a page and tell your AI tool what to change. It is on by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production. Anywhere else, a test or staging site included, every signed-in backoffice user gets the chat on the site's pages.
 
-1. To switch it off for a site, set `Umbraco:Mcp:PointAndAsk:Enabled` to `false` and restart the site.
-2. Restart the AI tool if it was running before the site had Point & ask. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
-3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Point & ask, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
-4. Tell the AI tool to **wait for my requests**. In the chat, choose **Point**, click a place and send your request.
+1. To switch it off for a site, set `Umbraco:Mcp:UmbrellaAi:Enabled` to `false` and restart the site.
+2. Restart the AI tool if it was running before the site had Umbrella AI. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
+3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Umbrella AI, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
+4. Tell the AI tool to **wait for my requests**. In the chat, choose **Edit**, click a place and send your request. Drag to mark an area, or hold Shift and click to choose several elements. **Browse** lets you use the page as usual.
+
+There are two quick ways to a page with the chat ready to edit, each in a new tab:
+
+- **Content:** open the page and choose **Open in Umbrella AI** in the menu beside **Save and preview**.
+- **Settings → Umbrella → Overview:** choose **Open Umbrella AI** and pick a page.
+
+The page has to be published, and on the domain you are signed in to. Save first: changes you haven't saved in the editor aren't on the page.
 
 The AI saves changes to content as drafts, unless you ask it to publish, and you see your drafts on the page. Changes to templates, partial views, stylesheets and scripts are live at once, as files have no drafts; the chat says when that happens.
 
@@ -327,15 +334,15 @@ With each place you point at, your AI tool gets the HTML of that spot as you see
 
 Everybody connects this way, administrators and editors alike, and nobody needs access to Settings for it. A code works once, for 10 minutes. Only give your AI tool a code from your own chat: with a code from somebody else, their requests would go to your AI tool.
 
-You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, open **Look** in the chat (the sliders icon) and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Point & ask**.
+You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, press **AI is listening** (or **AI isn't listening**) at the top of the chat and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Umbrella AI**.
 
-An administrator can end or pause somebody's link through the Management API, under `/umbraco/management/api/v1/mcp`: `GET point-and-ask` lists the people, `DELETE point-and-ask/people/{userKey}` removes a link, and `PUT point-and-ask/people/{userKey}` with `{"enabled":false}` switches it off, so that person can't connect again until it is switched on.
+An administrator can end or pause somebody's link through the Management API, under `/umbraco/management/api/v1/mcp`: `GET umbrella-ai` lists the people, `DELETE umbrella-ai/people/{userKey}` removes a link, and `PUT umbrella-ai/people/{userKey}` with `{"enabled":false}` switches it off, so that person can't connect again until it is switched on.
 
-The AI connects with `connect-point-and-ask`, and uses `wait-for-request` and `answer-request` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished request: what you wrote, the page, and what the AI says it did. That is the only trace there of a change an AI tool makes to the project's files itself, without Umbrella's tools. No change to a file can be undone through Sessions. The rest of the conversation isn't recorded. Several requests can share a session, so check the other changes before using **Undo session**.
+The AI connects with `connect-umbrella-ai`, and uses `wait-for-request` and `answer-request` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished request: what you wrote, the page, and what the AI says it did. That is the only trace there of a change an AI tool makes to the project's files itself, without Umbrella's tools. No change to a file can be undone through Sessions. The rest of the conversation isn't recorded. Several requests can share a session, so check the other changes before using **Undo session**.
 
 ## Sessions and undo
 
-Settings → **Umbrella** → **Sessions** shows what each AI session changed, in the CMS, Forms, Automate and Engage. Changes to content, elements and media can be undone: one, or the whole session. The site records the changes, for API users that have connected through Umbrella (or send a session id, as `umbrella-mcp` does). What people edit themselves isn't recorded.
+Settings → **Umbrella** → **Sessions** is a log of what each AI session changed, in the CMS, Forms, Automate and Engage, so you can follow and check what the AI does. Changes to content, elements and media can also be undone. The site records the changes, for API users that have connected through Umbrella (or send a session id, as `umbrella-mcp` does). What people edit themselves isn't recorded.
 
 A **session** is what one API user changed from one run of the MCP server. It ends after 30 minutes without changes, after 24 hours, or when something in it is undone; the next change starts a new one. An older `umbrella-mcp` sends no session id, so its changes are grouped per API user and show no AI tool.
 
@@ -348,7 +355,7 @@ A **session** is what one API user changed from one run of the MCP server. It en
 | Document types, media types, data types, templates, dictionary items | Created, changed, deleted | No |
 | Element folders | Moved, moved to the recycle bin | No |
 | Everything else a tool changes: Forms, Automate, Engage, and the rest of the CMS (sorting, members, users, languages, partial views and so on) | The product and the tools used, for example **Umbraco Forms: create form** | No |
-| Finished [Point & ask](#point--ask) requests | What you wrote, the page, and what the AI says it did | No |
+| Finished [Umbrella AI](#umbrella-ai) requests | What you wrote, the page, and what the AI says it did | No |
 
 The row "Everything else" needs an `umbrella-mcp` of the same version as the add-on, or newer: an earlier one doesn't name its tools.
 
@@ -360,8 +367,8 @@ The row "Everything else" needs an `umbrella-mcp` of the same version as the add
 ### The tab
 
 - **At the top:** the number of sessions, the changes counted as **Created**, **Edited**, **Published or unpublished** and **Moved or deleted**, and changes by day. Press a count or a day to filter the list.
-- **The list:** sessions by day, each named after what it changed, with its API user (the avatar is that user's) and AI tool. Search by item name, and filter by API user and status (**Not undone**, **Partly undone**, **Undone**). A session marked **Incomplete** has a change that couldn't be recorded.
-- **An open session:** its changes, oldest first. **Open** goes to the item, **Compare** shows it before the session next to now, **Undo** puts that one back, and **Undo session** everything that can be.
+- **The list:** sessions by day, each named after what it changed, with its API user (the avatar is that user's) and AI tool. Search the changes by the name of what was changed, and filter by API user. A session marked **Incomplete** has a change that couldn't be recorded.
+- **An open session:** its changes, oldest first. **Open** goes to the item, **Compare** shows it before the session next to now, **Undo** puts that one back, and **Undo session** everything that can be. The buttons show only where they work.
 
 ### What undo does
 
@@ -404,29 +411,29 @@ Some jobs in Umbraco have pitfalls an AI can't see from the tools alone. For tho
 - **Put a form on a page**, with blocks or without, with the right form picker and validation scripts, and an optional follow-up in Automate.
 - **Set up approval before publishing** in Automate. The approval publishes the draft as it is at that moment, so check it right before you approve.
 - **Move or retire pages** with a check of references and redirects.
-- **Understand the site and handle a request** when using Point & ask.
+- **Understand the site and handle a request** when using Umbrella AI.
 
 A recipe is only offered when the tools it needs are available.
 
-When Point & ask is available, the first `wait-for-request` automatically prepares `handle-a-request` if the connection can read documents. The AI receives the overview once, before the first request or during an earlier empty wait. Slow or unavailable lookups can leave the overview incomplete or missing. Ask for `understand-site` to refresh it. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
+When Umbrella AI is available, the first `wait-for-request` automatically prepares `handle-a-request` if the connection can read documents. The AI receives the overview once, before the first request or during an earlier empty wait. Slow or unavailable lookups can leave the overview incomplete or missing. Ask for `understand-site` to refresh it. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
 
 ## Health checks
 
 Settings → Health Check → **MCP** has three checks:
 
 - **MCP products**: which Umbraco products the add-on detected, their versions, whether their Management APIs are available, and whether the connected MCP servers loaded them.
-- **MCP API user**: every API user the MCP server has connected as, whatever its name or client id: when it last connected, whether it can still sign in, and which detected products its sections reach. A missing section is not reported as a problem: an API user for content only doesn't need Automate or Engage. Its MCP server doesn't load those products, and `get-mcp-health` says so. The MCP server connects once when your AI tool starts it, so until then the check only says no MCP server has connected yet. A stdio MCP server has no lasting connection, so the check shows the last connection, not whether one is open right now. Connections are stored in the `umbracoKeyValue` table.
+- **MCP API user**: every API user the MCP server has connected as, whatever its name or client id: when it last connected, whether it can still sign in, and which detected products its sections reach. A missing section is not reported as a problem: an API user for content only doesn't need Automate or Engage. Its MCP server doesn't load those products, and `umbrella-health-check` says so. The MCP server connects once when your AI tool starts it, so until then the check only says no MCP server has connected yet. A stdio MCP server has no lasting connection, so the check shows the last connection, not whether one is open right now. Connections are stored in the `umbracoKeyValue` table.
 - **MCP client setup**: whether each connected API user's MCP server is the add-on's version.
 
 The checks show short rows with the same findings as Settings → Umbrella → Overview, which has the details and the config to copy. The "MCP client setup" description points there, once for the whole group.
 
-In your AI tool, the `get-mcp-health` tool shows what the server loaded and why: the add-on's status, the Umbraco version check, each product with its tool count and issues, and notes on what to fix, including when the server is not the add-on's version.
+In your AI tool, the `umbrella-health-check` tool shows what the server loaded and why: the add-on's status, the Umbraco version check, each product with its tool count and issues, and notes on what to fix, including when the server is not the add-on's version.
 
 ## Troubleshooting
 
-Start with `get-mcp-health` in your AI tool and the **MCP** health checks in the backoffice. They cover most of the cases below.
+Start with `umbrella-health-check` in your AI tool and the **MCP** health checks in the backoffice. They cover most of the cases below.
 
-If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrella/issues/new/choose) with the add-on and `umbrella-mcp` versions and the `get-mcp-health` output. Report security vulnerabilities privately, see the [security policy](SECURITY.md).
+If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrella/issues/new/choose) with the add-on and `umbrella-mcp` versions and the `umbrella-health-check` output. Report security vulnerabilities privately, see the [security policy](SECURITY.md).
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
@@ -443,14 +450,14 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 | With the Codex plugin, `umbraco` doesn't start or exits with a missing variable | `UMBRACO_BASE_URL`, `UMBRACO_CLIENT_ID` or `UMBRACO_CLIENT_SECRET` isn't exported in Codex's launch environment | Export them in your shell profile (`NODE_TLS_REJECT_UNAUTHORIZED=0` for localhost too), then restart Codex |
 | With the Antigravity plugin, `umbrella` stays disabled or doesn't start | Required variables aren't filled in yet, or `NODE_TLS_REJECT_UNAUTHORIZED` isn't set | Enable `umbrella` in **Customizations → Installed** (or `/plugin`) and fill in all four variables (`1`, or `0` for localhost) |
 | The server exits with `its HTTPS certificate was not accepted`, or other TLS errors such as `self-signed certificate` | Node does not trust the site's certificate. The config from the Overview only turns checks off for `localhost` | Trust the certificate with `NODE_EXTRA_CA_CERTS=<path to the .pem>`, or for a local development host only, add `NODE_TLS_REJECT_UNAUTHORIZED=0` to `env` |
-| Only `cms--` tools are listed | The add-on is not installed or not reachable, or a product is not installed, not enabled, or not on major version 19 | `get-mcp-health` gives the reason per product. "MCP products" in the backoffice shows what the site detected |
-| One product's tools are missing although it is installed | It is switched **Off** in Settings → Umbrella → Permissions, in the defaults or for this API user | `get-mcp-health` notes "Switched off in the backoffice". Set its access to another step and reconnect |
-| A product's tools are missing, and `get-mcp-health` says the user groups don't grant its section | The API user's groups don't grant that product's section, so the MCP server leaves it out | If the user should have it, grant the section to one of its groups and reconnect. The "MCP API user" check names the section |
-| "MCP client setup", the dashboard or `get-mcp-health` says the versions differ | Your AI tool's config still pins the `umbrella-mcp` of an earlier add-on | Set `umbrella-mcp@<add-on version>` in the config |
-| Permissions shows "No tool groups reported yet" | No MCP server has started against this site yet | Start it once from your AI tool, then reload the dashboard. If it stays empty, `get-mcp-health` notes why the tool groups could not be reported |
+| Only `cms--` tools are listed | The add-on is not installed or not reachable, or a product is not installed, not enabled, or not on major version 19 | `umbrella-health-check` gives the reason per product. "MCP products" in the backoffice shows what the site detected |
+| One product's tools are missing although it is installed | It is switched **Off** in Settings → Umbrella → Permissions, in the defaults or for this API user | `umbrella-health-check` notes "Switched off in the backoffice". Set its access to another step and reconnect |
+| A product's tools are missing, and `umbrella-health-check` says the user groups don't grant its section | The API user's groups don't grant that product's section, so the MCP server leaves it out | If the user should have it, grant the section to one of its groups and reconnect. The "MCP API user" check names the section |
+| "MCP client setup", the dashboard or `umbrella-health-check` says the versions differ | Your AI tool's config still pins the `umbrella-mcp` of an earlier add-on | Set `umbrella-mcp@<add-on version>` in the config |
+| Permissions shows "No tool groups reported yet" | No MCP server has started against this site yet | Start it once from your AI tool, then reload the dashboard. If it stays empty, `umbrella-health-check` notes why the tool groups could not be reported |
 | Dashboard changes have no effect | The server reads the settings when it starts | Reconnect the MCP server |
 | **Sessions** says `Sessions needs a database update` | The tables for sessions aren't there or are from an earlier version: the package migration didn't run | Run Umbrella's package migration under Packages, then reload |
-| Something an AI changed isn't on **Sessions** | Recording is off, `umbrella-mcp` is older than the add-on, the AI edited site files (only a finished [Point & ask](#point--ask) request shows that), or the change was made by a user that isn't an API user connected through Umbrella | Check `Umbraco:Mcp:Rewind:Enabled`, the server's version, and which user the AI tool signs in as |
+| Something an AI changed isn't on **Sessions** | Recording is off, `umbrella-mcp` is older than the add-on, the AI edited site files (only a finished [Umbrella AI](#umbrella-ai) request shows that), or the change was made by a user that isn't an API user connected through Umbrella | Check `Umbraco:Mcp:Rewind:Enabled`, the server's version, and which user the AI tool signs in as |
 | After the upgrade to Umbraco 19, a document blueprint tool is refused | Blueprints moved to the Library section. Umbraco gives groups that had Settings access to it on upgrade; other groups need the section and a blueprint start node | Grant them to one of the API user's groups |
 | On Umbraco 19, saving a document or element is refused when it changes values shared between languages | User groups have a new permission, "Allow editing shared content", and new groups start without it | Grant it to one of the API user's groups |
 | After the upgrade to Umbraco 19, the site doesn't start and the log mentions `HMACSecretKey` | .NET 11 refuses a badly formed `Umbraco:CMS:Imaging:HMACSecretKey` | Replace it with a valid Base64 key. Keys Umbraco generated itself are fine |
@@ -469,7 +476,7 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
      Then follow [Claude Code plugin](#claude-code-plugin) again.
    - **Codex:** remove the `umbrella` marketplace and plugin, then follow [Codex plugin](#codex-plugin) again. The exported variables stay the same.
    - **Antigravity:** run the install command under [Antigravity plugin](#antigravity-plugin), and check that the four values are still filled in.
-4. **Restart the AI tool** and ask it to call `get-mcp-health`.
+4. **Restart the AI tool** and ask it to call `umbrella-health-check`.
 5. **Check the Permissions view.** Tool groups that are new in 19 are on by default, such as Engage's `start-page`. The CMS groups `indexer` and `searcher` are now one group, `search`: if you had switched off either of them, `search` is off, and tools you had switched off one by one stay off under their new names.
 
 ## Compatibility

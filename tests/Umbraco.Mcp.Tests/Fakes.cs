@@ -342,17 +342,9 @@ internal sealed class FakeRewindRepository : IRewindRepository
     private bool Matches(RewindSession session, RewindSessionFilter filter)
     {
         IReadOnlyList<RewindChange> changes = ListChanges(session.Id);
-        var undone = changes.Count(c => c.UndoneAt is not null);
         var byChange = filter.Kind is not null || filter.Search is not null || filter.From is not null || filter.To is not null;
 
         return (filter.UserKey is null || session.UserKey == filter.UserKey)
-            && filter.State switch
-            {
-                RewindUndoState.NotUndone => undone == 0,
-                RewindUndoState.PartlyUndone => undone > 0 && undone < changes.Count,
-                RewindUndoState.Undone => undone > 0 && undone == changes.Count,
-                _ => true,
-            }
             && (!byChange || changes.Any(c =>
                 (filter.Kind is not { } kind || (c.What & RewindKinds.Flags(kind)) != 0)
                 && (filter.Search is not { } search || c.Name.Contains(search, StringComparison.OrdinalIgnoreCase))

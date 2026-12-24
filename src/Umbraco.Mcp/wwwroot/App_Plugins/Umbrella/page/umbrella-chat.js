@@ -7,7 +7,7 @@ import { MAX_PLACES, cardView, nextStep, readPicture, restorePicture, takesMore 
 import { chatView, extraRightsText, noticeView } from "./umbrella-chat-view.js";
 import { overlayView, placeCard, placeOverlay } from "./umbrella-ask-overlay.js";
 import { AskPage, labelOfTarget } from "./umbrella-ask-page.js";
-import { pageOf, placeFor, rectOf } from "./umbrella-ask-logic.js";
+import { isWorking, pageOf, placeFor, rectOf } from "./umbrella-ask-logic.js";
 import { PageRefresh, softly, typedOnPage } from "./umbrella-ask-refresh.js";
 import { always, thisTab } from "./umbrella-ask-store.js";
 import { call } from "./umbrella-ask-server.js";
@@ -15,9 +15,9 @@ import style from "./umbrella-chat-style.js";
 
 /** Somebody or something still has to act on these. */
 const OPEN = ["waiting", "working"];
+/** The end of the address when the backoffice opens a page to edit it here (`umbrella-ai-address.js`). */
+const TO_EDIT = "#umbrella-ai";
 const ANSWERS = ["done", "failed", "noAnswer", "question", "options"];
-
-const LOOK = { colour: "#3544b1", side: "right", move: true };
 
 export class Chat {
   /** From the site: `{ state, listening, asks, shortcuts, ownShortcuts, connection, code }`. Null until the first answer. */
@@ -27,7 +27,8 @@ export class Chat {
   card = null;
   glows = [];
   unread = 0;
-  prefs = false;
+  /** Whether the connection is shown, under the status line. */
+  details = false;
   /** What the person gives their AI tool to connect: `{ code, until }`, or null. Kept when it has run out. */
   code = null;
   codeError = null;
@@ -63,10 +64,16 @@ export class Chat {
     this.#keepToItself();
     document.documentElement.append(this.host);
 
-    this.look = { ...LOOK, ...always.get("look", {}) };
+    this.look = { side: always.get("look", {}).side === "left" ? "left" : "right" };
     this.met = always.get("met", false);
     this.open = always.get("open", true);
     this.mode = thisTab.get("mode", "browse");
+    if (location.hash === TO_EDIT) {
+      this.open = true;
+      this.mode = "point";
+      always.set("open", true);
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
     this.here = location.pathname;
     this.pageInfo = pageOf(document);
     this.page = new AskPage(this.host, { pick: this.pick, aim: this.#aimed, key: this.#key });
@@ -123,6 +130,10 @@ export class Chat {
     return this.site?.asks ?? [];
   }
 
+  get working() {
+    return this.ready && !this.problem && isWorking(this.asks, this.site.listening);
+  }
+
   get shortcuts() {
     return this.site ? [...this.site.ownShortcuts, ...this.site.shortcuts] : [];
   }
@@ -133,7 +144,7 @@ export class Chat {
   /** Asks the site how things stand, and goes on asking for as long as something can change. */
   ask() {
     clearTimeout(this.#timer);
-    this.#asking ??= call("GET", "point-and-ask/requests")
+    this.#asking ??= call("GET", "umbrella-ai/requests")
       .then((site) => {
         this.problem = null;
         this.#wait = 1000;
@@ -174,7 +185,7 @@ export class Chat {
       this.#connected(0);
       this.#checkCode();
     }
-    if (wasReady && !this.ready) this.prefs = false;
+    if (wasReady && !this.ready) this.details = false;
     if (connected) {
       this.#connected(Date.now());
       // The site sent this page without its sections and drafts, as it does to somebody who isn't connected.
@@ -235,7 +246,7 @@ export class Chat {
     this.#coding = true;
     this.codeError = null;
     try {
-      const { code, validSeconds } = await call("POST", "point-and-ask/code");
+      const { code, validSeconds } = await call("POST", "umbrella-ai/code");
       this.code = { code, until: Date.now() + validSeconds * 1000 };
     } catch (error) {
       this.code = null;
@@ -257,14 +268,14 @@ export class Chat {
 
   disconnect = async () => {
     try {
-      await call("DELETE", "point-and-ask/link");
+      await call("DELETE", "umbrella-ai/link");
       this.sayError = null;
       this.status = "Disconnected";
     } catch (error) {
       // Refused: an administrator, or another tab, was first.
       if (error.status !== 403) this.sayError = error.message;
     }
-    this.prefs = false;
+    this.details = false;
     this.draw();
     this.#focus("[data-first]");
     // An answer that is on its way may be from before.
@@ -376,7 +387,7 @@ export class Chat {
     }
     if (card && (card.reply || card.text.trim() || card.places.length > 1 || card.pictures.length)) return this.#nudge();
     this.page.aim(null);
-    this.prefs = false;
+    this.details = false;
     this.card = { places: [place], text: "", pictures: [], reply: null, at: 0, error: null, sending: false, saved: false };
     this.#cardChanged(true);
   };
@@ -385,6 +396,7 @@ export class Chat {
     if (this.card?.text.trim()) return this.#nudge();
     const pin = this.#pins.get(ask.id);
     const anchor = this.#anchors[ask.id]?.[0] ?? (ask.places[0] && anchorFrom(ask.places[0]));
+    this.details = false;
     const places = anchor ? [{ target: null, anchor, spot: pin?.spot ?? this.page.follow(anchor), place: ask.places[0] }] : [];
     this.card = { places, text: "", pictures: [], reply: ask, at: 0, error: null, sending: false, saved: false };
     this.#cardChanged(true);
@@ -397,8 +409,11 @@ export class Chat {
   };
 
   escape = () => {
-    if (this.prefs) this.prefs = false;
-    else if (this.card) return this.card.sending || this.closeCard();
+    if (this.details) {
+      // Its buttons go, so the keyboard goes back to the line that opened them.
+      if (this.#root.activeElement?.closest(".details")) this.#focus(".state");
+      this.details = false;
+    } else if (this.card) return this.card.sending || this.closeCard();
     else if (this.mode === "point") return this.setMode("browse");
     this.draw();
   };
@@ -406,7 +421,7 @@ export class Chat {
   #key = (e) => {
     if (e.key === "Escape") this.escape();
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || this.card || !this.ready || !this.met) return;
-    if (e.key.toLowerCase() === "p") this.setMode(this.mode === "point" ? "browse" : "point", true);
+    if (e.key.toLowerCase() === "e") this.setMode(this.mode === "point" ? "browse" : "point", true);
   };
 
   #cardChanged(focus) {
@@ -480,7 +495,7 @@ export class Chat {
       fits: card.places[0].place.kind === "gap" ? "gap" : "any", sectionTypes: [],
     };
     try {
-      if (!own.some((s) => s.text === text)) await call("PUT", "point-and-ask/requests/shortcuts", { shortcuts: [shortcut, ...own] });
+      if (!own.some((s) => s.text === text)) await call("PUT", "umbrella-ai/requests/shortcuts", { shortcuts: [shortcut, ...own] });
       card.saved = true;
       card.error = null;
       this.ask();
@@ -500,7 +515,7 @@ export class Chat {
     card.error = null;
     this.draw();
     try {
-      const ask = await call("POST", "point-and-ask/requests", {
+      const ask = await call("POST", "umbrella-ai/requests", {
         text: text.trim(),
         places: card.reply ? [] : card.places.map((p, i) => ({ ...p.place, number: i + 1 })),
         pictures: card.pictures.map(({ name, data }) => ({ name, data })),
@@ -520,7 +535,7 @@ export class Chat {
   /** Asks for something on the whole page, from the chat. Gives false when the text has to stay where it was. */
   askPage = async (text) => {
     try {
-      const ask = await call("POST", "point-and-ask/requests", {
+      const ask = await call("POST", "umbrella-ai/requests", {
         text: text.trim(), places: [placeFor(1, { kind: "page" }, [], this.pageInfo, this.here)], pictures: [], replyTo: null,
       });
       this.#sent(ask, []);
@@ -562,6 +577,7 @@ export class Chat {
 
   setOpen = (open) => {
     this.open = open;
+    this.details = false;
     this.unread = 0;
     always.set("open", open);
     this.draw();
@@ -572,18 +588,19 @@ export class Chat {
   meet = (mode) => {
     this.met = true;
     always.set("met", true);
-    if (mode === "point") this.setMode("point");
-    else this.setOpen(false);
+    // Always, as a page opened from the backoffice starts in Edit.
+    this.setMode(mode);
+    if (mode === "browse") this.setOpen(false);
   };
 
-  setLook = (name, value) => {
-    this.look = { ...this.look, [name]: value };
+  switchSide = () => {
+    this.look = { side: this.look.side === "left" ? "right" : "left" };
     always.set("look", this.look);
     this.draw();
   };
 
-  togglePrefs = () => {
-    this.prefs = !this.prefs;
+  toggleDetails = () => {
+    this.details = !this.details;
     this.draw();
   };
 
@@ -601,8 +618,6 @@ export class Chat {
   #draw() {
     if (!this.host.isConnected || (!this.site && !this.problem)) return;
     const { card } = this;
-    this.host.style.setProperty("--um", this.look.colour);
-    this.#view.classList.toggle("still", !this.look.move);
     const on = {
       changed: () => this.#cardChanged(false), send: this.send, close: this.closeCard, resize: this.resize, resizeTo: this.resizeTo,
       removePlace: this.removePlace, addPictures: this.addPictures, removePicture: this.removePicture, saveShortcut: this.saveShortcut,
@@ -615,7 +630,6 @@ export class Chat {
       ${noticeView(this)}
       ${chatView(this)}
       <div class="unseen" role="status">${this.status}</div>`, this.#view);
-    for (const element of this.#root.querySelectorAll("[data-colour]")) element.style.setProperty("--c", element.dataset.colour);
     const body = this.#root.querySelector(".body");
     if (body && atEnd) body.scrollTop = body.scrollHeight;
     this.#follow();
@@ -647,7 +661,7 @@ export class Chat {
     queueMicrotask(() => queueMicrotask(() => this.#root.querySelector(selector)?.focus({ preventScroll: true })));
   }
 
-  #moves = () => this.look.move && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  #moves = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /** Says no: what is written would be lost. */
   #nudge() {

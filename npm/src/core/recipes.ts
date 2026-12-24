@@ -64,7 +64,7 @@ export function registerRecipeTool(
 
   server.registerTool(RECIPE_TOOL_NAME, {
     description: "Omit name for available workflows. Combine a main recipe with relevant IDs in also. " +
-      "Use handle-a-request to refresh Point & ask context and specific workflows for each request. " +
+      "Use handle-a-request to refresh Umbrella AI context and specific workflows for each request. " +
       "Use only steps within the user's request. Site preparation reads a small sample of CMS metadata.",
     inputSchema: {
       name: z.string().optional().describe("Main recipe ID"),

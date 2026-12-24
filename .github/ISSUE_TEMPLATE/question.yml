@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Setup, configuration and troubleshooting are in the [NuGet package's readme](https://www.nuget.org/packages/Umbraco.Community.Umbrella). `get-mcp-health` in your AI tool and the **MCP** health checks in the backoffice answer most "why is this missing" questions.
+        Setup, configuration and troubleshooting are in the [NuGet package's readme](https://www.nuget.org/packages/Umbraco.Community.Umbrella). `umbrella-health-check` in your AI tool and the **MCP** health checks in the backoffice answer most "why is this missing" questions.
   - type: textarea
     id: question
     attributes:

@@ -4,7 +4,8 @@ const PATHS = {
   hand: "M5 3l6 17 2.5-6.500L20 11z",
   pin: "M12 21s-7-6.200-7-11a7 7 0 0 1 14 0c0 4.800-7 11-7 11zM12 7.500v5M9.500 10h5",
   down: "M6 9l6 6 6-6",
-  look: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+  toLeft: "M20 12H9M13 7l-5 5 5 5M4 5v14",
+  toRight: "M4 12h11M11 7l5 5-5 5M20 5v14",
   picture: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",
   send: "M5 12h14M13 6l6 6-6 6",
 };
