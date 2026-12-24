@@ -20,7 +20,7 @@ Install Umbrella in your site, then connect Claude Code, Codex, Antigravity, VS 
 - **See and undo what the AI changed** (Umbraco 19). **Settings → Umbrella → Sessions** lists what each AI session changed, in the CMS, Forms, Automate and Engage. Content, elements and media can be compared with how they were and undone, one change or all of them. It doesn't silently overwrite what somebody else has edited. Copies of the changed content, which can hold personal data, are kept in your site's database for about 14 days; this can be shortened or switched off. [Details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo).
 - **Easy to check.** Backoffice health checks show which products were found and which API user the AI signed in as. In the AI tool, `get-mcp-health` explains what loaded and why.
 
-[Point & ask](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#point--ask) lets a linked user point at a page and ask their AI tool for changes. It is on by default and unavailable in production. Sessions lists finished requests with what the AI says it did. File edits can't be undone there.
+[Umbrella AI](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#umbrella-ai) lets a linked user point at a page and ask their AI tool for changes. It is on by default and unavailable in production. Sessions lists finished requests with what the AI says it did. File edits can't be undone there.
 
 ## How it works
 

@@ -3,10 +3,10 @@ import type { TextContent } from "@modelcontextprotocol/sdk/types.js";
 
 type Preparation = () => Promise<TextContent[]>;
 
-// Point & ask is optional. Hook its public, empty-input tool at registration so neither
+// Umbrella AI is optional. Hook its public, empty-input tool at registration so neither
 // ordinary MCP startup nor other tools trigger CMS reads.
 export class RecipeServer extends McpServer {
-  preparePointAndAsk?: Preparation;
+  prepareUmbrellaAi?: Preparation;
 
   override registerTool: McpServer["registerTool"] = (name, config, handler) => {
     if (name !== "wait-for-request") return super.registerTool(name, config, handler);
@@ -21,10 +21,10 @@ export class RecipeServer extends McpServer {
     let pending: Promise<TextContent[]> | undefined;
     let delivered = false;
     return async (args, extra) => {
-      if (delivered || !this.preparePointAndAsk) return wait(args, extra);
+      if (delivered || !this.prepareUmbrellaAi) return wait(args, extra);
       // Start before polling, even for an already queued request. A successful empty
       // poll can give the client context before the user has submitted anything.
-      pending ??= boundedPreparation(this.preparePointAndAsk);
+      pending ??= boundedPreparation(this.prepareUmbrellaAi);
       const [result, context] = await Promise.all([wait(args, extra), pending]);
       if (delivered || result.isError || extra.signal.aborted) return result;
       delivered = true;

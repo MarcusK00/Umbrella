@@ -4,7 +4,7 @@ import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import { formatDate } from "./umbrella-api.js";
 import { LEVEL_LABELS, formatRelative, glyphStyles, levelGlyph, tools } from "./umbrella-access.js";
 import { ACTIVE_WITHIN_DAYS, activityStatus } from "./umbrella-activity.js";
-import { TEXT as POINT_AND_ASK, askerOf } from "./umbrella-point-and-ask.js";
+import { TEXT as UMBRELLA_AI, askerOf } from "./umbrella-ai-people.js";
 
 const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
 
@@ -15,7 +15,7 @@ const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
  * level in bold (its text lines up with "Default", the icon hangs to its left), and a product switched off for the user
  * shows "Disabled" the same way, greyed out. Clicking a row (or its chevron) slides open a bar under it with the user's actions; one row is
  * open at a time. The bar is one line: Edit permissions (Enable API user for a disabled one), Sessions, Info and a More
- * menu with New secret, Disable API user and Forget connection. A tag by the name says that somebody uses Point & ask
+ * menu with New secret, Disable API user and Forget connection. A tag by the name says that somebody uses Umbrella AI
  * with the connection. Details live in the Info modal.
  *
  * Events (bubbling): `edit-permissions` { key }, `sessions`, `info`, `new-secret`, `toggle-disabled` and `forget`,
@@ -27,7 +27,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     products: { attribute: false },
     busy: { attribute: false },
     canManageUsers: { attribute: false },
-    pointAndAsk: { attribute: false },
+    umbrellaAi: { attribute: false },
     _expanded: { state: true },
   };
 
@@ -37,7 +37,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     this.products = [];
     this.busy = false;
     this.canManageUsers = false;
-    this.pointAndAsk = null;
+    this.umbrellaAi = null;
     this._expanded = null;
   }
 
@@ -266,10 +266,10 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
   }
 
   #renderAsker(u) {
-    const asker = askerOf(this.pointAndAsk, u.key);
+    const asker = askerOf(this.umbrellaAi, u.key);
     if (!asker?.enabled) return nothing;
-    const title = `${asker.key === this.pointAndAsk.me ? "You use" : `${asker.name} uses`} ${POINT_AND_ASK.name} with this connection.`;
-    return html`<uui-tag class="compact-tag" look="secondary" title=${title}>${POINT_AND_ASK.name}</uui-tag>`;
+    const title = `${asker.key === this.umbrellaAi.me ? "You use" : `${asker.name} uses`} ${UMBRELLA_AI.name} with this connection.`;
+    return html`<uui-tag class="compact-tag" look="secondary" title=${title}>${UMBRELLA_AI.name}</uui-tag>`;
   }
 
   #renderUserRow(u, columns) {

@@ -4,7 +4,7 @@ import { icon, umbrella } from "./umbrella-ask-icons.js";
 
 const COMMAND = "Wait for my requests";
 const SHOWN = 20;
-const CONNECT = "Connect to Point & ask, code";
+const CONNECT = "Connect to Umbrella AI, code";
 const COLOURS = [["#3544b1", "Blue"], ["#c2255c", "Pink"], ["#0b7285", "Teal"], ["#a34700", "Orange"], ["#5f3dc4", "Purple"]];
 
 export function chatView(chat) {
@@ -61,7 +61,7 @@ const demo = html`
 const notLinkedView = (chat) => html`
   <div class="hello">
     ${demo}
-    <b>Point at anything. Say what you want.</b>
+    <b>Click anything. Say what you want.</b>
     ${codeView(chat)}
     <p class="muted">No AI tool connected to this site yet? Ask an administrator for a connection. Visitors don't see this.</p>
   </div>`;
@@ -95,7 +95,7 @@ const helloView = (chat) => html`
   <div class="hello">
     ${connectedView(chat)}
     ${demo}
-    <b>Point at anything. Say what you want.</b>
+    <b>Click anything. Say what you want.</b>
     <p>Your AI tool changes the page while you watch. Visitors don't see this chat, and content is saved as a draft.</p>
     <div class="row">
       <button class="btn main" @click=${() => chat.meet("point")}>Try it on this page</button>
@@ -147,10 +147,10 @@ function askView(chat, ask) {
     <div class="ai ${ask.status}">
       <p>${answerOf(chat, ask)}</p>
       ${question ? html`<button class="link" @click=${() => chat.answer(ask)}>Answer</button>` : nothing}
-      ${ask.status === "waiting" ? html`<button class="link" @click=${() => chat.act(ask, "DELETE", `point-and-ask/requests/${ask.id}`)}>Cancel</button>` : nothing}
+      ${ask.status === "waiting" ? html`<button class="link" @click=${() => chat.act(ask, "DELETE", `umbrella-ai/requests/${ask.id}`)}>Cancel</button>` : nothing}
       ${ask.status === "failed" || ask.status === "noAnswer" ? html`
-        <button class="link" @click=${() => chat.act(ask, "POST", `point-and-ask/requests/${ask.id}/again`)}>Send again</button>
-        <button class="link" @click=${() => chat.act(ask, "DELETE", `point-and-ask/requests/${ask.id}`)}>Remove</button>` : nothing}
+        <button class="link" @click=${() => chat.act(ask, "POST", `umbrella-ai/requests/${ask.id}/again`)}>Send again</button>
+        <button class="link" @click=${() => chat.act(ask, "DELETE", `umbrella-ai/requests/${ask.id}`)}>Remove</button>` : nothing}
     </div>`;
 }
 

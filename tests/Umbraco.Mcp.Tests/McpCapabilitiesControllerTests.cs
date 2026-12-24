@@ -40,8 +40,8 @@ public class McpCapabilitiesControllerTests
     private static IUser User(UserKind kind) =>
         new User(new GlobalSettings()) { Key = Guid.NewGuid(), Kind = kind };
 
-    private static McpCapabilitiesController Controller(IUser? currentUser, FakeConnectionStore store, StubService? service = null, bool pointAndAsk = false) =>
-        new(service ?? new StubService(Caps), new FakeBackOfficeSecurityAccessor(currentUser), store, new FakePointAndAskGate(pointAndAsk),
+    private static McpCapabilitiesController Controller(IUser? currentUser, FakeConnectionStore store, StubService? service = null, bool umbrellaAi = false) =>
+        new(service ?? new StubService(Caps), new FakeBackOfficeSecurityAccessor(currentUser), store, new FakeUmbrellaAiGate(umbrellaAi),
             NullLogger<McpCapabilitiesController>.Instance);
 
     [Test]
@@ -55,11 +55,11 @@ public class McpCapabilitiesControllerTests
 
     [TestCase(true)]
     [TestCase(false)]
-    public void Capabilities_say_whether_point_and_ask_is_allowed(bool allowed)
+    public void Capabilities_say_whether_umbrella_ai_is_allowed(bool allowed)
     {
-        IActionResult result = Controller(User(UserKind.Api), new FakeConnectionStore(), pointAndAsk: allowed).GetCapabilities();
+        IActionResult result = Controller(User(UserKind.Api), new FakeConnectionStore(), umbrellaAi: allowed).GetCapabilities();
 
-        Assert.That(((McpCapabilities)((OkObjectResult)result).Value!).PointAndAsk, Is.EqualTo(allowed));
+        Assert.That(((McpCapabilities)((OkObjectResult)result).Value!).UmbrellaAi, Is.EqualTo(allowed));
     }
 
     [Test]

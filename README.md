@@ -29,7 +29,7 @@ Then run `/plugin configure umbrella@umbrella` in Claude Code to add the client 
 - [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)
 - [Configuration](#configuration)
 - [Tool permissions](#tool-permissions)
-- [Point & ask](#point--ask)
+- [Umbrella AI](#umbrella-ai)
 - [Sessions and undo](#sessions-and-undo)
 - [Recipes](#recipes)
 - [Health checks](#health-checks)
@@ -242,7 +242,7 @@ Tool settings are guardrails, not access control: see [Known limitations](#known
 | Setting | Default | Meaning |
 |---|---|---|
 | `Umbraco:Mcp:ClientId` | `umbraco-back-office-mcp` | The client id the config on Settings → Umbrella → Overview starts with when no API user is picked yet. The "MCP API user" check does not use it: it reports on whichever API user the MCP server connected as |
-| `Umbraco:Mcp:PointAndAsk:Enabled` | `true` | Allow [Point & ask](#point--ask) outside production |
+| `Umbraco:Mcp:UmbrellaAi:Enabled` | `true` | Allow [Umbrella AI](#umbrella-ai) outside production |
 | `Umbraco:Mcp:Rewind:Enabled` | `true` | Record what API users change, for [Sessions and undo](#sessions-and-undo) |
 | `Umbraco:Mcp:Rewind:RetentionDays` | `14` | How many days a session, with its copies of content, is kept after its last change. At least 1 |
 
@@ -311,22 +311,22 @@ When each developer has their own API user, the tool settings can differ per use
 - **Counts:** for a single API user, the tool counts come from that user's own last start. A user whose MCP server hasn't started yet shows its groups and access without counts until it has, because the counts depend on each API user's permissions (the CMS tools in particular). A product that was off for the user isn't in its last report, so its groups come from the defaults until the user's server starts with it on. Under **Defaults**, each group shows the highest count any API user's MCP server reported.
 - **Overview:** Settings → Umbrella → **Overview** has a status banner beside the view switcher (**Everything is working**, **Ready to connect**, or how many things need attention, grouped by products, MCP server and API users, with info notes such as an older `umbrella-mcp` behind an info toggle). Below it, **Default permissions** shows one card per installed product with its version, default access level and tool count, plus **Edit default permissions**. **Connections** lists each connected API user (and users created with **New connection**, marked **Not connected** until first start) with **Default**, **Custom**, **Off** or **No access** per product, its last connected date and time, and, when you click the row, **Edit permissions**, **Sessions**, **Info** and **More** (see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)). A product that is installed but that an API user's MCP server didn't load at its last start (although it is on for that user and the user has its section) is a warning under products; ask the AI to call `get-mcp-health` for the reason.
 
-## Point & ask
+## Umbrella AI
 
-On a development site, you can point at a place on a page and tell your AI tool what to change. This is called **Point & ask**. It is on by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production. Anywhere else, a test or staging site included, every signed-in backoffice user gets the chat on the site's pages.
+On a development site, you can point at a place on a page and tell your AI tool what to change. This is called **Umbrella AI**. It is on by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production. Anywhere else, a test or staging site included, every signed-in backoffice user gets the chat on the site's pages.
 
-1. To switch it off for a site, set `Umbraco:Mcp:PointAndAsk:Enabled` to `false` and restart the site.
-2. Restart the AI tool if it was running before the site had Point & ask. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
-3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Point & ask, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
+1. To switch it off for a site, set `Umbraco:Mcp:UmbrellaAi:Enabled` to `false` and restart the site.
+2. Restart the AI tool if it was running before the site had Umbrella AI. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
+3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Umbrella AI, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
 4. Tell the AI tool to **wait for my requests**. In the chat, choose **Point**, click a place and send your request.
 
 Everybody connects this way, administrators and editors alike, and nobody needs access to Settings for it. A code works once, for 10 minutes. Only give your AI tool a code from your own chat: with a code from somebody else, their requests would go to your AI tool.
 
-You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, open **Look** in the chat (the sliders icon) and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Point & ask**.
+You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, open **Look** in the chat (the sliders icon) and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Umbrella AI**.
 
-An administrator can end or pause somebody's link through the Management API, under `/umbraco/management/api/v1/mcp`: `GET point-and-ask` lists the people, `DELETE point-and-ask/people/{userKey}` removes a link, and `PUT point-and-ask/people/{userKey}` with `{"enabled":false}` switches it off, so that person can't connect again until it is switched on.
+An administrator can end or pause somebody's link through the Management API, under `/umbraco/management/api/v1/mcp`: `GET umbrella-ai` lists the people, `DELETE umbrella-ai/people/{userKey}` removes a link, and `PUT umbrella-ai/people/{userKey}` with `{"enabled":false}` switches it off, so that person can't connect again until it is switched on.
 
-The AI connects with `connect-point-and-ask`, and uses `wait-for-request` and `answer-request` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished request: what you wrote, the page, and what the AI says it did. That is the only trace there of a change to site files, which needs an AI tool with file access and can't be undone through Sessions. The rest of the conversation isn't recorded. Several requests can share a session, so check the other changes before using **Undo session**.
+The AI connects with `connect-umbrella-ai`, and uses `wait-for-request` and `answer-request` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished request: what you wrote, the page, and what the AI says it did. That is the only trace there of a change to site files, which needs an AI tool with file access and can't be undone through Sessions. The rest of the conversation isn't recorded. Several requests can share a session, so check the other changes before using **Undo session**.
 
 ## Sessions and undo
 
@@ -343,7 +343,7 @@ A **session** is what one API user changed from one run of the MCP server. It en
 | Document types, media types, data types, templates, dictionary items | Created, changed, deleted | No |
 | Element folders | Moved, moved to the recycle bin | No |
 | Everything else a tool changes: Forms, Automate, Engage, and the rest of the CMS (sorting, members, users, languages, partial views and so on) | The product and the tools used, for example **Umbraco Forms: create form** | No |
-| Finished [Point & ask](#point--ask) requests | What you wrote, the page, and what the AI says it did | No |
+| Finished [Umbrella AI](#umbrella-ai) requests | What you wrote, the page, and what the AI says it did | No |
 
 The row "Everything else" needs an `umbrella-mcp` of the same version as the add-on, or newer: an earlier one doesn't name its tools.
 
@@ -399,11 +399,11 @@ Some jobs in Umbraco have pitfalls an AI can't see from the tools alone. For tho
 - **Put a form on a page** with the right form picker and validation scripts, and an optional follow-up in Automate.
 - **Set up approval before publishing** in Automate. The approval publishes the draft as it is at that moment, so check it right before you approve.
 - **Move or retire pages** with a check of references and redirects.
-- **Understand the site and handle a request** when using Point & ask.
+- **Understand the site and handle a request** when using Umbrella AI.
 
 A recipe is only offered when the tools it needs are available.
 
-When Point & ask is available, the first `wait-for-request` automatically prepares `handle-a-request` if the connection can read documents. The AI receives the overview once, before the first request or during an earlier empty wait. Slow or unavailable lookups can leave the overview incomplete or missing. Ask for `understand-site` to refresh it. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
+When Umbrella AI is available, the first `wait-for-request` automatically prepares `handle-a-request` if the connection can read documents. The AI receives the overview once, before the first request or during an earlier empty wait. Slow or unavailable lookups can leave the overview incomplete or missing. Ask for `understand-site` to refresh it. It samples up to three roots, eight languages and one accessible example page, including its template, field aliases and up to eight observed block types. The server returns metadata without the example's content values. The AI can reuse this context in the conversation and check the exact owner when you point at something. Some checks need a browser, project files or a test submission.
 
 ## Health checks
 
@@ -445,7 +445,7 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 | Permissions shows "No tool groups reported yet" | No MCP server has started against this site yet | Start it once from your AI tool, then reload the dashboard. If it stays empty, `get-mcp-health` notes why the tool groups could not be reported |
 | Dashboard changes have no effect | The server reads the settings when it starts | Reconnect the MCP server |
 | **Sessions** says `Sessions needs a database update` | The tables for sessions aren't there or are from an earlier version: the package migration didn't run | Run Umbrella's package migration under Packages, then reload |
-| Something an AI changed isn't on **Sessions** | Recording is off, `umbrella-mcp` is older than the add-on, the AI edited site files (only a finished [Point & ask](#point--ask) request shows that), or the change was made by a user that isn't an API user connected through Umbrella | Check `Umbraco:Mcp:Rewind:Enabled`, the server's version, and which user the AI tool signs in as |
+| Something an AI changed isn't on **Sessions** | Recording is off, `umbrella-mcp` is older than the add-on, the AI edited site files (only a finished [Umbrella AI](#umbrella-ai) request shows that), or the change was made by a user that isn't an API user connected through Umbrella | Check `Umbraco:Mcp:Rewind:Enabled`, the server's version, and which user the AI tool signs in as |
 | After the upgrade to Umbraco 19, a document blueprint tool is refused | Blueprints moved to the Library section. Umbraco gives groups that had Settings access to it on upgrade; other groups need the section and a blueprint start node | Grant them to one of the API user's groups |
 | On Umbraco 19, saving a document or element is refused when it changes values shared between languages | User groups have a new permission, "Allow editing shared content", and new groups start without it | Grant it to one of the API user's groups |
 | After the upgrade to Umbraco 19, the site doesn't start and the log mentions `HMACSecretKey` | .NET 11 refuses a badly formed `Umbraco:CMS:Imaging:HMACSecretKey` | Replace it with a valid Base64 key. Keys Umbraco generated itself are fine |

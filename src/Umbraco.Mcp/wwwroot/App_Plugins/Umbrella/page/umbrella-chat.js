@@ -133,7 +133,7 @@ export class Chat {
   /** Asks the site how things stand, and goes on asking for as long as something can change. */
   ask() {
     clearTimeout(this.#timer);
-    this.#asking ??= call("GET", "point-and-ask/requests")
+    this.#asking ??= call("GET", "umbrella-ai/requests")
       .then((site) => {
         this.problem = null;
         this.#wait = 1000;
@@ -235,7 +235,7 @@ export class Chat {
     this.#coding = true;
     this.codeError = null;
     try {
-      const { code, validSeconds } = await call("POST", "point-and-ask/code");
+      const { code, validSeconds } = await call("POST", "umbrella-ai/code");
       this.code = { code, until: Date.now() + validSeconds * 1000 };
     } catch (error) {
       this.code = null;
@@ -257,7 +257,7 @@ export class Chat {
 
   disconnect = async () => {
     try {
-      await call("DELETE", "point-and-ask/link");
+      await call("DELETE", "umbrella-ai/link");
       this.sayError = null;
       this.status = "Disconnected";
     } catch (error) {
@@ -480,7 +480,7 @@ export class Chat {
       fits: card.places[0].place.kind === "gap" ? "gap" : "any", sectionTypes: [],
     };
     try {
-      if (!own.some((s) => s.text === text)) await call("PUT", "point-and-ask/requests/shortcuts", { shortcuts: [shortcut, ...own] });
+      if (!own.some((s) => s.text === text)) await call("PUT", "umbrella-ai/requests/shortcuts", { shortcuts: [shortcut, ...own] });
       card.saved = true;
       card.error = null;
       this.ask();
@@ -500,7 +500,7 @@ export class Chat {
     card.error = null;
     this.draw();
     try {
-      const ask = await call("POST", "point-and-ask/requests", {
+      const ask = await call("POST", "umbrella-ai/requests", {
         text: text.trim(),
         places: card.reply ? [] : card.places.map((p, i) => ({ ...p.place, number: i + 1 })),
         pictures: card.pictures.map(({ name, data }) => ({ name, data })),
@@ -520,7 +520,7 @@ export class Chat {
   /** Asks for something on the whole page, from the chat. Gives false when the text has to stay where it was. */
   askPage = async (text) => {
     try {
-      const ask = await call("POST", "point-and-ask/requests", {
+      const ask = await call("POST", "umbrella-ai/requests", {
         text: text.trim(), places: [placeFor(1, { kind: "page" }, [], this.pageInfo, this.here)], pictures: [], replyTo: null,
       });
       this.#sent(ask, []);

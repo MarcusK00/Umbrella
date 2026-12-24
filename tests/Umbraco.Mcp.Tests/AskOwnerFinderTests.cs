@@ -3,7 +3,7 @@ using NUnit.Framework;
 using Umbraco.Cms.Core.Models;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Core.Strings;
-using Umbraco.Mcp.PointAndAsk;
+using Umbraco.Mcp.UmbrellaAi;
 
 namespace Umbraco.Mcp.Tests;
 

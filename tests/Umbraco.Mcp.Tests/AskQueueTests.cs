@@ -1,5 +1,5 @@
 using NUnit.Framework;
-using Umbraco.Mcp.PointAndAsk;
+using Umbraco.Mcp.UmbrellaAi;
 
 namespace Umbraco.Mcp.Tests;
 

@@ -1,0 +1,12 @@
+---
+name: chat
+description: Listen for places the user chooses on their Umbraco site and make the changes they ask for. Use when the user runs /umbrella:chat or asks to start Umbrella AI.
+---
+
+# Umbrella AI
+
+Call `wait-for-request` and follow its description: say whose requests you are listening to, do each request at the places it names, tell the chat how it went with `answer-request`, and call `wait-for-request` again until the user stops you.
+
+Changes to colours, sizes, layout and markup go in the project's files. If the site doesn't run from this project, say so before you start. For a style change, say where else on the site it applies.
+
+If the tool isn't there, Umbrella AI isn't allowed on this site. Tell the user: use a site that isn't live, remove `Umbraco:Mcp:UmbrellaAi:Enabled` if it is set to `false`, get connected, and restart the AI tool.

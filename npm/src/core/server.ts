@@ -21,7 +21,7 @@ import { installClientContext } from "./client-context.js";
 import { buildEffectiveFilterInput, envNoDestructive, envReadOnly, removedCollectionEnvVars } from "./filter-config.js";
 import { HEALTH_TOOL_NAME, registerHealthTool, type HealthState, type ModuleRuntimeState } from "./health.js";
 import { createPictureStore } from "./ask-pictures.js";
-import { POINT_AND_ASK_INSTRUCTIONS, POINT_AND_ASK_TOOL_NAMES, defaultAskRequest, registerPointAndAskTools, sitePointAndAsk } from "./point-and-ask.js";
+import { UMBRELLA_AI_INSTRUCTIONS, UMBRELLA_AI_TOOL_NAMES, defaultAskRequest, registerUmbrellaAiTools, siteUmbrellaAi } from "./umbrella-ai.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { parseForcedModules, selectModules } from "./module-selection.js";
 import { RecipeServer } from "./recipe-server.js";
@@ -153,10 +153,10 @@ export async function startServer(options: {
     }
   }
 
-  const pointAndAsk = sitePointAndAsk(capabilities);
+  const umbrellaAi = siteUmbrellaAi(capabilities);
   const server = new RecipeServer(
     { name: "Umbrella MCP", version },
-    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage, ...(pointAndAsk ? [POINT_AND_ASK_INSTRUCTIONS] : [])]) },
+    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage, ...(umbrellaAi ? [UMBRELLA_AI_INSTRUCTIONS] : [])]) },
   );
   connected = server;
 
@@ -203,7 +203,7 @@ export async function startServer(options: {
     server,
     user,
     // The core's own names are taken before the products register, so none of them can use one.
-    registered: new Map([HEALTH_TOOL_NAME, ...(pointAndAsk ? POINT_AND_ASK_TOOL_NAMES : [])].map((name) => [name, "core"])),
+    registered: new Map([HEALTH_TOOL_NAME, ...(umbrellaAi ? UMBRELLA_AI_TOOL_NAMES : [])].map((name) => [name, "core"])),
     toolNames: buildToolNameIndex(ready.flatMap(({ state, loaded }) => {
       // A module whose tools can't be listed already reported that above.
       try {
@@ -270,12 +270,12 @@ export async function startServer(options: {
     removedEnvVars: removedCollectionEnvVars(env),
     apiUserName: typeof apiUserName === "string" && apiUserName.length > 0 ? apiUserName : null,
   };
-  server.preparePointAndAsk = registerRecipeTool(server, ctx.registered, reads);
+  server.prepareUmbrellaAi = registerRecipeTool(server, ctx.registered, reads);
   registerHealthTool(server, () => healthState);
-  if (pointAndAsk) {
+  if (umbrellaAi) {
     const pictures = createPictureStore();
     process.on("exit", () => pictures.clear());
-    registerPointAndAskTools(server, {
+    registerUmbrellaAiTools(server, {
       request: defaultAskRequest,
       pictures,
       now: Date.now,

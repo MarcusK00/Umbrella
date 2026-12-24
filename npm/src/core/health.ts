@@ -93,8 +93,8 @@ export interface HealthReport {
 export function buildHealthReport(state: HealthState): HealthReport {
   const caps = state.capabilities;
   const notes: string[] = [];
-  if (caps.kind === "ok" && caps.payload.pointAndAsk === true) {
-    notes.push('Point & ask is on for this site. To listen, ask: "Wait for my requests."');
+  if (caps.kind === "ok" && caps.payload.umbrellaAi === true) {
+    notes.push('Umbrella AI is on for this site. To listen, ask: "Wait for my requests."');
   }
   const detected = caps.kind === "ok" ? caps.payload.products : [];
 

@@ -7,13 +7,13 @@ using Umbraco.Cms.Api.Management.Routing;
 using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Web.Common.Authorization;
-using Umbraco.Mcp.PointAndAsk;
+using Umbraco.Mcp.UmbrellaAi;
 using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Api;
 
 /// <summary>
-/// The requests from Point &amp; ask. A person adds and decides about their own, from the chat on the page. The API user linked to that person
+/// The requests from Umbrella AI. A person adds and decides about their own, from the chat on the page. The API user linked to that person
 /// takes and answers them, for the AI tool. Neither can do the other's part, and nobody sees another person's requests.
 /// </summary>
 [ApiVersion("1.0")]
@@ -21,14 +21,14 @@ namespace Umbraco.Mcp.Api;
 [ApiExplorerSettings(GroupName = "MCP")]
 [Authorize(Policy = AuthorizationPolicies.BackOfficeAccess)]
 public sealed class McpAsksController(
-    IPointAndAskPeople people,
+    IUmbrellaAiPeople people,
     IAskQueue queue,
-    IPointAndAskRulesStore rules,
+    IUmbrellaAiRulesStore rules,
     IAskOwnerFinder owners,
-    IPointAndAskAccess access,
+    IUmbrellaAiAccess access,
     IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
     RewindRecorder recorder,
-    IPointAndAskCodes codes,
+    IUmbrellaAiCodes codes,
     TimeProvider clock) : ManagementApiControllerBase
 {
     private const string SessionHeader = "X-Umbrella-Session";
@@ -37,7 +37,7 @@ public sealed class McpAsksController(
 
     private IUser? Caller => backOfficeSecurityAccessor.BackOfficeSecurity?.CurrentUser;
 
-    [HttpGet("point-and-ask/requests")]
+    [HttpGet("umbrella-ai/requests")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(AsksResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAsks()
@@ -51,15 +51,15 @@ public sealed class McpAsksController(
                 queue.GetAll(user.Key).Select(AskResponse.From).ToList(),
                 rules.Get().Shortcuts,
                 rules.GetOwn(user.Key),
-                await people.GetAsync(user.Key) is { } link ? new PointAndAskConnection(link.ApiUserName, link.ExtraRights) : null)
+                await people.GetAsync(user.Key) is { } link ? new UmbrellaAiConnection(link.ApiUserName, link.ExtraRights) : null)
             : new AsksResponse(
                 state, false, [], [], [],
                 Code: state == AskerState.NotLinked && codes.Get(user!.Key) is { } code
-                    ? PointAndAskCodeResponse.From(code, clock.GetUtcNow())
+                    ? UmbrellaAiCodeResponse.From(code, clock.GetUtcNow())
                     : null));
     }
 
-    [HttpPost("point-and-ask/requests")]
+    [HttpPost("umbrella-ai/requests")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(AskResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -114,7 +114,7 @@ public sealed class McpAsksController(
         }
     }
 
-    [HttpPost("point-and-ask/requests/{id:guid}/keep")]
+    [HttpPost("umbrella-ai/requests/{id:guid}/keep")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -142,7 +142,7 @@ public sealed class McpAsksController(
         return Changed(queue.Keep(person, id, new AskKept(option.Name, option.Css, option.Text, values)));
     }
 
-    [HttpPost("point-and-ask/requests/{id:guid}/none")]
+    [HttpPost("umbrella-ai/requests/{id:guid}/none")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -160,21 +160,21 @@ public sealed class McpAsksController(
             : Changed(queue.NoneOfThese(person, id, comment));
     }
 
-    [HttpPost("point-and-ask/requests/{id:guid}/again")]
+    [HttpPost("umbrella-ai/requests/{id:guid}/again")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SendAgain(Guid id) =>
         await PersonAsync() is { } person ? Changed(queue.SendAgain(person, id)) : Refused();
 
-    [HttpDelete("point-and-ask/requests/{id:guid}")]
+    [HttpDelete("umbrella-ai/requests/{id:guid}")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RemoveAsk(Guid id) =>
         await PersonAsync() is { } person ? Changed(queue.Remove(person, id)) : Refused();
 
-    [HttpPut("point-and-ask/requests/shortcuts")]
+    [HttpPut("umbrella-ai/requests/shortcuts")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -185,7 +185,7 @@ public sealed class McpAsksController(
             return Refused();
         }
 
-        if (PointAndAskRulesValidation.CheckShortcuts(request.Shortcuts) is { Count: > 0 } problems)
+        if (UmbrellaAiRulesValidation.CheckShortcuts(request.Shortcuts) is { Count: > 0 } problems)
         {
             return BadRequest(Problem(string.Join(" ", problems)));
         }
@@ -195,14 +195,14 @@ public sealed class McpAsksController(
     }
 
     /// <summary>The next waiting request of the person linked to the calling API user. 204 when there is none.</summary>
-    [HttpGet("point-and-ask/requests/next")]
+    [HttpGet("umbrella-ai/requests/next")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(NextAskResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> TakeNext()
     {
-        (PointAndAskPersonInfo? asker, IActionResult? refused) = await AskerAsync();
+        (UmbrellaAiPersonInfo? asker, IActionResult? refused) = await AskerAsync();
         if (asker is null)
         {
             return refused!;
@@ -214,27 +214,27 @@ public sealed class McpAsksController(
             return NoContent();
         }
 
-        PointAndAskRules site = rules.Get();
+        UmbrellaAiRules site = rules.Get();
         HashSet<string> types = ask.Places
             .SelectMany(p => p.Contains.Append(p.Block).Append(p.Before).Append(p.After))
             .Select(b => b?.TypeAlias)
             .OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return Ok(new NextAskResponse(
-            new PointAndAskUserName(asker.Key, asker.Name),
+            new UmbrellaAiUserName(asker.Key, asker.Name),
             AskResponse.From(ask),
             site.HouseRules,
             site.SectionNotes.Where(n => types.Contains(n.Key)).ToDictionary(n => n.Key, n => n.Value)));
     }
 
-    [HttpGet("point-and-ask/requests/{id:guid}/pictures/{pictureId:guid}")]
+    [HttpGet("umbrella-ai/requests/{id:guid}/pictures/{pictureId:guid}")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(typeof(AskPictureResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> GetPicture(Guid id, Guid pictureId)
     {
-        (PointAndAskPersonInfo? asker, IActionResult? refused) = await AskerAsync();
+        (UmbrellaAiPersonInfo? asker, IActionResult? refused) = await AskerAsync();
         if (asker is null)
         {
             return refused!;
@@ -246,7 +246,7 @@ public sealed class McpAsksController(
                 : NotFound();
     }
 
-    [HttpPost("point-and-ask/requests/{id:guid}/answer")]
+    [HttpPost("umbrella-ai/requests/{id:guid}/answer")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -254,7 +254,7 @@ public sealed class McpAsksController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Answer(Guid id, AskAnswerRequest request)
     {
-        (PointAndAskPersonInfo? asker, IActionResult? refused) = await AskerAsync();
+        (UmbrellaAiPersonInfo? asker, IActionResult? refused) = await AskerAsync();
         if (asker is null)
         {
             return refused!;
@@ -298,7 +298,7 @@ public sealed class McpAsksController(
             _ => new RewindAskDetail(ask.Places.FirstOrDefault()?.PageUrl, answer).ToJson());
     }
 
-    [HttpPost("point-and-ask/requests/{id:guid}/options")]
+    [HttpPost("umbrella-ai/requests/{id:guid}/options")]
     [MapToApiVersion("1.0")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -306,7 +306,7 @@ public sealed class McpAsksController(
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> ShowOptions(Guid id, AskOptionsRequest request)
     {
-        (PointAndAskPersonInfo? asker, IActionResult? refused) = await AskerAsync();
+        (UmbrellaAiPersonInfo? asker, IActionResult? refused) = await AskerAsync();
         if (asker is null)
         {
             return refused!;
@@ -327,7 +327,7 @@ public sealed class McpAsksController(
     private async Task<Guid?> PersonAsync() =>
         Caller is { } user && await people.StateOfAsync(user) == AskerState.Ready ? user.Key : null;
 
-    private async Task<(PointAndAskPersonInfo? Asker, IActionResult? Refused)> AskerAsync()
+    private async Task<(UmbrellaAiPersonInfo? Asker, IActionResult? Refused)> AskerAsync()
     {
         if (Caller is not { Kind: UserKind.Api } user)
         {
@@ -337,7 +337,7 @@ public sealed class McpAsksController(
         return await people.AskerForApiUserAsync(user.Key) is { } asker
             ? (asker, null)
             : (null, Conflict(Problem(
-                "Nobody uses Point & ask with this API user yet. Open the site while signed in to Umbraco, and give your AI tool the sentence with the code from the chat there.")));
+                "Nobody uses Umbrella AI with this API user yet. Open the site while signed in to Umbraco, and give your AI tool the sentence with the code from the chat there.")));
     }
 
     private AskPlace WithOwners(AskPlace place)
@@ -402,5 +402,5 @@ public sealed class McpAsksController(
 
     private StatusCodeResult Refused() => StatusCode(StatusCodes.Status403Forbidden);
 
-    private static ProblemDetails Problem(string detail) => new() { Title = "Point & ask", Detail = detail };
+    private static ProblemDetails Problem(string detail) => new() { Title = "Umbrella AI", Detail = detail };
 }
