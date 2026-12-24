@@ -28,6 +28,8 @@ Product detection needs the [`Umbraco.Community.Umbrella`](https://www.nuget.org
 
 Without the NuGet package, the server still starts, with CMS tools only.
 
+To change part of a template, partial view, stylesheet or script, the AI sends only the text that changes (`edits`), not the whole file.
+
 ## Options
 
 | Environment variable | Meaning |
