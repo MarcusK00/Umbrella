@@ -8,6 +8,9 @@ namespace Umbraco.Mcp.Marking;
 public interface IMarkingGate
 {
     bool IsAllowed { get; }
+
+    /// <summary>Whether the setting could not help either: marking never works on a live site.</summary>
+    bool IsLiveSite { get; }
 }
 
 /// <summary>
@@ -20,7 +23,8 @@ public sealed class MarkingGate(
     IHostEnvironment environment) : IMarkingGate
 {
     public bool IsAllowed =>
-        options.CurrentValue.Enabled
-        && !environment.IsProduction()
-        && runtime.CurrentValue.Mode != RuntimeMode.Production;
+        options.CurrentValue.Enabled && !IsLiveSite;
+
+    public bool IsLiveSite =>
+        environment.IsProduction() || runtime.CurrentValue.Mode == RuntimeMode.Production;
 }

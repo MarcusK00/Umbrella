@@ -313,15 +313,20 @@ When each developer has their own API user, the tool settings can differ per use
 
 ## Marking on the site
 
-On a development site, you can point at a place on a page and tell your AI tool what to change. Marking is off by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production.
+On a development site, you can point at a place on a page and tell your AI tool what to change. The chat for it on the site is called **Point & Ask**. Marking is off by default. It stays off if either the ASP.NET environment or the Umbraco runtime mode is Production.
 
 1. Set `Umbraco:Mcp:Marking:Enabled` to `true` and restart the site.
-2. With Settings access, use the Management API to link each person to a dedicated API user. Under `/umbraco/management/api/v1/mcp`, use `GET marking` to see available API users and `PUT marking/people/{userKey}` with `{"apiUserKey":"<API user GUID>","enabled":true}` to link a backoffice user. Check the linked person's `extraRights` in `GET marking`. Their AI can use the API user's permissions even where those exceed their own. There is no dashboard for linking yet.
-3. Restart the MCP server with that API user. Ask your AI tool to **wait for my marks**. While signed in to the backoffice, open the site, choose **Mark**, point at a place and send your request.
+2. Restart the AI tool if it was running before you changed the setting. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
+3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Point & Ask, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
+4. Tell the AI tool to **wait for my marks**. In the chat, choose **Mark**, point at a place and send your request.
 
-The dashboard links only yourself. To link somebody without access to Settings, use the Management API: under `/umbraco/management/api/v1/mcp`, `GET marking` lists the people and the free API users, and `PUT marking/people/{userKey}` with `{"apiUserKey":"<API user GUID>","enabled":true}` links one.
+Everybody connects this way, administrators and editors alike, and nobody needs access to Settings for it. A code works once, for 10 minutes. Only give your AI tool a code from your own chat: with a code from somebody else, their requests would go to your AI tool.
 
-The AI uses `wait-for-mark` and `answer-mark` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished mark: your wish, the page, and what the AI says it did. That is the only trace there of a change to site files, which needs an AI tool with file access and can't be undone through Sessions. The rest of the conversation isn't recorded. Several marks can share a session, so check the other changes before using **Undo session**.
+You use one connection at a time, and a connection belongs to one person. Its AI tool can use the API user's permissions even where those exceed your own; the AI tool and the chat say so when they do. To stop or to change to another connection, open **Look** in the chat (the sliders icon) and choose **Disconnect**. In Settings → **Umbrella**, a connection somebody uses this way shows **Point & Ask**.
+
+An administrator can end or pause somebody's link through the Management API, under `/umbraco/management/api/v1/mcp`: `GET marking` lists the people, `DELETE marking/people/{userKey}` removes a link, and `PUT marking/people/{userKey}` with `{"enabled":false}` switches it off, so that person can't connect again until it is switched on.
+
+The AI connects with `connect-point-and-ask`, and uses `wait-for-mark` and `answer-mark` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished mark: your wish, the page, and what the AI says it did. That is the only trace there of a change to site files, which needs an AI tool with file access and can't be undone through Sessions. The rest of the conversation isn't recorded. Several marks can share a session, so check the other changes before using **Undo session**.
 
 ## Sessions and undo
 

@@ -12,6 +12,7 @@ import { UMBRELLA_API_USER_INFO_MODAL, UMBRELLA_NEW_CONNECTION_MODAL, UMBRELLA_N
 import { disableUser, enableUser } from "./umbrella-users-api.js";
 import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
 import { bannerStyles } from "./umbrella-banner.js";
+import { loadMarking } from "./umbrella-marking.js";
 
 const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users" };
 
@@ -28,6 +29,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     _setup: { state: true },
     _busy: { state: true },
     _notesOpen: { state: true },
+    _marking: { state: true },
   };
 
   #auth;
@@ -41,6 +43,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this._setup = null;
     this._busy = false;
     this._notesOpen = false;
+    this._marking = null;
     this.consumeContext(UMB_NOTIFICATION_CONTEXT, (ctx) => (this.#notifications = ctx));
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx) return;
@@ -57,6 +60,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   async #load() {
     const seq = ++this.#seq;
     const setup = this.#loadSetup();
+    const marking = loadMarking(this.#auth);
     try {
       const data = await request(this.#auth, "GET", "overview");
       if (seq !== this.#seq) return;
@@ -67,6 +71,8 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       this._error = error.message;
     }
     await setup;
+    const loaded = await marking;
+    if (seq === this.#seq) this._marking = loaded;
   }
 
   async #loadSetup() {
@@ -402,6 +408,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
             .products=${products}
             .busy=${this._busy}
             .canManageUsers=${canManageUsers === true}
+            .marking=${this._marking}
             @edit-permissions=${(e) => this.#editPermissions(e.detail.key)}
             @sessions=${(e) => this.#showSessions(e.detail.key)}
             @info=${(e) => this.#showInfo(e.detail.key)}

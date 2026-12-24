@@ -4,25 +4,51 @@ using Umbraco.Mcp.Marking;
 namespace Umbraco.Mcp.Api;
 
 /// <param name="Allowed">False on a live site, and until the setting is on. Everything else is empty then.</param>
-/// <param name="FreeApiUsers">The API users nobody marks with.</param>
+/// <param name="LiveSite">True when it is not the setting that is missing: marking never works on a live site.</param>
 public sealed record McpMarkingResponse(
-    bool Allowed, IReadOnlyList<MarkingPersonInfo> People, IReadOnlyList<MarkingUserName> FreeApiUsers, MarkingRules? Rules);
+    bool Allowed,
+    IReadOnlyList<MarkingPersonInfo> People,
+    MarkingRules? Rules,
+    bool LiveSite = false);
 
 public sealed record MarkingUserName(Guid Key, string Name);
 
-public sealed record MarkingPersonRequest(Guid ApiUserKey, bool Enabled);
+/// <summary>Switches a link off or on. Only the person can make one, with a code from the chat on the site.</summary>
+public sealed record MarkingPersonRequest(bool Enabled);
+
+/// <param name="ValidSeconds">How long it still works. Not a time, as the browser's clock may be wrong.</param>
+public sealed record MarkCodeResponse(string Code, int ValidSeconds)
+{
+    internal static MarkCodeResponse From(MarkingCode code, DateTimeOffset now) =>
+        new(code.Code, (int)Math.Ceiling((code.ExpiresAt - now).TotalSeconds));
+}
+
+/// <param name="Confirm">False only asks whose code it is.</param>
+public sealed record MarkConnectRequest(string? Code, bool Confirm = false);
+
+/// <param name="ExtraRights">What the API user may do and the person may not.</param>
+public sealed record MarkConnectResponse(bool Connected, MarkingUserName Person, IReadOnlyList<string> ExtraRights);
+
+public sealed record MarkConnection(string ApiUserName, IReadOnlyList<string> ExtraRights);
 
 public sealed record MarkShortcutsRequest(IReadOnlyList<MarkShortcut> Shortcuts);
 
 /// <param name="Listening">Whether the person's AI tool is waiting for marks, or working on one.</param>
 /// <param name="Shortcuts">Everyone's shortcuts.</param>
 /// <param name="OwnShortcuts">The shortcuts only this person has.</param>
+/// <param name="Connection">What the person's AI tool signs in as. Null unless they are ready.</param>
+/// <param name="Code">
+/// The code to connect with, while the person isn't linked. Null when it was used, ran out or was lost in a restart, so
+/// the chat never goes on showing one that doesn't work.
+/// </param>
 public sealed record MarksResponse(
     [property: JsonConverter(typeof(CamelCaseEnumConverter<MarkerState>))] MarkerState State,
     bool Listening,
     IReadOnlyList<MarkResponse> Marks,
     IReadOnlyList<MarkShortcut> Shortcuts,
-    IReadOnlyList<MarkShortcut> OwnShortcuts);
+    IReadOnlyList<MarkShortcut> OwnShortcuts,
+    MarkConnection? Connection = null,
+    MarkCodeResponse? Code = null);
 
 /// <summary>A mark, with the pictures as names only.</summary>
 public sealed record MarkResponse(

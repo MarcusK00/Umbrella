@@ -123,6 +123,39 @@ public class MarkingPeopleTests
         Assert.That(await _people.GetAllAsync(), Is.Empty);
     }
 
+    [Test]
+    public async Task Switched_off_stays_off_when_the_api_user_is_deleted()
+    {
+        await _people.SaveAsync(Anna, AnnasMcp, false);
+        FakeUsers.Delete(_users, AnnasMcp);
+
+        Assert.That(await _people.StateOfAsync(_anna), Is.EqualTo(MarkerState.SwitchedOff));
+    }
+
+    [Test]
+    public async Task A_preview_names_the_person_and_the_extra_rights_and_stores_nothing()
+    {
+        Use(_anna, MarkingUsers.Api(AnnasMcp, "Anna's MCP", sections: ["content", "settings"]));
+
+        MarkingPersonInfo? preview = await _people.PreviewAsync(Anna, AnnasMcp);
+
+        Assert.That((preview?.Name, preview?.ApiUserName), Is.EqualTo(("Anna", "Anna's MCP")));
+        Assert.That(preview!.ExtraRights, Is.EqualTo(new[] { "Settings section" }));
+        Assert.That(await _people.GetAsync(Anna), Is.Null);
+    }
+
+    [Test]
+    public async Task There_is_no_preview_for_somebody_linked_or_switched_off_or_without_an_api_user()
+    {
+        Assert.That(await _people.PreviewAsync(Anna, Bo), Is.Null);
+        await _people.SaveAsync(Anna, AnnasMcp, true);
+        await _people.SaveAsync(Bo, BosMcp, false);
+
+        Assert.That(await _people.PreviewAsync(Anna, AnnasMcp), Is.Null);
+        Assert.That(await _people.PreviewAsync(Bo, BosMcp), Is.Null);
+        Assert.That((await _people.GetAsync(Anna))?.ApiUserName, Is.EqualTo("Anna's MCP"));
+    }
+
     [TestCase("")]
     [TestCase("not json")]
     [TestCase("null")]

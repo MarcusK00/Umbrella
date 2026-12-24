@@ -20,7 +20,7 @@ const ANSWERS = ["done", "failed", "noAnswer", "question", "options"];
 const LOOK = { colour: "#3544b1", side: "right", move: true };
 
 export class Chat {
-  /** From the site: `{ state, listening, marks, shortcuts, ownShortcuts }`. Null until the first answer. */
+  /** From the site: `{ state, listening, marks, shortcuts, ownShortcuts, connection, code }`. Null until the first answer. */
   site = null;
   /** Why the site doesn't answer, or null. */
   problem = null;
@@ -28,6 +28,9 @@ export class Chat {
   glows = [];
   unread = 0;
   prefs = false;
+  /** What the person gives their AI tool to connect: `{ code, until }`, or null. Kept when it has run out. */
+  code = null;
+  codeError = null;
   /** A change on the page that waits, because showing it would disturb something. */
   held = null;
   status = "";
@@ -40,6 +43,9 @@ export class Chat {
   #timer = 0;
   #wait = 1000;
   #asking = null;
+  #coding = false;
+  /** When this tab saw the person connect. Kept in the tab, because the page is loaded again right after. */
+  #connectedAt = thisTab.get("connected", 0);
   #checking = null;
   #pins = new Map();
   #refresh = new PageRefresh();
@@ -97,6 +103,20 @@ export class Chat {
     return this.site?.state === "ready";
   }
 
+  get codeValid() {
+    return this.code !== null && Date.now() < this.code.until;
+  }
+
+  /** Until the first wish, the chat says what the person is connected to. */
+  get justConnected() {
+    return this.ready && this.#connectedAt > 0;
+  }
+
+  /** Just connected: the AI tool needs a moment before it listens. */
+  get settling() {
+    return this.justConnected && !this.site?.listening && Date.now() - this.#connectedAt < 60_000;
+  }
+
   get marks() {
     return this.site?.marks ?? [];
   }
@@ -124,20 +144,42 @@ export class Chat {
       })
       .finally(() => {
         this.#asking = null;
-        const again = this.problem ? this.problem.status !== 401 : this.ready && (this.mode === "mark" || this.marks.some((m) => OPEN.includes(m.status)));
+        const again = this.problem ? this.problem.status !== 401
+          : this.ready ? this.mode === "mark" || this.settling || this.marks.some((m) => OPEN.includes(m.status))
+          : this.open && this.codeValid;
         if (again && !document.hidden) this.#timer = setTimeout(() => this.ask(), this.#wait);
+        // The code or the moment to settle ran out, which no answer from the site will show any more.
+        else if (this.code || this.justConnected) this.draw();
       });
     return this.#asking;
   }
 
   #take(site) {
+    const wasReady = this.ready;
+    const connected = this.site?.state === "notLinked" && site.state === "ready";
     this.site = site;
     if (site.state === "switchedOff" || site.state === "notAllowedHere") {
       this.page.setMarking(false);
       this.host.remove();
       return;
     }
-    if (!this.ready) this.page.setMarking(false);
+    if (this.ready) this.code = this.codeError = null;
+    else {
+      this.page.setMarking(false);
+      this.#connected(0);
+      this.#checkCode();
+    }
+    if (wasReady && !this.ready) this.prefs = false;
+    if (connected) {
+      this.#connected(Date.now());
+      this.status = "Connected";
+      // The site sent this page without its sections and drafts, as it does to somebody who isn't connected.
+      const change = { reload: true, sections: [], page: document };
+      if (!typedOnPage()) return this.#show(change);
+      this.held = change;
+      this.setMode(this.mode);
+    }
+    if (site.state === "notLinked" && this.open && !this.code && !this.codeError) this.getCode();
     const answered = site.marks.filter((m) => ANSWERS.includes(m.status) && this.#seen[m.id] && this.#seen[m.id] !== m.status);
     this.#seen = Object.fromEntries(site.marks.map((m) => [m.id, m.status]));
     thisTab.set("seen", this.#seen);
@@ -157,6 +199,56 @@ export class Chat {
     setTimeout(() => this.draw(), 4000);
     setTimeout(() => this.draw(), 4250);
   }
+
+  // ---- Connecting
+
+  #connected(at) {
+    this.#connectedAt = at;
+    thisTab.set("connected", at || null);
+  }
+
+  /** The site may have lost the code in a restart, or another tab may have used it. Then the chat needs the next one. */
+  #checkCode() {
+    if (!this.codeValid) return;
+    const { code } = this.site;
+    if (code) this.code = { code: code.code, until: Date.now() + code.validSeconds * 1000 };
+    // In its last seconds it has just run out, and the person asks for a new one when they are there.
+    else if (this.code.until - Date.now() < 5000) this.code.until = 0;
+    else this.code = null;
+  }
+
+  /** The site gives the same code for as long as it works, so every tab shows the same one. */
+  getCode = async () => {
+    if (this.#coding) return;
+    this.#coding = true;
+    this.codeError = null;
+    try {
+      const { code, validSeconds } = await call("POST", "marks/code");
+      this.code = { code, until: Date.now() + validSeconds * 1000 };
+    } catch (error) {
+      this.code = null;
+      this.codeError = error.message;
+    }
+    this.#coding = false;
+    this.draw();
+    await this.#asking;
+    this.ask();
+  };
+
+  disconnect = async () => {
+    try {
+      await call("DELETE", "marks/link");
+      this.sayError = null;
+    } catch (error) {
+      // Refused: an administrator, or another tab, was first.
+      if (error.status !== 403) this.sayError = error.message;
+    }
+    this.prefs = false;
+    this.draw();
+    // An answer that is on its way may be from before.
+    await this.#asking;
+    this.ask();
+  };
 
   // ---- What changed on the page
 
@@ -427,6 +519,7 @@ export class Chat {
     thisTab.set("anchors", this.#anchors);
     this.#refresh.remember();
     this.status = "Sent";
+    this.#connected(0);
     this.draw();
     this.ask();
   }

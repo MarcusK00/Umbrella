@@ -1027,7 +1027,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       <div class="card site"><span class="tag site">OpenAPI</span><h3>No 401/403 attributes</h3><p>Umbraco adds both to every backoffice operation and throws on a duplicate, which breaks <code>management.json</code> with a 500. <code>OpenApiContractTests</code> guards it.</p></div>
     </div>
     <h3 style="font:850 28px var(--display);margin:46px 0 6px">Marking <span class="layer">Marking/</span></h3>
-    <p class="intro">Outside production, a site can enable marking. The page chat sends wishes to an in-memory queue for the linked API user. The AI polls and answers through the same transport it uses for CMS requests. Sessions lists each finished mark with what the AI says it did. Several marks can share a session.</p>
+    <p class="intro">Outside production, a site can enable marking. The chat on the page (Point &amp; Ask) shows a one-time code; the person gives it to their AI tool, which sends it back as its API user, and the site links the two. The chat then sends wishes to an in-memory queue for that API user. The AI polls and answers through the same transport it uses for CMS requests. Sessions lists each finished mark with what the AI says it did. Several marks can share a session.</p>
     <h3 style="font:850 28px var(--display);margin:46px 0 6px">Sessions and undo <span class="layer">Rewind/</span></h3>
     <p style="margin:0 0 18px;max-width:46em">What an API user changes in the CMS is recorded per session, so a person can compare it and undo it in Settings → Umbrella → Sessions. What the tools change in Forms, Automate, Engage and the rest of the CMS is listed there too, without undo.</p>
     <div class="figure">

@@ -8,6 +8,8 @@ namespace Umbraco.Mcp.Tests;
 internal sealed class FakeMarkingGate(bool allowed = true) : IMarkingGate
 {
     public bool IsAllowed { get; set; } = allowed;
+
+    public bool IsLiveSite { get; set; }
 }
 
 /// <summary>An IUserService that only finds users by key.</summary>

@@ -4,6 +4,7 @@ import { icon, umbrella } from "./umbrella-mark-icons.js";
 
 const COMMAND = "Wait for my marks";
 const SHOWN = 20;
+const CONNECT = "Connect to Point & Ask, code";
 const COLOURS = [["#3544b1", "Blue"], ["#c2255c", "Pink"], ["#0b7285", "Teal"], ["#a34700", "Orange"], ["#5f3dc4", "Purple"]];
 
 export function chatView(chat) {
@@ -25,18 +26,20 @@ export function chatView(chat) {
         ${ready && met ? html`<button class="icon" aria-label="Look" title="Look" aria-expanded=${chat.prefs} @click=${chat.togglePrefs}>${icon("look")}</button>` : nothing}
         <button class="icon" data-first aria-label="Fold the chat away" title="Fold away" @click=${() => chat.setOpen(false)}>${icon("down")}</button>
       </header>
-      ${chat.problem ? problemView(chat) : !ready ? notLinkedView() : !met ? helloView(chat) : [
+      ${chat.problem ? problemView(chat) : !ready ? notLinkedView(chat) : !met ? helloView(chat) : [
         switchView(chat, marking),
         chat.prefs ? prefsView(chat) : nothing,
+        connectedView(chat),
         logView(chat, marking),
         sayView(chat),
       ]}
     </section>`;
 }
 
-function stateOf({ problem, ready, site }) {
+function stateOf({ problem, ready, site, settling }) {
   if (problem) return problem.status === 401 ? "Signed out" : "No contact with the site";
   if (!ready) return "Not connected yet";
+  if (settling) return "Connected";
   return site.listening ? "Your AI tool is listening" : "Your AI tool isn't listening";
 }
 
@@ -55,17 +58,42 @@ const demo = html`
     <svg class="mouse" viewBox="0 0 24 24"><path d="M5 3l6 17 2.5-6.500L20 11z"></path></svg>
   </div>`;
 
-const notLinkedView = () => html`
+const notLinkedView = (chat) => html`
   <div class="hello">
     ${demo}
     <b>Point at anything. Say what you want.</b>
-    <p>You can change this page with your AI tool, once you're connected. Ask someone with access to Settings to connect you
-      in Umbraco, under Settings and then Umbrella.</p>
-    <p>Visitors don't see this.</p>
+    ${codeView(chat)}
+    <p class="muted">No AI tool connected to this site yet? Ask an administrator for a connection. Visitors don't see this.</p>
   </div>`;
+
+function codeView(chat) {
+  if (chat.codeError) {
+    return html`<p role="alert">${chat.codeError}</p>
+      <div class="row"><button class="btn main" @click=${chat.getCode}>Try again</button></div>`;
+  }
+  if (!chat.code) return html`<p>Getting your code…</p>`;
+  if (!chat.codeValid) {
+    return html`<p>This code has run out.</p>
+      <div class="row"><button class="btn main" @click=${chat.getCode}>New code</button></div>`;
+  }
+  const { code } = chat.code;
+  return html`
+    <div class="listen connect">Tell your AI tool:
+      <code>${CONNECT} <span class="code">${code}</span></code>
+      <span class="row"><span class="dot"></span>Waiting for your AI tool…
+        ${copyButton(`${CONNECT} ${code}`, "btn main end")}</span>
+    </div>`;
+}
+
+const extraText = ({ extraRights }) =>
+  extraRights.length ? html` Its AI tool can do more than you can yourself: ${extraRights.join(", ")}.` : nothing;
+
+const connectedView = ({ justConnected, site }) => (justConnected && site.connection ? html`
+  <p class="connected">Connected to <b>${site.connection.apiUserName}</b>.${extraText(site.connection)}</p>` : nothing);
 
 const helloView = (chat) => html`
   <div class="hello">
+    ${connectedView(chat)}
     ${demo}
     <b>Point at anything. Say what you want.</b>
     <p>Your AI tool changes the page while you watch. Visitors don't see this chat, and content is saved as a draft.</p>
@@ -91,17 +119,23 @@ function logView(chat, marking) {
             Shift for several places, and hold Alt to use the page for a moment. With the keyboard: arrows, then Enter.</span></p>`
         : html`<p><b>The site works as normal.</b></p>
           <p class="muted">Switch to Mark when you want to change something. You see your drafts too, not only what is live.</p>`}
-      ${site.listening ? nothing : html`
+      ${site.listening || chat.settling ? nothing : html`
         <div class="listen">Your AI tool isn't listening. Tell it this, once:
           <span class="row"><code>${COMMAND}</code>
-            ${navigator.clipboard ? html`<button class="link" @click=${(e) => copy(e.currentTarget)}>Copy</button>` : nothing}</span>
+            ${copyButton(COMMAND, "link")}</span>
         </div>`}
     </div>`;
 }
 
-async function copy(button) {
-  await navigator.clipboard.writeText(COMMAND);
+/** A browser has no clipboard on plain http, except on localhost. */
+const copyButton = (text, look) => (navigator.clipboard
+  ? html`<button class=${look} @click=${(e) => copy(e.currentTarget, text)}>Copy</button>` : nothing);
+
+async function copy(button, text) {
+  await navigator.clipboard.writeText(text);
   button.textContent = "Copied";
+  // The code next to it can change.
+  setTimeout(() => { button.textContent = "Copy"; }, 2000);
 }
 
 function markView(chat, mark) {
@@ -151,7 +185,7 @@ function sayView(chat) {
     </form>`;
 }
 
-const prefsView = ({ look, setLook }) => html`
+const prefsView = ({ look, setLook, site, disconnect }) => html`
   <div class="prefs">
     <div class="row"><span>Colour</span><span class="colours">${COLOURS.map(([colour, name]) => html`
       <button data-colour=${colour} aria-label=${name} title=${name} aria-pressed=${colour === look.colour} @click=${() => setLook("colour", colour)}></button>`)}</span></div>
@@ -159,6 +193,8 @@ const prefsView = ({ look, setLook }) => html`
       <button aria-pressed=${look.side === side} @click=${() => setLook("side", side)}>${side === "left" ? "Left" : "Right"}</button>`)}</span></div>
     <div class="row"><span>Animations</span>
       <button class="toggle" role="switch" aria-label="Animations" aria-checked=${look.move} @click=${() => setLook("move", !look.move)}></button></div>
+    <div class="row"><span>Connected to <b>${site.connection?.apiUserName}</b></span>
+      <button class="link" @click=${disconnect}>Disconnect</button></div>
   </div>`;
 
 /** Something changed on the page while showing it would disturb. */

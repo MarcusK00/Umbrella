@@ -4,6 +4,7 @@ import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import { formatDate } from "./umbrella-api.js";
 import { LEVEL_LABELS, formatRelative, glyphStyles, levelGlyph, tools } from "./umbrella-access.js";
 import { ACTIVE_WITHIN_DAYS, activityStatus } from "./umbrella-activity.js";
+import { TEXT as MARKING, markerOf } from "./umbrella-marking.js";
 
 const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
 
@@ -14,10 +15,11 @@ const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
  * level in bold (its text lines up with "Default", the icon hangs to its left), and a product switched off for the user
  * shows "Disabled" the same way, greyed out. Clicking a row (or its chevron) slides open a bar under it with the user's actions; one row is
  * open at a time. The bar is one line: Edit permissions (Enable API user for a disabled one), Sessions, Info and a More
- * menu with New secret, Disable API user and Forget connection. Details live in the Info modal.
+ * menu with New secret, Disable API user and Forget connection. A tag by the name says that somebody uses Point & Ask
+ * with the connection. Details live in the Info modal.
  *
- * Events (bubbling): `edit-permissions` { key }, `sessions`, `info`, `new-secret`, `toggle-disabled` and `forget`, each
- * { key }.
+ * Events (bubbling): `edit-permissions` { key }, `sessions`, `info`, `new-secret`, `toggle-disabled` and `forget`,
+ * each { key }.
  */
 export class UmbrellaAccessTableElement extends UmbLitElement {
   static properties = {
@@ -25,6 +27,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     products: { attribute: false },
     busy: { attribute: false },
     canManageUsers: { attribute: false },
+    marking: { attribute: false },
     _expanded: { state: true },
   };
 
@@ -34,6 +37,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     this.products = [];
     this.busy = false;
     this.canManageUsers = false;
+    this.marking = null;
     this._expanded = null;
   }
 
@@ -261,6 +265,13 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     </uui-table-row>`;
   }
 
+  #renderMarker(u) {
+    const marker = markerOf(this.marking, u.key);
+    if (!marker?.enabled) return nothing;
+    const title = `${marker.key === this.marking.me ? "You use" : `${marker.name} uses`} ${MARKING.name} with this connection.`;
+    return html`<uui-tag class="compact-tag" look="secondary" title=${title}>${MARKING.name}</uui-tag>`;
+  }
+
   #renderUserRow(u, columns) {
     const open = this._expanded === u.key;
     return html`<uui-table-row
@@ -276,6 +287,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
                 ${STATE_TAGS[u.state]
                   ? html`<uui-tag class="compact-tag" color="warning" look="primary">${STATE_TAGS[u.state]}</uui-tag>`
                   : nothing}
+                ${this.#renderMarker(u)}
               </div>
               ${this.#renderActivity(u)}
             </div>

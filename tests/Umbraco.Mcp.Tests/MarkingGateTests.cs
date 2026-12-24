@@ -26,6 +26,20 @@ public class MarkingGateTests
         Assert.That(gate.IsAllowed, Is.EqualTo(expected));
     }
 
+    [TestCase("Development", RuntimeMode.BackofficeDevelopment, false)]
+    [TestCase("Staging", RuntimeMode.Development, false)]
+    [TestCase("Production", RuntimeMode.BackofficeDevelopment, true)]
+    [TestCase("Development", RuntimeMode.Production, true)]
+    public void A_live_site_is_told_apart_from_one_where_the_setting_is_off(string environment, RuntimeMode mode, bool expected)
+    {
+        var gate = new MarkingGate(
+            new Monitor<MarkingOptions>(new MarkingOptions()),
+            new Monitor<RuntimeSettings>(new RuntimeSettings { Mode = mode }),
+            new Host(environment));
+
+        Assert.That((gate.IsAllowed, gate.IsLiveSite), Is.EqualTo((false, expected)));
+    }
+
     [Test]
     public void Marking_is_off_unless_it_is_switched_on() => Assert.That(new MarkingOptions().Enabled, Is.False);
 

@@ -43,6 +43,7 @@ public class MarkingControllerTests
     private readonly KeyValueMarkingPeopleStore _links = new(new FakeKeyValueService());
     private readonly KeyValueMarkingRulesStore _rules = new(new FakeKeyValueService());
     private readonly MarkQueue _queue = new(TimeProvider.System);
+    private readonly MarkingCodes _codes = new(TimeProvider.System);
     private readonly MarkingPeople _people;
 
     public MarkingControllerTests()
@@ -83,11 +84,36 @@ public class MarkingControllerTests
         Assert.That(Status(await api.ShowOptions(id, Options("Bold"))), Is.EqualTo(409));
 
         McpMarkingResponse setup = Value<McpMarkingResponse>(await Setup().GetMarking());
-        Assert.That((setup.Allowed, setup.People.Count, setup.FreeApiUsers.Count, setup.Rules), Is.EqualTo((false, 0, 0, (MarkingRules?)null)));
-        Assert.That(Status(await Setup().SavePerson(Anna, new MarkingPersonRequest(FreeMcp, true))), Is.EqualTo(409));
+        Assert.That((setup.Allowed, setup.People.Count, setup.Rules), Is.EqualTo((false, 0, (MarkingRules?)null)));
+        Assert.That(Status(Setup().SavePerson(Anna, new MarkingPersonRequest(false))), Is.EqualTo(409));
         Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(409));
         Assert.That(Status(Setup().SaveRules(MarkingRules.Starters)), Is.EqualTo(409));
         Assert.That(_links.Get(Anna)?.ApiUserKey, Is.EqualTo(AnnasMcp));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Setting_up_says_whether_the_site_is_live_or_the_setting_is_off(bool live)
+    {
+        _gate.IsAllowed = false;
+        _gate.IsLiveSite = live;
+
+        McpMarkingResponse setup = Value<McpMarkingResponse>(await Setup().GetMarking());
+
+        Assert.That((setup.Allowed, setup.LiveSite), Is.EqualTo((false, live)));
+    }
+
+    [Test]
+    public async Task Only_a_person_who_is_not_linked_hears_whether_their_code_still_works()
+    {
+        MarkingCode code = _codes.GetOrCreate(Anna);
+        Assert.That(Value<MarksResponse>(await Marks(Anna).GetMarks()).Code, Is.Null);
+
+        _links.Remove(Anna);
+        Assert.That(Value<MarksResponse>(await Marks(Anna).GetMarks()).Code?.Code, Is.EqualTo(code.Code));
+
+        _codes.Take(code.Code, Anna);
+        Assert.That(Value<MarksResponse>(await Marks(Anna).GetMarks()).Code, Is.Null);
     }
 
     [Test]
@@ -120,7 +146,7 @@ public class MarkingControllerTests
         IActionResult result = await Marks(FreeMcp).TakeNext();
 
         Assert.That(Status(result), Is.EqualTo(409));
-        Assert.That(((ProblemDetails)((ObjectResult)result).Value!).Detail, Does.Contain("Settings → Umbrella"));
+        Assert.That(((ProblemDetails)((ObjectResult)result).Value!).Detail, Does.Contain("the sentence with the code"));
     }
 
     [Test]
@@ -376,35 +402,32 @@ public class MarkingControllerTests
     // Setting up.
 
     [Test]
-    public async Task Setup_lists_the_people_and_the_free_api_users()
+    public async Task Setup_lists_the_people()
     {
         McpMarkingResponse setup = Value<McpMarkingResponse>(await Setup().GetMarking());
 
         Assert.That(setup.People.Select(p => p.Name), Is.EqualTo(new[] { "Anna", "Bo" }));
-        Assert.That(setup.FreeApiUsers.Select(u => u.Name), Is.EqualTo(new[] { "Free MCP" }));
         Assert.That(setup.Rules!.Shortcuts, Has.Count.EqualTo(7));
     }
 
     [Test]
-    public async Task Saving_a_person_answers_by_what_is_wrong()
+    public void An_admin_switches_a_link_off_and_on_but_makes_none()
     {
-        Assert.That(Status(await Setup().SavePerson(Guid.NewGuid(), new MarkingPersonRequest(FreeMcp, true))), Is.EqualTo(404));
-        Assert.That(Status(await Setup().SavePerson(Anna, new MarkingPersonRequest(Bo, true))), Is.EqualTo(400));
-        Assert.That(Status(await Setup().SavePerson(Anna, new MarkingPersonRequest(BosMcp, true))), Is.EqualTo(409));
-        Assert.That(Status(await Setup().SavePerson(Anna, new MarkingPersonRequest(FreeMcp, true))), Is.EqualTo(204));
-        Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(204));
-        Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(404));
+        _links.Remove(Bo);
+
+        Assert.That(Status(Setup().SavePerson(Bo, new MarkingPersonRequest(true))), Is.EqualTo(404));
+        Assert.That(Status(Setup().SavePerson(Anna, new MarkingPersonRequest(false))), Is.EqualTo(204));
+        Assert.That(_links.Get(Anna), Is.EqualTo(new MarkingPerson(Anna, AnnasMcp, false)));
+        Assert.That(Status(Setup().SavePerson(Anna, new MarkingPersonRequest(true))), Is.EqualTo(204));
+        Assert.That(_links.Get(Anna), Is.EqualTo(new MarkingPerson(Anna, AnnasMcp, true)));
+        Assert.That(_links.Get(Bo), Is.Null);
     }
 
     [Test]
-    public async Task Changing_the_link_moves_no_waiting_mark_to_the_new_api_user()
+    public void Removing_a_link_twice_finds_nothing()
     {
-        await Add(Anna);
-
-        await Setup().SavePerson(Anna, new MarkingPersonRequest(FreeMcp, true));
-
-        Assert.That(Status(await Marks(FreeMcp).TakeNext()), Is.EqualTo(204));
-        Assert.That(Status(await Marks(AnnasMcp).TakeNext()), Is.EqualTo(409));
+        Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(204));
+        Assert.That(Status(Setup().RemovePerson(Anna)), Is.EqualTo(404));
     }
 
     [Test]
@@ -413,7 +436,7 @@ public class MarkingControllerTests
         await Add(Anna);
         await Add(Bo);
 
-        await Setup().SavePerson(Anna, new MarkingPersonRequest(AnnasMcp, false));
+        Setup().SavePerson(Anna, new MarkingPersonRequest(false));
         Setup().RemovePerson(Bo);
 
         Assert.That(_queue.GetAll(Anna), Is.Empty);
@@ -421,13 +444,22 @@ public class MarkingControllerTests
     }
 
     [Test]
-    public async Task Saving_the_same_link_again_keeps_the_marks()
+    public async Task Switching_on_what_is_on_keeps_the_marks()
     {
         await Add(Anna);
 
-        await Setup().SavePerson(Anna, new MarkingPersonRequest(AnnasMcp, true));
+        Setup().SavePerson(Anna, new MarkingPersonRequest(true));
 
         Assert.That(_queue.GetAll(Anna), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task The_chat_knows_what_it_is_connected_to()
+    {
+        Assert.That(Value<MarksResponse>(await Marks(Anna).GetMarks()).Connection?.ApiUserName, Is.EqualTo("Anna's MCP"));
+
+        _links.Remove(Anna);
+        Assert.That(Value<MarksResponse>(await Marks(Anna).GetMarks()).Connection, Is.Null);
     }
 
     [Test]
@@ -484,19 +516,12 @@ public class MarkingControllerTests
         Microsoft.Extensions.Options.Options.Create(new RewindOptions()), TimeProvider.System, NullLogger<RewindRecorder>.Instance);
 
     private McpMarksController Marks(Guid caller) =>
-        new(_people, _queue, _rules, new FakeOwners(), _access, new FakeBackOfficeSecurityAccessor(_users.Single(u => u.Key == caller)), Recorder())
+        new(_people, _queue, _rules, new FakeOwners(), _access, new FakeBackOfficeSecurityAccessor(_users.Single(u => u.Key == caller)), Recorder(), _codes, TimeProvider.System)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-    private McpMarkingController Setup() => new(
-        _gate,
-        _people,
-        _links,
-        _queue,
-        _rules,
-        new FakeApiUserDirectory(_users.Where(u => u.Kind == UserKind.Api)
-            .Select(u => new McpApiUserInfo(u.Key, u.Name!, UserState.Active, [])).ToArray()));
+    private McpMarkingController Setup() => new(_gate, _people, _links, _queue, _rules);
 
     private async Task<Guid> Add(Guid person, string wish = "Make this bolder") =>
         Value<MarkResponse>(await Marks(person).AddMark(Wish() with { Wish = wish })).Id;

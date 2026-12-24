@@ -24,6 +24,12 @@ public interface IMarkingPeople
     /// <summary>The linked people whose own user and MCP user both still exist, by name.</summary>
     Task<IReadOnlyList<MarkingPersonInfo>> GetAllAsync();
 
+    /// <summary>The person's link, on or off, while both users exist.</summary>
+    Task<MarkingPersonInfo?> GetAsync(Guid userKey);
+
+    /// <summary>What linking the two would give. Null when the person is linked, switched off or can't mark here.</summary>
+    Task<MarkingPersonInfo?> PreviewAsync(Guid userKey, Guid apiUserKey);
+
     Task<MarkingSaveResult> SaveAsync(Guid userKey, Guid apiUserKey, bool enabled);
 
     Task<MarkerState> StateOfAsync(IUser user);
@@ -52,6 +58,20 @@ public sealed partial class MarkingPeople(IMarkingPeopleStore store, IUserServic
 
         return result.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    public async Task<MarkingPersonInfo?> GetAsync(Guid userKey) =>
+        store.Get(userKey) is { } link
+            && await PersonAsync(userKey) is { } person
+            && await ApiUserAsync(link.ApiUserKey) is { } api
+                ? ToInfo(person, api, link.Enabled)
+                : null;
+
+    public async Task<MarkingPersonInfo?> PreviewAsync(Guid userKey, Guid apiUserKey) =>
+        await PersonAsync(userKey) is { } person
+            && await StateOfAsync(person) == MarkerState.NotLinked
+            && await ApiUserAsync(apiUserKey) is { } api
+                ? ToInfo(person, api, true)
+                : null;
 
     public async Task<MarkingSaveResult> SaveAsync(Guid userKey, Guid apiUserKey, bool enabled)
     {
@@ -95,12 +115,19 @@ public sealed partial class MarkingPeople(IMarkingPeopleStore store, IUserServic
             return MarkerState.NotAllowedHere;
         }
 
-        if (store.Get(user.Key) is not { } link || await ApiUserAsync(link.ApiUserKey) is null)
+        // First, or deleting the API user would let somebody who is switched off connect again.
+        MarkingPerson? link = store.Get(user.Key);
+        if (link is { Enabled: false })
+        {
+            return MarkerState.SwitchedOff;
+        }
+
+        if (link is null || await ApiUserAsync(link.ApiUserKey) is null)
         {
             return MarkerState.NotLinked;
         }
 
-        return link.Enabled && user.UserState is not (UserState.Disabled or UserState.LockedOut)
+        return user.UserState is not (UserState.Disabled or UserState.LockedOut)
             ? MarkerState.Ready
             : MarkerState.SwitchedOff;
     }

@@ -87,6 +87,8 @@ textarea:focus { outline: 0; border-color: var(--um); box-shadow: 0 0 0 3px colo
 .me { justify-self: end; max-width: 86%; background: var(--um); color: #fff; border-radius: 13px 13px 4px 13px; padding: 7px 12px; white-space: pre-line; } .me small { display: block; opacity: .85; font-size: 12px; } .me a { color: inherit; }
 .ai { justify-self: start; max-width: 90%; background: var(--soft); border-radius: 13px 13px 13px 4px; padding: 7px 12px; margin-bottom: 5px; } .ai.failed, .ai.noAnswer { background: #fbe9e7; } .ai.question { background: #fdf1dc; }
 .listen { border: 1px dashed var(--border); border-radius: 10px; padding: 8px 11px; font-size: 13px; color: var(--quiet); } .listen code { font: 600 13px/1.6 ui-monospace, Menlo, Consolas, monospace; color: var(--text); }
+.listen.connect { display: grid; gap: 7px; } .listen.connect code { background: var(--soft); color: var(--text); border-radius: 7px; padding: 7px 9px; user-select: all; } .connect .code { white-space: nowrap; color: var(--um); }
+.connected { background: #e4f4ea; color: #14532d; border-radius: 10px; padding: 8px 11px; font-size: 13px; overflow-wrap: anywhere; } .chat > .connected { margin: 0 12px 10px; } .hello .connected { color: #14532d; } .hello .connected b, .hello .connect b { font-size: inherit; }
 .chat > .error { margin: 0 12px 10px; }
 .say { display: flex; gap: 8px; padding: 10px 12px; margin: 0; border-top: 1px solid var(--divider); } .say input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: inherit; background: transparent; border: 1px solid var(--border); border-radius: 9px; padding: 7px 11px; }
 .prefs { border-top: 1px solid var(--divider); padding: 12px 14px; display: grid; gap: 11px; } .prefs .row { justify-content: space-between; }

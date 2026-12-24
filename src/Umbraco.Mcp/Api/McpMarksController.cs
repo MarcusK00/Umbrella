@@ -27,7 +27,9 @@ public sealed class McpMarksController(
     IMarkOwnerFinder owners,
     IMarkingAccess access,
     IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
-    RewindRecorder recorder) : ManagementApiControllerBase
+    RewindRecorder recorder,
+    IMarkingCodes codes,
+    TimeProvider clock) : ManagementApiControllerBase
 {
     private const string SessionHeader = "X-Umbrella-Session";
     private const int ListedWish = 100;
@@ -48,8 +50,13 @@ public sealed class McpMarksController(
                 queue.IsListening(user!.Key),
                 queue.GetAll(user.Key).Select(MarkResponse.From).ToList(),
                 rules.Get().Shortcuts,
-                rules.GetOwn(user.Key))
-            : new MarksResponse(state, false, [], [], []));
+                rules.GetOwn(user.Key),
+                await people.GetAsync(user.Key) is { } link ? new MarkConnection(link.ApiUserName, link.ExtraRights) : null)
+            : new MarksResponse(
+                state, false, [], [], [],
+                Code: state == MarkerState.NotLinked && codes.Get(user!.Key) is { } code
+                    ? MarkCodeResponse.From(code, clock.GetUtcNow())
+                    : null));
     }
 
     [HttpPost("marks")]
@@ -330,7 +337,7 @@ public sealed class McpMarksController(
         return await people.MarkerForApiUserAsync(user.Key) is { } marker
             ? (marker, null)
             : (null, Conflict(Problem(
-                "Nobody marks with this API user. Connect a person under Settings → Umbrella → Overview → Marking.")));
+                "Nobody uses Point & Ask with this API user yet. Open the site while signed in to Umbraco, and give your AI tool the sentence with the code from the chat there.")));
     }
 
     private MarkPlace WithOwners(MarkPlace place)
