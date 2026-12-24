@@ -47,6 +47,8 @@ export interface HealthState {
   readOnlyFromEnv: boolean;
   /** The removed collection variables (UMBRACO_INCLUDE/EXCLUDE_TOOL_COLLECTIONS) that are still set. */
   removedEnvVars: string[];
+  /** Why there is no temporary folder to upload files from. Absent when there is one. */
+  uploadProblem?: string;
   /** The name of the API user the server signed in as, when the site returned one. */
   apiUserName: string | null;
   /** Absent when the catalogue was not reported (no add-on). */
@@ -128,6 +130,13 @@ export function buildHealthReport(state: HealthState): HealthReport {
 
   for (const name of state.removedEnvVars) {
     notes.push(`${name} is no longer read; choose tool groups in Settings → Umbrella → Tool Permissions.`);
+  }
+
+  if (state.uploadProblem) {
+    notes.push(
+      `No temporary folder could be made (${state.uploadProblem}), so local files can only be uploaded from the folders in ` +
+      "UMBRACO_ALLOWED_MEDIA_PATHS, if it is set.",
+    );
   }
 
   const products: HealthProduct[] = state.modules.map((

@@ -39,6 +39,11 @@ describe("buildHealthReport", () => {
     );
   });
 
+  it("notes why local files can't be uploaded", () => {
+    const { notes } = buildHealthReport({ ...state({ kind: "no-addon" }, [cmsLoaded]), uploadProblem: "ENOENT: no such file" });
+    expect(notes.join(" ")).toContain("No temporary folder could be made (ENOENT: no such file)");
+  });
+
   it("adds no version note when the server and the add-on have the same version", () => {
     const r = buildHealthReport(state({ kind: "ok", payload: { addonVersion: "17.0.0", products: [] } }, [cmsLoaded], [], "17.0.0"));
     expect(r.notes.join(" ")).not.toMatch(/is running, but/);
