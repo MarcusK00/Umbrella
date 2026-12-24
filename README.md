@@ -80,7 +80,7 @@ On Umbraco 17 or 18, use Umbrella 17.x or 18.x instead: follow the [Umbraco 17](
    | Antigravity (plugin) | command to install the [Antigravity plugin](#antigravity-plugin) |
    | Other clients | the generic `mcpServers` config |
 
-   The config is filled in with the address you opened the backoffice on and the new client id. Send the secret separately from the config. You can close the panel any time; the user is listed in **Connections** as **Not connected** until its MCP server starts.
+   The config is filled in with the address you opened the backoffice on and the new client id. Send the secret separately from the config. You can close the panel any time; the user is listed in **Connections** with **Waiting for first connection** until its MCP server starts.
 
    **Without access to the Users section,** you can't create API users, so New connection isn't shown. Ask someone who has it to use New connection, or to create the API user in Users → Create → API user, with client credentials (a client id and a secret of their choice) and user groups that grant the sections of the products the AI should use. Then click **Client setup** on the Overview, pick that API user and your AI tool, and copy the config.
 
@@ -112,7 +112,7 @@ On Umbraco 17 or 18, use Umbrella 17.x or 18.x instead: follow the [Umbraco 17](
 
 ### The config
 
-Every tab on the Overview is a variant of this config:
+The setups on the Overview that use a config file are variants of this one:
 
 ```json
 {
@@ -154,7 +154,7 @@ In Claude Code (the terminal, the VS Code and JetBrains extensions, and the Desk
 
 3. **Start it.** Restart Claude Code, or run `/reload-plugins`. `/mcp` lists the server as `plugin:umbrella:umbraco`.
 
-The plugin also adds `/umbrella:health`, which calls `umbrella-health-check` and explains what loaded and what to fix.
+The plugin also adds `/umbrella:health`, which calls `umbrella-health-check` and explains what loaded and what to fix, and `/umbrella:chat`, which starts listening for your requests from [Umbrella AI](#umbrella-ai).
 
 | Value | Meaning |
 |---|---|
@@ -170,7 +170,7 @@ The plugin also adds `/umbrella:health`, which calls `umbrella-health-check` and
 
 ### Codex plugin
 
-This repository is also a Codex plugin marketplace (`.agents/plugins/marketplace.json`), and `plugins/umbrella/.codex-plugin/plugin.json` packages the `umbraco` MCP server and the `$health` skill for Codex CLI and the ChatGPT desktop app.
+This repository is also a Codex plugin marketplace (`.agents/plugins/marketplace.json`), and `plugins/umbrella/.codex-plugin/plugin.json` packages the `umbraco` MCP server and the `$health` and `$chat` ([Umbrella AI](#umbrella-ai)) skills for Codex CLI and the ChatGPT desktop app.
 
 1. **Install the plugin.** The Overview's **Codex (plugin)** option shows these commands with your site and client id filled in:
 
@@ -193,7 +193,7 @@ This repository is also a Codex plugin marketplace (`.agents/plugins/marketplace
 
 ### Antigravity plugin
 
-`plugins/umbrella/.antigravity-plugin/plugin.json` and `plugins/umbrella/mcp_config.json` package the `umbraco` MCP server and the `/health` skill for Google Antigravity (CLI, IDE and desktop app).
+`plugins/umbrella/.antigravity-plugin/plugin.json` and `plugins/umbrella/mcp_config.json` package the `umbraco` MCP server and the `/health` and `/chat` ([Umbrella AI](#umbrella-ai)) skills for Google Antigravity (CLI, IDE and desktop app).
 
 1. **Install the plugin.** The Overview's **Antigravity (plugin)** option shows the install command and the values to enter:
 
@@ -310,7 +310,7 @@ When each developer has their own API user, the tool settings can differ per use
 - **Any API user:** every API user on the site can be picked, also one that has never connected, so you can set up a new developer before their first start. Disabled API users aren't listed; enable one again (**Enable API user** on its row on the Overview) to edit its settings.
 - **When it applies:** the next time that user's MCP server starts, so they reconnect it in their AI tool. `umbrella-health-check` says when the settings are the user's own ("for this API user").
 - **Counts:** for a single API user, the tool counts come from that user's own last start. A user whose MCP server hasn't started yet shows its groups and access without counts until it has, because the counts depend on each API user's permissions (the CMS tools in particular). A product that was off for the user isn't in its last report, so its groups come from the defaults until the user's server starts with it on. Under **Defaults**, each group shows the highest count any API user's MCP server reported.
-- **Overview:** Settings → Umbrella → **Overview** has a status banner beside the view switcher (**Everything is working**, **Ready to connect**, or how many things need attention, grouped by products, MCP server and API users, with info notes such as an older `umbrella-mcp` behind an info toggle). Below it, **Default permissions** shows one card per installed product with its version, default access level and tool count, plus **Edit default permissions**. **Connections** lists each connected API user (and users created with **New connection**, marked **Not connected** until first start) with **Default**, **Custom**, **Off** or **No access** per product, its last connected date and time, and, when you click the row, **Edit permissions**, **Sessions**, **Info** and **More** (see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)). A product that is installed but that an API user's MCP server didn't load at its last start (although it is on for that user and the user has its section) is a warning under products; ask the AI to call `umbrella-health-check` for the reason.
+- **Overview:** Settings → Umbrella → **Overview** has a status banner beside the view switcher (**Everything is working**, **Ready to connect**, or how many things need attention, grouped by products, MCP server and API users, with info notes such as an older `umbrella-mcp` behind an info toggle). Below it, **Default permissions** shows one card per installed product with its version, default access level and tool count, plus **Edit default permissions**. **Connections** lists each connected API user (and users created with **New connection**, marked **Waiting for first connection** until first start) with how recently it connected (**Active** within 7 days, otherwise **Idle**; the tooltip has the date and time), its access per product (**Default**, the access level when the user has its own settings, **Disabled** or **No access**) and, when you click the row, **Edit permissions**, **Sessions**, **Info** and **More** (see [Teams, editors and hosted sites](#teams-editors-and-hosted-sites)). A product that is installed but that an API user's MCP server didn't load at its last start (although it is on for that user and the user has its section) is a warning under products; ask the AI to call `umbrella-health-check` for the reason.
 
 ## Umbrella AI
 
@@ -319,7 +319,9 @@ When each developer has their own API user, the tool settings can differ per use
 1. To switch it off for a site, set `Umbraco:Mcp:UmbrellaAi:Enabled` to `false` and restart the site.
 2. Restart the AI tool if it was running before the site had Umbrella AI. It needs a connection to the site ([Teams, editors and hosted sites](#teams-editors-and-hosted-sites)); if you have none, ask an administrator.
 3. While signed in to the backoffice, open the site. The chat in the corner shows a sentence with a code, such as **Connect to Umbrella AI, code K7M-42Q**. Give it to your AI tool. The tool says whose code it is and asks whether that is you; say yes, and the chat shows that you are connected.
-4. Tell the AI tool to **wait for my requests**. In the chat, choose **Edit**, click a place and send your request. Drag to mark an area, or hold Shift and click to choose several elements. **Browse** lets you use the page as usual.
+4. Tell the AI tool to **wait for my requests**. In the chat, choose **Edit**, click a place and send your request. Drag to mark an area, or hold Shift and click to choose several elements. **Browse** lets you use the page as usual. **E** switches between the two, and **Esc** leaves Edit.
+
+You can add up to three pictures (PNG, JPG or WebP) to a request, also by pasting or dropping them. The buttons under the text field are ready-made requests that fit the place, such as **Shorter text**; type `/` to search all that fit. **Save shortcut** keeps what you wrote as one of your own.
 
 There are two quick ways to a page with the chat ready to edit, each in a new tab:
 

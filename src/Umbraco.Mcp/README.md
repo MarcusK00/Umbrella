@@ -17,7 +17,7 @@ Install Umbrella in your site, then connect Claude Code, Codex, Antigravity, VS 
 - **Look after each user.** Every API user's row on the Overview opens its permissions, sessions and details, and a menu with a new secret (for a lost or leaked one), disable and enable, and forget.
 - **Plugins for Claude Code, Codex and Antigravity.** The Overview gives you install commands so you don't edit config files by hand and secrets stay out of source control.
 - **Access per AI agent.** Each person or agent connects as its own API user. In **Settings → Umbrella → Permissions** each one gets its own access per product: **Off**, **Read-only**, **No deletes** or **Full**, and single groups of tools can be switched off.
-- **See what the AI changed** (Umbraco 19). **Settings → Umbrella → Sessions** lists what each AI session changed, in the CMS, Forms, Automate and Engage. Content, elements and media can be compared with how they were, and undone when needed. It doesn't silently overwrite what somebody else has edited. Copies of the changed content, which can hold personal data, are kept in your site's database for about 14 days; this can be shortened or switched off. [Details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo).
+- **See what the AI changed.** **Settings → Umbrella → Sessions** lists what each AI session changed, in the CMS, Forms, Automate and Engage. Content, elements and media can be compared with how they were, and undone when needed. It doesn't silently overwrite what somebody else has edited. Copies of the changed content, which can hold personal data, are kept in your site's database for about 14 days; this can be shortened or switched off. [Details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo).
 - **Easy to check.** Backoffice health checks show which products were found and which API user the AI signed in as. In the AI tool, `umbrella-health-check` explains what loaded and why.
 
 [Umbrella AI](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#umbrella-ai) (experimental) lets a linked user choose a place on a page and ask their AI tool to change it. It is on by default and unavailable in production. Sessions lists finished requests with what the AI says it did. File edits can't be undone there.
@@ -51,7 +51,7 @@ From here you can see the supported Umbraco products (that has an mcp connection
 ### Permissions Tab
 ![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/3%20Defaults.png)
 
-Here you can toggle both the default tool permissions, but you can also go into an individual user and configurer their tool permissions.
+Here you can configure the default tool permissions, but you can also go into an individual user and configure their tool permissions.
 
 ### Individual API Users
 ![One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/4%20User%20Perm.png)
@@ -107,6 +107,6 @@ More on values, updates and limits in the full documentation: [Umbraco 19](https
 
 - Full documentation, [Umbraco 19](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md), [Umbraco 18](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md) or [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md): configuration, tool groups, troubleshooting and known limitations
 - [Issues on GitHub](https://github.com/MarcusK00/Umbrella/issues): bugs, ideas and questions
-- [Security policy](https://github.com/MarcusK00/Umbrella/blob/v17/main/SECURITY.md): report vulnerabilities privately
+- [Security policy](https://github.com/MarcusK00/Umbrella/blob/v19/main/SECURITY.md): report vulnerabilities privately
 
 Umbrella is a community project, not an official Umbraco HQ package. MIT licensed.

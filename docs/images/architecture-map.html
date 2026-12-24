@@ -480,7 +480,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
   <!-- ================= HERO ================= -->
   <header class="hero">
     <div>
-      <div class="kicker">Architecture map · <b>Umbrella 19.1.8</b> · branch v19/dev · 23-12-2026</div>
+      <div class="kicker">Architecture map · <b>Umbrella 19.1.8</b> · branch v19/dev · 24-12-2026</div>
       <h1 class="riso" data-text="Umbrella, mapped.">Umbrella, <em>mapped.</em></h1>
       <p class="lede">One MCP server per Umbraco site. An <strong>add-on inside the site</strong> reports which Umbraco products are installed and what each API user may do. Your AI tool starts a <strong>server with npx</strong>, and it loads tools for exactly those products.</p>
       <div class="inks" aria-label="Colour key">
@@ -1005,16 +1005,21 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace the defaults. A product in two level lists, or <code>cms</code> as Off, is a 400.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One API user's overrides, its catalogue and where that catalogue came from.</td></tr>
         <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace that user's overrides. An empty map means "follow the defaults".</td></tr>
-        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One page of AI sessions, filtered by API user, item name, kind, undone state and time. People only: API users get 403.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One page of AI sessions, filtered by API user, item name, kind and time. People only: API users get 403.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/summary</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Totals, counts per kind, the API users to filter by and changes per hour, for the top of the Sessions tab. No item names.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/{id}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>A session's changes and what blocks undoing each one.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/{id}/changes/{changeId}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Compare: the item before the session next to now. Needs read permission on it.</td></tr>
         <tr data-who="settings"><td><span class="verb POST">POST</span><code>sessions/{id}/undo</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Undo some changes or all, as the signed-in person with their own permissions.</td></tr>
+        <tr data-who="any"><td><span class="verb POST">POST</span><code>umbrella-ai/code</code></td><td><span class="who" style="background:var(--engage)">any user</span></td><td>A one-time code for Umbrella AI, for a person who isn't linked yet.</td></tr>
+        <tr data-who="api"><td><span class="verb POST">POST</span><code>umbrella-ai/connect</code></td><td><span class="who" style="background:var(--violet);color:#fff">API users</span></td><td>The AI tool hands in that code. With <code>confirm</code>, the person and the API user are linked.</td></tr>
+        <tr data-who="any"><td><span class="verb GET">GET</span><code>umbrella-ai/requests</code></td><td><span class="who" style="background:var(--engage)">any user</span></td><td>What the chat on the page polls: the person's own requests. Adding, removing and resending them, and Disconnect, are for a linked person only.</td></tr>
+        <tr data-who="api"><td><span class="verb GET">GET</span><code>umbrella-ai/requests/next</code></td><td><span class="who" style="background:var(--violet);color:#fff">API users</span></td><td>The next waiting request, for <code>wait-for-request</code>. <code>answer-request</code> posts to <code>requests/{id}/answer</code>.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>umbrella-ai</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Who is linked to which API user, and the house rules. <code>PUT</code> and <code>DELETE people/{userKey}</code> pause or end a link; <code>PUT rules</code> saves the rules.</td></tr>
       </tbody>
     </table>
     </div>
 
-    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Storage: one table, ten kinds of row</h3>
+    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Storage: one table, thirteen kinds of row</h3>
     <p style="margin:0 0 18px;max-width:46em">Settings, catalogues and connections sit in Umbraco's <code>umbracoKeyValue</code> table, so they survive restarts and work on load-balanced sites. (Sessions has two tables of its own, below.) There is no delete in <code>IKeyValueService</code>: removing a row writes <code>""</code>, and every reader skips blank rows. Open a drawer:</p>
     <div class="cabinet">
       <div class="drawers" id="drawers" role="tablist" aria-label="umbracoKeyValue rows"></div>
@@ -1246,7 +1251,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
           <li><b>Claude Code:</b> marketplace <code>umbrella</code> at <code>.claude-plugin/marketplace.json</code>; <code>userConfig</code> asks for the URL, id, secret (stored as <code>sensitive</code>) and TLS setting</li>
           <li><b>Codex:</b> <code>.agents/plugins/marketplace.json</code>; forwards <code>UMBRACO_*</code> from the environment</li>
           <li><b>Antigravity:</b> <code>.antigravity-plugin/plugin.json</code> + <code>mcp_config.json</code></li>
-          <li><b>Skill:</b> <code>skills/health</code>, which runs <code>umbrella-health-check</code> and explains it</li>
+          <li><b>Skills:</b> <code>skills/health</code>, which runs <code>umbrella-health-check</code> and explains it, and <code>skills/chat</code>, which listens for Umbrella AI requests</li>
         </ul>
         <p style="margin-top:12px">The commands install from <code>MarcusK00/Umbrella#v19/main</code>, the released branch, so they never offer a version the registries don't have yet.</p>
       </div>
@@ -1358,7 +1363,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
 
 <footer>
   <div class="wrap">
-    <span>Umbrella architecture map · drawn from the code on v19/dev, 22-12-2026. The words behind it: <a href="../architecture.md">docs/architecture.md</a>.</span>
+    <span>Umbrella architecture map · drawn from the code on v19/dev, 24-12-2026. The words behind it: <a href="../architecture.md">docs/architecture.md</a>.</span>
     <span>Coral = site · Green = server · Violet = AI tool · Sunflower = contracts</span>
   </div>
 </footer>
@@ -1509,9 +1514,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       code: `<span class="k">const</span> cmsLoaded = <span class="k">await</span> cms.load();\n<span class="k">installClientContext</span>(cmsLoaded.createApiClient);` },
     { short: "Who am I", title: "Credentials check", where: "getUserCurrent() · describeStartupError", body: "The first real call. It proves the credentials work and returns the <code>user</code> that every <code>collection.tools(user)</code> needs. The exit message names the cause: site not reachable, certificate not accepted, or token request refused.", fail: ["exit", "Exits with a message that names the cause."],
       code: `user = <span class="k">await</span> client.<span class="k">getUserCurrent</span>();  <span class="c">// or exit(1)</span>` },
-    { short: "Version", title: "Umbraco version", where: "setUmbracoVersion · checkUmbracoVersion", body: "The site's version goes to CMS first, so it can offer tools that need a newer minor. Then the toolkit checks the major against <b>18</b>.", fail: ["note", "A mismatch doesn't stop startup: it goes into the instructions and umbrella-health-check."],
-      code: `cmsLoaded.<span class="k">setUmbracoVersion</span>?.(umbracoVersion);\n<span class="k">await</span> <span class="k">checkUmbracoVersion</span>({ expectedUmbracoMajor: <span class="s">"18"</span>, … });` },
-    { short: "Ask site", title: "Fetch capabilities", where: "fetchCapabilities() · capabilities.ts", body: "<code>GET mcp/capabilities</code>, signed in as the API user. Three outcomes: <code>ok</code>, <code>no-addon</code> (404) or <code>unavailable</code>.", fail: ["note", "Without the add-on, only CMS loads (plus anything forced with UMBRACO_MCP_MODULES)."],
+    { short: "Version", title: "Umbraco version", where: "setUmbracoVersion · checkUmbracoVersion", body: "The site's version goes to CMS first, so it can offer tools that need a newer minor. Then the toolkit checks the major against <b>19</b>.", fail: ["note", "A mismatch doesn't stop startup: it goes into the instructions and umbrella-health-check."],
+      code: `cmsLoaded.<span class="k">setUmbracoVersion</span>?.(umbracoVersion);\n<span class="k">await</span> <span class="k">checkUmbracoVersion</span>({ expectedUmbracoMajor: <span class="s">"19"</span>, … });` },
+    { short: "Ask site", title: "Fetch capabilities", where: "fetchCapabilities() · capabilities.ts", body: "<code>GET mcp/capabilities</code>, signed in as the API user. Three outcomes: <code>ok</code>, <code>no-addon</code> (404) or <code>unavailable</code>.", fail: ["note", "Without the add-on, only CMS loads (plus anything forced with UMBRACO_MCP_MODULES). When it can't be read, forced products stay out too and CMS is read-only."],
       code: `<span class="k">const</span> capabilities = <span class="k">await</span> <span class="k">fetchCapabilities</span>();\n<span class="c">// { kind: "ok", payload } | { kind: "no-addon" } | { kind: "unavailable", reason }</span>` },
     { short: "Choose", title: "Select modules", where: "selectModules() · module-selection.ts", body: "Decides per module, first match wins, and keeps the reason. Try it yourself in chapter 04.", fail: ["none", "Pure decision; nothing can fail here."],
       code: `<span class="k">const</span> decisions = <span class="k">selectModules</span>(modules, capabilities, forced);` },
@@ -1564,9 +1569,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       { q: "Required module?", sub: "only CMS has required: true", hit: s.id === "cms", load: true, reason: "Required module." },
       { q: "Level is Off?", sub: "the backoffice's restrictions always apply", hit: hasProduct && s.off, load: false, reason: "Switched off in the backoffice (Settings → Umbrella)." },
       { q: "API user lacks the section?", sub: "its API would refuse every tool", hit: hasProduct && s.nosection, load: false, reason: `This API user's user groups don't grant the ${name} section, so its tools were not loaded.` },
-      { q: "Forced in UMBRACO_MCP_MODULES?", sub: "the developer's override", hit: s.forced, load: true, reason: "Forced on via UMBRACO_MCP_MODULES." },
+      { q: "Forced in UMBRACO_MCP_MODULES?", sub: "the developer's override, unless the site's settings could not be read", hit: s.forced, load: s.addon !== "unavailable",
+        reason: s.addon === "unavailable" ? "Forced on via UMBRACO_MCP_MODULES, but not loaded: the site's settings could not be read (<reason>)" : "Forced on via UMBRACO_MCP_MODULES." },
       { q: "No add-on, or it didn't answer?", sub: "then nothing can be detected", hit: s.addon !== "ok", load: false, reason: s.addon === "no-addon" ? "The Umbraco.Community.Umbrella add-on is not installed on the site, so products cannot be detected." : "Capabilities unavailable: <reason>" },
-      { q: "Not installed, not enabled, or wrong version?", sub: "major must equal expectedMajor (18)", hit: !s.installed || !s.enabled || !s.version || !s.version.startsWith("18."), load: false,
+      { q: "Not installed, not enabled, or wrong version?", sub: "major must equal expectedMajor (19)", hit: !s.installed || !s.enabled || !s.version || !s.version.startsWith("19."), load: false,
         reason: !s.installed ? `${name} is not installed on the site.` : !s.enabled ? `${name} is installed but not enabled.` : !s.version ? `${name} is installed with an unknown version.` : `${name} ${s.version} does not match supported major 19.` },
       { q: "Otherwise", sub: "installed, enabled, major 19", hit: true, load: true, reason: `${name} is installed and enabled.` },
     ];
@@ -1660,6 +1666,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     { key: "Umbraco.Mcp.UserCatalogue.<em>&lt;key&gt;</em>", body: "That API user's last catalogue report, replaced on every start.", shape: `{ "umbrellaVersion": "19.1.8", "modules": [ … ] }` },
     { key: "Umbraco.Mcp.Connection.<em>&lt;key&gt;</em>", body: "When that API user last fetched capabilities. Feeds the MCP API user check and the Overview.", shape: `"2026-12-04T09:12:00Z"` },
     { key: "Umbraco.Mcp.CreatedApiUser.<em>&lt;key&gt;</em>", body: "When New connection created that API user, so it's listed before it connects. Blanked by Forget connection.", shape: `"2026-12-04T09:10:00Z"` },
+    { shelf: "Umbrella AI" },
+    { key: "Umbraco.Mcp.UmbrellaAi.<em>&lt;key&gt;</em>", body: "The API user a person is linked to, and whether the link is switched on. The key is the person's.", shape: `{ "apiUserKey": "…", "enabled": true }` },
+    { key: "Umbraco.Mcp.UmbrellaAiRules", body: "House rules, notes per section type and everybody's shortcuts. Until it's saved, the built-in shortcuts apply.", shape: `{ "houseRules": "", "sectionNotes": {}, "shortcuts": [ … ] }` },
+    { key: "Umbraco.Mcp.UmbrellaAiShortcuts.<em>&lt;key&gt;</em>", body: "A person's own shortcuts.", shape: `[ { "name": "…", "text": "…" } ]` },
     { shelf: "Shared" },
     { key: "Umbraco.Mcp.Catalogue", body: "The latest report from any user, merged per module (detected products only). The fallback for users without a report of their own.", shape: `{ "reportedAt": "…", "modules": [ … ] }` },
   ];
@@ -1710,6 +1720,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     ["site", "src/Umbraco.Mcp/Rewind/RewindUndoPlanner.cs", "Sessions: what blocks an undo, and the order"],
     ["site", "src/Umbraco.Mcp/Api/McpSessionsController.cs", "Sessions: list, summary, compare, undo"],
     ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-sessions.js", "Sessions tab: list, filters, compare, undo"],
+    ["site", "src/Umbraco.Mcp/UmbrellaAi/", "Umbrella AI: who may use it, links and codes, the request queue"],
+    ["site", "src/Umbraco.Mcp/Api/McpAsksController.cs", "Umbrella AI: the requests, for the chat and for the AI"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/page/", "Umbrella AI: the chat on the site's pages"],
+    ["server", "npm/src/core/umbrella-ai.ts", "connect-umbrella-ai, wait-for-request and answer-request"],
+    ["server", "npm/src/core/recipe-book.ts", "The recipes behind get-recipe"],
     ["server", "npm/src/core/session-headers.ts", "X-Umbrella-Session and X-Umbrella-Client on every request, X-Umbrella-Tool for tools that change something"],
     ["server", "npm/src/index.ts", "Entry point and --list-tools"],
     ["server", "npm/src/core/server.ts", "The eleven startup steps"],
@@ -1726,7 +1741,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     ["server", "npm/src/core/sdk-instance.ts", "Package installed? one toolkit copy? right major?"],
     ["server", "npm/src/core/startup-error.ts", "Words the exit message by cause"],
     ["server", "npm/src/modules/index.ts", "The module list. CMS first"],
-    ["server", "npm/src/modules/forms-patches.ts", "Forms: analytics start date, update-form keeps saved values"],
+    ["server", "npm/src/modules/forms-patches.ts", "Forms: update-form keeps saved values"],
     ["server", "npm/src/core/upload-folder.ts", "A temporary folder files may be uploaded from"],
     ["server", "npm/src/modules/cms-upload-patches.ts", "CMS: the upload tools name the folders that work"],
     ["server", "npm/src/modules/cms-file-edits.ts", "CMS: change part of a template, partial view, script or stylesheet"],
@@ -1739,6 +1754,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     ["plugin", ".claude-plugin/marketplace.json", "Claude Code marketplace umbrella"],
     ["plugin", "plugins/umbrella/.mcp.json", "Claude Code plugin: npx with ${user_config.*}"],
     ["plugin", "plugins/umbrella/skills/health/SKILL.md", "/umbrella:health"],
+    ["plugin", "plugins/umbrella/skills/chat/SKILL.md", "/umbrella:chat"],
     ["ops", "scripts/e2e.sh", "End-to-end check against the running demo site"],
     ["ops", "scripts/pack-check.sh", "Install the packed server with npx, like a user"],
     ["ops", "scripts/check-guards.sh", "The repo guards CI runs on every PR"],

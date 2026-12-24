@@ -491,7 +491,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
               </uui-input>
               ${this._suffix && this.#suffixError
                 ? html`<p class="error small"><umb-icon name="icon-alert"></umb-icon>${this.#suffixError}</p>`
-                : html`<p class="muted small">Change it if another API user has it, then try again. The user is listed in Access per API user, where New secret adds credentials later.</p>`}
+                : html`<p class="muted small">Change it if another API user has it, then try again. The user is listed in Connections, where New secret adds credentials later.</p>`}
             </div>`
           : nothing}
         ${MISSING[step] && userExists ? html`<p class="muted">${MISSING[step]}</p>` : nothing}
@@ -505,7 +505,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
       return html`<div class="waiting">
         <h4>Waiting for ${this._name.trim()}'s AI tool</h4>
         <uui-loader-bar></uui-loader-bar>
-        <p class="muted small">You can close this panel at any time. The row in Access per API user says "Not connected yet" until its MCP server starts.</p>
+        <p class="muted small">You can close this panel at any time. The row in Connections says "Waiting for first connection" until its MCP server starts.</p>
       </div>`;
     }
     const names = Object.fromEntries(this.#products.map((p) => [p.id, p.displayName]));
