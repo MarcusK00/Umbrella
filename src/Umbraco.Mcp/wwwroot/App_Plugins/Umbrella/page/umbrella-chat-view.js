@@ -5,16 +5,15 @@ import { icon, umbrella } from "./umbrella-ask-icons.js";
 const COMMAND = "Wait for my requests";
 const SHOWN = 20;
 const CONNECT = "Connect to Umbrella AI, code";
-const COLOURS = [["#3544b1", "Blue"], ["#c2255c", "Pink"], ["#0b7285", "Teal"], ["#a34700", "Orange"], ["#5f3dc4", "Purple"]];
 
 export function chatView(chat) {
-  const { look, mode, open, card, unread, ready, met } = chat;
+  const { look, mode, open, card, unread, ready, met, working } = chat;
   const pointing = mode === "point" && ready;
   if (!open || card) {
     return html`
       <button class="bubble ${look.side} ${pointing ? "pointing" : ""}" title="Change this page with your AI tool"
         ?hidden=${!!card} @click=${() => chat.setOpen(true)}>
-        ${umbrella}<span>${pointing ? "Pointing" : "Change this page"}</span>
+        ${umbrella}<span>${working ? "Working" : "Change this page"}</span>
         ${unread ? html`<i aria-label="${unread} new">${unread}</i>` : nothing}
       </button>`;
   }
@@ -22,25 +21,37 @@ export function chatView(chat) {
     <section class="chat ${look.side}" aria-label="Change this page">
       <header>
         ${umbrella}
-        <span class="who"><b>Umbrella</b>${met || !ready ? html`<small><span class="dot ${ready && chat.site.listening ? "on" : ""}"></span>${stateOf(chat)}</small>` : nothing}</span>
-        ${ready && met ? html`<button class="icon" aria-label="Look" title="Look" aria-expanded=${chat.prefs} @click=${chat.togglePrefs}>${icon("look")}</button>` : nothing}
+        <span class="who"><span class="trial">Experimental</span>${stateView(chat)}</span>
+        <button class="icon" aria-label=${sideText(look)} title=${sideText(look)} @click=${chat.switchSide}>${icon(look.side === "left" ? "toRight" : "toLeft")}</button>
         <button class="icon" data-first aria-label="Fold the chat away" title="Fold away" @click=${() => chat.setOpen(false)}>${icon("down")}</button>
       </header>
       ${chat.problem ? problemView(chat) : !ready ? notLinkedView(chat) : !met ? helloView(chat) : [
+        chat.details ? detailsView(chat) : nothing,
         switchView(chat, pointing),
-        chat.prefs ? prefsView(chat) : nothing,
-        connectedView(chat),
+        chat.details ? nothing : connectedView(chat),
         logView(chat, pointing),
         sayView(chat),
       ]}
     </section>`;
 }
 
+const sideText = ({ side }) => `Move to the ${side === "left" ? "right" : "left"}`;
+
+/** The status line. Once somebody is connected it opens the connection, with Disconnect. */
+function stateView(chat) {
+  const { ready, met, problem, site, details } = chat;
+  if (ready && !met && !problem) return nothing;
+  const words = html`<span class="dot ${ready && !problem && site.listening ? "on" : ""}"></span>${stateOf(chat)}`;
+  return ready && !problem
+    ? html`<button class="state" aria-expanded=${details} aria-controls="details" @click=${chat.toggleDetails}>${words}${icon("down")}</button>`
+    : html`<span class="state">${words}</span>`;
+}
+
 function stateOf({ problem, ready, site, settling }) {
   if (problem) return problem.status === 401 ? "Signed out" : "No contact with the site";
   if (!ready) return "Not connected yet";
   if (settling) return "Connected";
-  return site.listening ? "Your AI tool is listening" : "Your AI tool isn't listening";
+  return site.listening ? "AI is listening" : "AI isn't listening";
 }
 
 const problemView = ({ problem }) => html`
@@ -105,21 +116,20 @@ const helloView = (chat) => html`
 
 const switchView = (chat, pointing) => html`
   <div class="switch ${pointing ? "pointing" : ""}" role="group" aria-label="What a click on the page does">
-    <button aria-pressed=${!pointing} @click=${() => chat.setMode("browse")}>${icon("hand")}Look around</button>
-    <button aria-pressed=${pointing} @click=${(e) => chat.setMode("point", e.detail === 0)}>${icon("pin")}Point</button>
+    <button aria-pressed=${!pointing} @click=${() => chat.setMode("browse")}>${icon("hand")}Browse</button>
+    <button aria-pressed=${pointing} @click=${(e) => chat.setMode("point", e.detail === 0)}>${icon("pin")}Edit</button>
   </div>`;
 
+/** Left out when there is nothing to say. A touch screen can't do what the hint says, so there it goes without. */
 function logView(chat, pointing) {
   const { asks, site } = chat;
+  const heard = site.listening || chat.settling;
+  if (!asks.length && !pointing && heard) return nothing;
   return html`
-    <div class="body" role="group" aria-label="Your requests">
+    <div class="body ${asks.length || !heard ? "" : "keys"}" role="group" aria-label="Your requests">
       ${asks.length ? asks.slice(-SHOWN).map((ask) => askView(chat, ask)) : pointing
-        ? html`<p><b>Click what you want to change.</b></p>
-          <p class="muted">Or click the line between two sections to add something. <span class="keys">Drag for an area, hold
-            Shift for several places, and hold Alt to use the page for a moment. With the keyboard: arrows, then Enter.</span></p>`
-        : html`<p><b>The site works as normal.</b></p>
-          <p class="muted">Switch to Point when you want to change something. You see your drafts too, not only what is live.</p>`}
-      ${site.listening || chat.settling ? nothing : html`
+        ? html`<p class="muted keys">Drag for an area, hold Shift and click for several elements</p>` : nothing}
+      ${heard ? nothing : html`
         <div class="listen">Your AI tool isn't listening. Tell it this, once:
           <span class="row"><code>${COMMAND}</code>
             ${copyButton(COMMAND, "link")}</span>
@@ -180,21 +190,15 @@ function sayView(chat) {
   return html`
     ${chat.sayError ? html`<p class="error" role="alert">${chat.sayError}</p>` : nothing}
     <form class="say" @submit=${submit}>
-      <input aria-label="Ask for something on this page" placeholder="Ask for anything on this page" autocomplete="off" maxlength="2000">
+      <input aria-label="Ask for something on this page" placeholder="Ask for anything" autocomplete="off" maxlength="2000">
       <button class="btn main" aria-label="Send">${icon("send")}</button>
     </form>`;
 }
 
-const prefsView = ({ look, setLook, site, disconnect }) => html`
-  <div class="prefs">
-    <div class="row"><span>Colour</span><span class="colours">${COLOURS.map(([colour, name]) => html`
-      <button data-colour=${colour} aria-label=${name} title=${name} aria-pressed=${colour === look.colour} @click=${() => setLook("colour", colour)}></button>`)}</span></div>
-    <div class="row"><span>Side</span><span class="choice">${["left", "right"].map((side) => html`
-      <button aria-pressed=${look.side === side} @click=${() => setLook("side", side)}>${side === "left" ? "Left" : "Right"}</button>`)}</span></div>
-    <div class="row"><span>Animations</span>
-      <button class="toggle" role="switch" aria-label="Animations" aria-checked=${look.move} @click=${() => setLook("move", !look.move)}></button></div>
+const detailsView = ({ site, disconnect }) => html`
+  <div class="details" id="details">
     <div class="row"><span>Connected to <b>${site.connection?.apiUserName}</b></span>
-      <button class="link" @click=${disconnect}>Disconnect</button></div>
+      <button class="link end" @click=${disconnect}>Disconnect</button></div>
     ${site.connection?.extraRights.length ? html`<p class="muted">${extraRightsText(site.connection)}</p>` : nothing}
   </div>`;
 

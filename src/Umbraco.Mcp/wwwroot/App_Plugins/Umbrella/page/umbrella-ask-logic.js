@@ -102,6 +102,12 @@ export function pageOf(root) {
   return script ? { documentKey: script.dataset.umbrellaPage, culture: script.dataset.umbrellaCulture ?? null } : null;
 }
 
+// ---- Requests
+
+/** Whether the AI is doing a request, or has one to start on. One that waits while nobody listens isn't being done. */
+export const isWorking = (asks, listening) =>
+  asks.some(({ status }) => status === "working" || (status === "waiting" && listening));
+
 // ---- Pointing
 
 /** What somebody means by pointing at `element`: a word is its paragraph, an input is its field. Null for the page itself. */

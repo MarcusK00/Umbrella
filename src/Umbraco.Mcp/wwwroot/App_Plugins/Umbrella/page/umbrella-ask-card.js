@@ -77,7 +77,7 @@ export function cardView({ card, shortcuts, sections, here, on }) {
               @change=${(e) => { addFiles(e, e.target.files); e.target.value = ""; }}>${icon("picture")}
           </label>
           ${text.trim() && !searching
-            ? html`<button class="link" ?disabled=${card.saved} @click=${on.saveShortcut}>${card.saved ? "Saved as shortcut" : "Save as shortcut"}</button>`
+            ? html`<button class="link" ?disabled=${card.saved} @click=${on.saveShortcut}>${card.saved ? "Saved as shortcut" : "Save shortcut"}</button>`
             : html`<span class="muted keys">${places.length < MAX_PLACES ? "Shift+click for more" : ""}</span>`}`}
         <button class="btn end" @click=${on.close}>Cancel</button>
         <button class="btn main" ?disabled=${!canSend} @click=${() => on.send(text)}>${card.sending ? "Sending" : "Send"}</button>
