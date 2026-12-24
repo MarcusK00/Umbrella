@@ -20,7 +20,7 @@ function setup(...answers: Answer[]) {
   return setupAt("https://site.test", answers);
 }
 
-function setupAt(siteUrl: string, answers: Answer[]) {
+function setupAt(siteUrl: string, answers: Answer[], saved: string | null = "") {
   const calls: unknown[][] = [];
   const request: AskRequest = async (...call) => {
     calls.push(call);
@@ -38,7 +38,7 @@ function setupAt(siteUrl: string, answers: Answer[]) {
       }) as never,
       registerPrompt: (() => undefined) as never,
     },
-    { request, siteUrl, pictures: { save: () => "" }, now: () => 0, sleep: async () => undefined },
+    { request, siteUrl, pictures: { save: () => saved }, now: () => 0, sleep: async () => undefined },
   );
   const run = async (name: string, args: unknown = {}) => {
     const result = await handlers.get(name)!(args, {});
@@ -122,6 +122,14 @@ describe("wait-for-request", () => {
   it.each(["https://site.test", "https://site.test/"])("says where the site is (%s)", async (siteUrl) => {
     const { text } = await setupAt(siteUrl, [askFrom("Anna")]).wait();
     expect(text).toContain("The site is at https://site.test. Page addresses below are paths on it.");
+  });
+
+  it.each([["/tmp/x.png", "Picture, also saved at /tmp/x.png:"], [null, "Picture:"]])("gives the AI a picture (saved at %s)", async (saved, line) => {
+    const ask = askFrom("Anna");
+    (ask.data as { ask: { pictures: unknown[] } }).ask.pictures = [{ id: "p" }];
+    const { text } = await setupAt("https://site.test", [ask, { status: 200, data: { contentType: "image/png", data: "QUJD" } }], saved).wait();
+    expect(text).toContain(line);
+    expect(text).not.toContain("couldn't be read");
   });
 
   it("says where files are changed, and that they are live at once", () => {

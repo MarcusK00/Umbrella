@@ -42,7 +42,7 @@ import {
   type RegistrationContext,
   type ToolSelectionOptions,
 } from "./tool-registrar.js";
-import { createUploadFolder } from "./upload-folder.js";
+import { clearOnExit, createUploadFolder } from "./upload-folder.js";
 
 const EXPECTED_UMBRACO_MAJOR = "19";
 
@@ -119,7 +119,7 @@ export async function startServer(options: {
 
   // Before the tools are registered: the upload tools name this folder in their description.
   const uploads = createUploadFolder(env);
-  process.on("exit", () => uploads.clear());
+  clearOnExit(uploads);
 
   // Phase 1: load the selected modules. Server instructions are fixed at construction,
   // so we need to know which modules loaded before creating the server.
@@ -273,6 +273,7 @@ export async function startServer(options: {
     noDestructiveFromEnv: envNoDestructive(env),
     readOnlyFromEnv: envReadOnly(env),
     removedEnvVars: removedCollectionEnvVars(env),
+    uploadProblem: uploads.problem,
     apiUserName: typeof apiUserName === "string" && apiUserName.length > 0 ? apiUserName : null,
   };
   server.preparePointAndAsk = registerRecipeTool(server, ctx.registered, reads);

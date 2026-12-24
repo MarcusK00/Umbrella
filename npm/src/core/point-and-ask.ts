@@ -115,7 +115,7 @@ export function registerPointAndAskTools(
         const picture = response.data as { contentType?: string; data?: string } | undefined;
         if (response.status !== 200 || !picture?.data || !picture.contentType) throw new Error(refusal(response.status, response.data));
         const path = deps.pictures.save(id, picture.contentType, Buffer.from(picture.data, "base64"));
-        content.push(text(`Picture, also saved at ${path}:`), { type: "image", data: picture.data, mimeType: picture.contentType });
+        content.push(text(path ? `Picture, also saved at ${path}:` : "Picture:"), { type: "image", data: picture.data, mimeType: picture.contentType });
       } catch (error) {
         content.push(text(`A picture couldn't be read: ${error instanceof Error ? error.message : String(error)}`));
       }

@@ -8,8 +8,12 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 // This folder is the one uploads are allowed from, so the AI can put a picture from a request on the site.
 it("saves a picture in the given folder, whatever its name", () => {
-  const path = createPictureStore(folder).save("../x", "image/png", Buffer.from("png"));
+  const path = createPictureStore(folder).save("../x", "image/png", Buffer.from("png"))!;
   expect(dirname(path)).toBe(folder);
   expect(readdirSync(folder)).toEqual(["x.png"]);
   expect(readFileSync(path, "utf8")).toBe("png");
+});
+
+it.each([null, join(folder, "gone")])("saves nothing without a usable folder (%s)", (missing) => {
+  expect(createPictureStore(missing).save("x", "image/png", Buffer.from("png"))).toBeNull();
 });
