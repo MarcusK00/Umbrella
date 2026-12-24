@@ -23,7 +23,8 @@ body:
       multiple: true
       options:
         - Add-on (detection, health checks)
-        - Umbrella dashboard (Overview, Tool Permissions)
+        - Umbrella dashboard (Overview, Permissions, Sessions)
+        - Umbrella AI (the chat on the site's pages)
         - MCP server (startup, filters, tool names, umbrella-health-check)
         - Support for another Umbraco product
         - Documentation

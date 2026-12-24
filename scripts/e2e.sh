@@ -114,7 +114,7 @@ SECRET="$UMBRACO_CLIENT_SECRET" CLIENT_ID="$UMBRACO_CLIENT_ID" node -e "
   const secret = process.env.SECRET;
   if (secret && s.clients.some((c) => c.content.includes(secret))) { console.error('a client snippet contains the client secret'); process.exit(1); }" <<<"$SETUP" \
   || fail "client-setup check failed (excerpt: ${SETUP:0:300})"
-echo "   overview has the add-on version; client-setup has 6 client snippets for this API user, without the secret"
+echo "   overview has the add-on version; client-setup has 9 client snippets for this API user, without the secret"
 
 echo "4. Smoke calls"
 call() {

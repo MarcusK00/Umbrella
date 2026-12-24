@@ -480,7 +480,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
   <!-- ================= HERO ================= -->
   <header class="hero">
     <div>
-      <div class="kicker">Architecture map · <b>Umbrella 18.1.4</b> · branch v18/dev · 04-12-2026</div>
+      <div class="kicker">Architecture map · <b>Umbrella 18.1.8</b> · branch v18/dev · 24-12-2026</div>
       <h1 class="riso" data-text="Umbrella, mapped.">Umbrella, <em>mapped.</em></h1>
       <p class="lede">One MCP server per Umbraco site. An <strong>add-on inside the site</strong> reports which Umbraco products are installed and what each API user may do. Your AI tool starts a <strong>server with npx</strong>, and it loads tools for exactly those products.</p>
       <div class="inks" aria-label="Colour key">
@@ -550,7 +550,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <svg viewBox="0 0 200 86" aria-hidden="true"><circle cx="58" cy="30" r="14" fill="#8d55c4" stroke="#2a1230" stroke-width="2.5"/><path d="M34 76 a24 22 0 0 1 48 0" fill="#8d55c4" stroke="#2a1230" stroke-width="2.5"/><rect x="100" y="16" width="86" height="54" rx="8" fill="#2a1230"/><text x="108" y="38" font-size="10" font-family="JetBrains Mono" fill="#ffc23a">$ npx -y</text><text x="108" y="54" font-size="10" font-family="JetBrains Mono" fill="#9ff0c8">umbrella-mcp</text></svg>
         <div class="n">2</div>
         <h4>Connect an AI tool</h4>
-        <p>The dashboard creates an <b>API user</b> and gives a config snippet. The AI tool runs <code>npx -y umbrella-mcp@18.1.4</code> with that user's client id and secret.</p>
+        <p>The dashboard creates an <b>API user</b> and gives a config snippet. The AI tool runs <code>npx -y umbrella-mcp@18.1.8</code> with that user's client id and secret.</p>
       </div>
       <div class="panel">
         <svg viewBox="0 0 200 86" aria-hidden="true"><rect x="16" y="22" width="64" height="44" rx="10" fill="#14a072" stroke="#2a1230" stroke-width="2.5"/><rect x="120" y="22" width="64" height="44" rx="10" fill="#ff5b3a" stroke="#2a1230" stroke-width="2.5"/><path d="M84 36 H116" stroke="#2a1230" stroke-width="2.5" marker-end="url(#ah)"/><path d="M116 54 H84" stroke="#2a1230" stroke-width="2.5" stroke-dasharray="4 4"/><text x="100" y="18" text-anchor="middle" font-size="18" font-weight="900" font-family="Fraunces" fill="#2a1230">?</text><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker></defs></svg>
@@ -778,7 +778,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <div class="file"><code>npm/package.json</code> "version"<small>checked by NpmPackageContractTests (also name + bin)</small></div>
         <div class="file"><code>McpClientConfig.NpxArgs(version)</code><small>what the dashboard's snippets run</small></div>
       </div>
-      <div class="bigstamp"><div><span>one version</span><b>18.1.4</b><span>everywhere</span></div></div>
+      <div class="bigstamp"><div><span>one version</span><b>18.1.8</b><span>everywhere</span></div></div>
       <div class="side right">
         <div class="file"><code>.claude-plugin/plugin.json</code><small>ClaudePluginContractTests</small></div>
         <div class="file"><code>.codex-plugin/plugin.json</code><small>CodexPluginContractTests</small></div>
@@ -1005,16 +1005,21 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace the defaults. A product in two level lists, or <code>cms</code> as Off, is a 400.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One API user's overrides, its catalogue and where that catalogue came from.</td></tr>
         <tr data-who="settings"><td><span class="verb PUT">PUT</span><code>tool-settings/users/{userKey}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Replace that user's overrides. An empty map means "follow the defaults".</td></tr>
-        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One page of AI sessions, filtered by API user, item name, kind, undone state and time. People only: API users get 403.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>One page of AI sessions, filtered by API user, item name, kind and time. People only: API users get 403.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/summary</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Totals, counts per kind, the API users to filter by and changes per hour, for the top of the Sessions tab. No item names.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/{id}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>A session's changes and what blocks undoing each one.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>sessions/{id}/changes/{changeId}</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Compare: the item before the session next to now. Needs read permission on it.</td></tr>
         <tr data-who="settings"><td><span class="verb POST">POST</span><code>sessions/{id}/undo</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Undo some changes or all, as the signed-in person with their own permissions.</td></tr>
+        <tr data-who="any"><td><span class="verb POST">POST</span><code>umbrella-ai/code</code></td><td><span class="who" style="background:var(--engage)">any user</span></td><td>A one-time code for Umbrella AI, for a person who isn't linked yet.</td></tr>
+        <tr data-who="api"><td><span class="verb POST">POST</span><code>umbrella-ai/connect</code></td><td><span class="who" style="background:var(--violet);color:#fff">API users</span></td><td>The AI tool hands in that code. With <code>confirm</code>, the person and the API user are linked.</td></tr>
+        <tr data-who="any"><td><span class="verb GET">GET</span><code>umbrella-ai/requests</code></td><td><span class="who" style="background:var(--engage)">any user</span></td><td>What the chat on the page polls: the person's own requests. Adding, removing and resending them, and Disconnect, are for a linked person only.</td></tr>
+        <tr data-who="api"><td><span class="verb GET">GET</span><code>umbrella-ai/requests/next</code></td><td><span class="who" style="background:var(--violet);color:#fff">API users</span></td><td>The next waiting request, for <code>wait-for-request</code>. <code>answer-request</code> posts to <code>requests/{id}/answer</code>.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>umbrella-ai</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Who is linked to which API user, and the house rules. <code>PUT</code> and <code>DELETE people/{userKey}</code> pause or end a link; <code>PUT rules</code> saves the rules.</td></tr>
       </tbody>
     </table>
     </div>
 
-    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Storage: one table, ten kinds of row</h3>
+    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Storage: one table, thirteen kinds of row</h3>
     <p style="margin:0 0 18px;max-width:46em">Settings, catalogues and connections sit in Umbraco's <code>umbracoKeyValue</code> table, so they survive restarts and work on load-balanced sites. (Sessions has two tables of its own, below.) There is no delete in <code>IKeyValueService</code>: removing a row writes <code>""</code>, and every reader skips blank rows. Open a drawer:</p>
     <div class="cabinet">
       <div class="drawers" id="drawers" role="tablist" aria-label="umbracoKeyValue rows"></div>
@@ -1236,7 +1241,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         </ul>
         <pre class="snip"><span class="c">// what every snippet ends up running</span>
 <span class="k">"command"</span>: <span class="s">"npx"</span>,
-<span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"umbrella-mcp@18.1.4"</span>],
+<span class="k">"args"</span>: [<span class="s">"-y"</span>, <span class="s">"umbrella-mcp@18.1.8"</span>],
 <span class="k">"env"</span>: { <span class="h">UMBRACO_BASE_URL</span>, <span class="h">UMBRACO_CLIENT_ID</span>, <span class="h">UMBRACO_CLIENT_SECRET</span> }</pre>
       </div>
       <div class="card client">
@@ -1246,7 +1251,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
           <li><b>Claude Code:</b> marketplace <code>umbrella</code> at <code>.claude-plugin/marketplace.json</code>; <code>userConfig</code> asks for the URL, id, secret (stored as <code>sensitive</code>) and TLS setting</li>
           <li><b>Codex:</b> <code>.agents/plugins/marketplace.json</code>; forwards <code>UMBRACO_*</code> from the environment</li>
           <li><b>Antigravity:</b> <code>.antigravity-plugin/plugin.json</code> + <code>mcp_config.json</code></li>
-          <li><b>Skill:</b> <code>skills/health</code>, which runs <code>umbrella-health-check</code> and explains it</li>
+          <li><b>Skills:</b> <code>skills/health</code>, which runs <code>umbrella-health-check</code> and explains it, and <code>skills/chat</code>, which listens for Umbrella AI requests</li>
         </ul>
         <p style="margin-top:12px">The commands install from <code>MarcusK00/Umbrella#v18/main</code>, the released branch, so they never offer a version the registries don't have yet.</p>
       </div>
@@ -1260,35 +1265,44 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       <div class="ch-kicker">.github/workflows · docs/merging.md · docs/releasing.md</div>
       <h2>Shipping it</h2>
     </div>
-    <p class="intro">Two release lines live side by side. Fixes both need land on <code>v17/dev</code> and are merged <b>forward</b> into <code>v18/dev</code>, never the other way. Merging a version bump into <code>v18/main</code> <b>is</b> a release.</p>
+    <p class="intro">Three release lines live side by side, one per Umbraco major. A change several of them need lands on the <b>oldest</b> one first and is cherry-picked to the newer ones, one PR per line. Merging a version bump into a line's <code>main</code> <b>is</b> a release.</p>
     <div class="figure branches">
       <div class="scroll">
       <svg viewBox="0 0 1160 380" role="img" aria-label="Branch and release diagram">
         <defs><marker id="arr4" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2a1230"/></marker></defs>
         <!-- v17 line -->
-        <text x="24" y="62" class="t-mono" font-size="13" font-weight="800">v17/dev</text>
-        <line x1="110" y1="58" x2="560" y2="58" stroke="#ff5b3a" stroke-width="9" stroke-linecap="round"/>
-        <g fill="#fbf6ec" stroke="#2a1230" stroke-width="3"><circle cx="160" cy="58" r="10"/><circle cx="270" cy="58" r="10"/><circle cx="400" cy="58" r="10"/><circle cx="520" cy="58" r="10"/></g>
-        <text x="24" y="132" class="t-mono" font-size="13" font-weight="800">v17/main</text>
-        <line x1="110" y1="128" x2="560" y2="128" stroke="#ff5b3a" stroke-width="5" stroke-linecap="round" opacity=".55"/>
-        <path d="M400 68 C400 100 440 128 470 128" class="wire" marker-end="url(#arr4)"/>
-        <rect x="580" y="114" width="104" height="28" rx="8" fill="#fbf6ec" stroke="#2a1230" stroke-width="2"/>
-        <text x="632" y="133" text-anchor="middle" class="t-mono" font-size="11" font-weight="700">17.x · lts-17</text>
-        <!-- forward merge -->
-        <path d="M270 68 C270 150 300 200 330 222" fill="none" stroke="#2a1230" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arr4)"/>
-        <path d="M520 68 C520 150 560 200 600 222" fill="none" stroke="#2a1230" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arr4)"/>
-        <text x="300" y="168" font-size="12.5" font-weight="700">merge forward</text>
+        <text x="24" y="46" class="t-mono" font-size="13" font-weight="800">v17/dev</text>
+        <line x1="110" y1="42" x2="560" y2="42" stroke="#ff5b3a" stroke-width="9" stroke-linecap="round"/>
+        <g fill="#fbf6ec" stroke="#2a1230" stroke-width="3"><circle cx="160" cy="42" r="10"/><circle cx="400" cy="42" r="10"/></g>
+        <text x="24" y="94" class="t-mono" font-size="13" font-weight="800">v17/main</text>
+        <line x1="110" y1="90" x2="560" y2="90" stroke="#ff5b3a" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+        <rect x="580" y="76" width="112" height="28" rx="8" fill="#fbf6ec" stroke="#2a1230" stroke-width="2"/>
+        <text x="636" y="95" text-anchor="middle" class="t-mono" font-size="11" font-weight="700">17.x · lts-17</text>
         <!-- v18 line -->
-        <text x="24" y="236" class="t-mono" font-size="13" font-weight="800">v18/dev</text>
-        <line x1="110" y1="232" x2="700" y2="232" stroke="#14a072" stroke-width="9" stroke-linecap="round"/>
-        <g fill="#fbf6ec" stroke="#2a1230" stroke-width="3"><circle cx="160" cy="232" r="10"/><circle cx="338" cy="232" r="10"/><circle cx="460" cy="232" r="10"/><circle cx="608" cy="232" r="10"/><circle cx="680" cy="232" r="12" fill="#ffc23a"/></g>
-        <text x="680" y="210" text-anchor="middle" font-size="11.5" font-weight="800">version bump</text>
-        <text x="24" y="316" class="t-mono" font-size="13" font-weight="800">v18/main</text>
-        <line x1="110" y1="312" x2="760" y2="312" stroke="#14a072" stroke-width="5" stroke-linecap="round" opacity=".55"/>
-        <path d="M680 244 C680 280 710 312 740 312" class="wire" marker-end="url(#arr4)"/>
-        <circle cx="752" cy="312" r="13" fill="#ffc23a" stroke="#2a1230" stroke-width="3"/>
+        <text x="24" y="158" class="t-mono" font-size="13" font-weight="800">v18/dev</text>
+        <line x1="110" y1="154" x2="560" y2="154" stroke="#7a4fd0" stroke-width="9" stroke-linecap="round"/>
+        <g fill="#fbf6ec" stroke="#2a1230" stroke-width="3"><circle cx="160" cy="154" r="10"/><circle cx="430" cy="154" r="10"/></g>
+        <text x="24" y="206" class="t-mono" font-size="13" font-weight="800">v18/main</text>
+        <line x1="110" y1="202" x2="560" y2="202" stroke="#7a4fd0" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+        <rect x="580" y="188" width="112" height="28" rx="8" fill="#fbf6ec" stroke="#2a1230" stroke-width="2"/>
+        <text x="636" y="207" text-anchor="middle" class="t-mono" font-size="11" font-weight="700">18.x · sts-18</text>
+        <!-- v19 line -->
+        <text x="24" y="270" class="t-mono" font-size="13" font-weight="800">v19/dev</text>
+        <line x1="110" y1="266" x2="700" y2="266" stroke="#14a072" stroke-width="9" stroke-linecap="round"/>
+        <g fill="#fbf6ec" stroke="#2a1230" stroke-width="3"><circle cx="160" cy="266" r="10"/><circle cx="460" cy="266" r="10"/><circle cx="600" cy="266" r="10"/><circle cx="680" cy="266" r="12" fill="#ffc23a"/></g>
+        <text x="680" y="246" text-anchor="middle" font-size="11.5" font-weight="800">version bump</text>
+        <text x="24" y="318" class="t-mono" font-size="13" font-weight="800">v19/main</text>
+        <line x1="110" y1="314" x2="740" y2="314" stroke="#14a072" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+        <path d="M680 278 C680 300 700 314 734 314" class="wire" marker-end="url(#arr4)"/>
+        <circle cx="752" cy="314" r="13" fill="#ffc23a" stroke="#2a1230" stroke-width="3"/>
+        <text x="620" y="344" text-anchor="middle" class="t-mono" font-size="11" font-weight="700">19.x · latest</text>
+        <!-- cherry-picks to the newer lines -->
+        <path d="M400 52 C400 100 418 122 428 142" fill="none" stroke="#2a1230" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arr4)"/>
+        <path d="M430 164 C430 212 448 234 458 254" fill="none" stroke="#2a1230" stroke-width="3" stroke-dasharray="7 6" marker-end="url(#arr4)"/>
+        <text x="300" y="120" font-size="12.5" font-weight="700">cherry-pick</text>
+        <text x="330" y="232" font-size="12.5" font-weight="700">cherry-pick</text>
         <!-- release workflow -->
-        <path d="M766 312 H800" class="wire" marker-end="url(#arr4)"/>
+        <path d="M766 314 H800" class="wire" marker-end="url(#arr4)"/>
         <rect x="812" y="34" width="330" height="320" rx="18" fill="#ffc23a" transform="translate(7 7)" style="mix-blend-mode:multiply"/>
         <rect x="812" y="34" width="330" height="320" rx="18" class="frame"/>
         <text x="832" y="66" class="t-display" font-size="20">release.yml</text>
@@ -1296,7 +1310,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <g font-size="13">
           <rect x="832" y="100" width="290" height="40" rx="10" fill="#ecdfc9" stroke="#2a1230" stroke-width="2"/><text x="846" y="125" font-weight="800" class="t-mono">version</text><text x="1108" y="125" text-anchor="end" font-size="11.5">csproj = package.json? on registries?</text>
           <rect x="832" y="148" width="290" height="40" rx="10" fill="#ecdfc9" stroke="#2a1230" stroke-width="2"/><text x="846" y="173" font-weight="800" class="t-mono">ci</text><text x="1108" y="173" text-anchor="end" font-size="11.5">dotnet · npm · guards · workflows</text>
-          <rect x="832" y="196" width="290" height="40" rx="10" fill="#14a072" stroke="#2a1230" stroke-width="2"/><text x="846" y="221" font-weight="800" class="t-mono" fill="#fff">npm</text><text x="1108" y="221" text-anchor="end" font-size="11.5" fill="#fff">publish --tag latest / beta</text>
+          <rect x="832" y="196" width="290" height="40" rx="10" fill="#14a072" stroke="#2a1230" stroke-width="2"/><text x="846" y="221" font-weight="800" class="t-mono" fill="#fff">npm</text><text x="1108" y="221" text-anchor="end" font-size="11.5" fill="#fff">publish --tag sts-18 / beta</text>
           <rect x="832" y="244" width="290" height="40" rx="10" fill="#ff5b3a" stroke="#2a1230" stroke-width="2"/><text x="846" y="269" font-weight="800" class="t-mono">nuget</text><text x="1108" y="269" text-anchor="end" font-size="11.5">only after npm has the version</text>
           <rect x="832" y="292" width="290" height="40" rx="10" fill="#d3c0f0" stroke="#2a1230" stroke-width="2"/><text x="846" y="317" font-weight="800" class="t-mono">github-release</text><text x="1108" y="317" text-anchor="end" font-size="11.5">tag v&lt;version&gt;</text>
         </g>
@@ -1349,7 +1363,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
 
 <footer>
   <div class="wrap">
-    <span>Umbrella architecture map · drawn from the code on v18/dev, 04-12-2026. The words behind it: <a href="../architecture.md">docs/architecture.md</a>.</span>
+    <span>Umbrella architecture map · drawn from the code on v18/dev, 24-12-2026. The words behind it: <a href="../architecture.md">docs/architecture.md</a>.</span>
     <span>Coral = site · Green = server · Violet = AI tool · Sunflower = contracts</span>
   </div>
 </footer>
@@ -1376,7 +1390,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
   const INK = { site: ["var(--coral)", "var(--coral)", "Umbraco site"], server: ["var(--green)", "var(--green)", "umbrella-mcp"], client: ["var(--violet)", "var(--violet)", "AI tool"], contract: ["var(--sun)", "var(--sun)", "Shared"] };
   const NODES = {
     ai: { ink: "client", title: "Your AI tool", lede: "Any MCP client. It starts umbrella-mcp itself and talks to it over stdio.",
-      does: ["Runs <code>npx -y umbrella-mcp@18.1.4</code> with three variables: <code>UMBRACO_BASE_URL</code>, <code>UMBRACO_CLIENT_ID</code>, <code>UMBRACO_CLIENT_SECRET</code>.", "Lists tools (<code>tools/list</code>) and calls them (<code>tools/call</code>). Every tool name is prefixed, so it knows which product it is using.", "Reads the server <code>instructions</code>: which product to use for what, built from each loaded module's <code>useWhen</code>.", "Never talks to Umbraco directly."],
+      does: ["Runs <code>npx -y umbrella-mcp@18.1.8</code> with three variables: <code>UMBRACO_BASE_URL</code>, <code>UMBRACO_CLIENT_ID</code>, <code>UMBRACO_CLIENT_SECRET</code>.", "Lists tools (<code>tools/list</code>) and calls them (<code>tools/call</code>). Every tool name is prefixed, so it knows which product it is using.", "Reads the server <code>instructions</code>: which product to use for what, built from each loaded module's <code>useWhen</code>.", "Never talks to Umbraco directly."],
       files: ["src/Umbraco.Mcp/Client/McpClientSnippets.cs", "plugins/umbrella/"],
       warn: "The token endpoints reject plain HTTP, so the base URL must be https. Local sites with a self-signed certificate need <code>NODE_TLS_REJECT_UNAUTHORIZED=0</code>." },
     server: { ink: "server", title: "umbrella-mcp", lede: "The npm package. One stdio MCP server that holds the tool collections of every product the site has.",
@@ -1502,7 +1516,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       code: `user = <span class="k">await</span> client.<span class="k">getUserCurrent</span>();  <span class="c">// or exit(1)</span>` },
     { short: "Version", title: "Umbraco version", where: "setUmbracoVersion · checkUmbracoVersion", body: "The site's version goes to CMS first, so it can offer tools that need a newer minor. Then the toolkit checks the major against <b>18</b>.", fail: ["note", "A mismatch doesn't stop startup: it goes into the instructions and umbrella-health-check."],
       code: `cmsLoaded.<span class="k">setUmbracoVersion</span>?.(umbracoVersion);\n<span class="k">await</span> <span class="k">checkUmbracoVersion</span>({ expectedUmbracoMajor: <span class="s">"18"</span>, … });` },
-    { short: "Ask site", title: "Fetch capabilities", where: "fetchCapabilities() · capabilities.ts", body: "<code>GET mcp/capabilities</code>, signed in as the API user. Three outcomes: <code>ok</code>, <code>no-addon</code> (404) or <code>unavailable</code>.", fail: ["note", "Without the add-on, only CMS loads (plus anything forced with UMBRACO_MCP_MODULES)."],
+    { short: "Ask site", title: "Fetch capabilities", where: "fetchCapabilities() · capabilities.ts", body: "<code>GET mcp/capabilities</code>, signed in as the API user. Three outcomes: <code>ok</code>, <code>no-addon</code> (404) or <code>unavailable</code>.", fail: ["note", "Without the add-on, only CMS loads (plus anything forced with UMBRACO_MCP_MODULES). When it can't be read, forced products stay out too and CMS is read-only."],
       code: `<span class="k">const</span> capabilities = <span class="k">await</span> <span class="k">fetchCapabilities</span>();\n<span class="c">// { kind: "ok", payload } | { kind: "no-addon" } | { kind: "unavailable", reason }</span>` },
     { short: "Choose", title: "Select modules", where: "selectModules() · module-selection.ts", body: "Decides per module, first match wins, and keeps the reason. Try it yourself in chapter 04.", fail: ["none", "Pure decision; nothing can fail here."],
       code: `<span class="k">const</span> decisions = <span class="k">selectModules</span>(modules, capabilities, forced);` },
@@ -1555,7 +1569,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       { q: "Required module?", sub: "only CMS has required: true", hit: s.id === "cms", load: true, reason: "Required module." },
       { q: "Level is Off?", sub: "the backoffice's restrictions always apply", hit: hasProduct && s.off, load: false, reason: "Switched off in the backoffice (Settings → Umbrella)." },
       { q: "API user lacks the section?", sub: "its API would refuse every tool", hit: hasProduct && s.nosection, load: false, reason: `This API user's user groups don't grant the ${name} section, so its tools were not loaded.` },
-      { q: "Forced in UMBRACO_MCP_MODULES?", sub: "the developer's override", hit: s.forced, load: true, reason: "Forced on via UMBRACO_MCP_MODULES." },
+      { q: "Forced in UMBRACO_MCP_MODULES?", sub: "the developer's override, unless the site's settings could not be read", hit: s.forced, load: s.addon !== "unavailable",
+        reason: s.addon === "unavailable" ? "Forced on via UMBRACO_MCP_MODULES, but not loaded: the site's settings could not be read (<reason>)" : "Forced on via UMBRACO_MCP_MODULES." },
       { q: "No add-on, or it didn't answer?", sub: "then nothing can be detected", hit: s.addon !== "ok", load: false, reason: s.addon === "no-addon" ? "The Umbraco.Community.Umbrella add-on is not installed on the site, so products cannot be detected." : "Capabilities unavailable: <reason>" },
       { q: "Not installed, not enabled, or wrong version?", sub: "major must equal expectedMajor (18)", hit: !s.installed || !s.enabled || !s.version || !s.version.startsWith("18."), load: false,
         reason: !s.installed ? `${name} is not installed on the site.` : !s.enabled ? `${name} is installed but not enabled.` : !s.version ? `${name} is installed with an unknown version.` : `${name} ${s.version} does not match supported major 18.` },
@@ -1648,9 +1663,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     { key: "Umbraco.Mcp.OffModules", body: "Products the server does not load. Never cms.", shape: `["automate"]` },
     { shelf: "Per API user" },
     { key: "Umbraco.Mcp.UserToolSettings.<em>&lt;key&gt;</em>", body: "One API user's overrides. A product present is overridden in full; absent follows the defaults, including later changes.", shape: `{ "forms": { "disabledCollections": [], "level": "readOnly", "disabledTools": [] } }` },
-    { key: "Umbraco.Mcp.UserCatalogue.<em>&lt;key&gt;</em>", body: "That API user's last catalogue report, replaced on every start.", shape: `{ "umbrellaVersion": "18.1.4", "modules": [ … ] }` },
+    { key: "Umbraco.Mcp.UserCatalogue.<em>&lt;key&gt;</em>", body: "That API user's last catalogue report, replaced on every start.", shape: `{ "umbrellaVersion": "18.1.8", "modules": [ … ] }` },
     { key: "Umbraco.Mcp.Connection.<em>&lt;key&gt;</em>", body: "When that API user last fetched capabilities. Feeds the MCP API user check and the Overview.", shape: `"2026-12-04T09:12:00Z"` },
     { key: "Umbraco.Mcp.CreatedApiUser.<em>&lt;key&gt;</em>", body: "When New connection created that API user, so it's listed before it connects. Blanked by Forget connection.", shape: `"2026-12-04T09:10:00Z"` },
+    { shelf: "Umbrella AI" },
+    { key: "Umbraco.Mcp.UmbrellaAi.<em>&lt;key&gt;</em>", body: "The API user a person is linked to, and whether the link is switched on. The key is the person's.", shape: `{ "apiUserKey": "…", "enabled": true }` },
+    { key: "Umbraco.Mcp.UmbrellaAiRules", body: "House rules, notes per section type and everybody's shortcuts. Until it's saved, the built-in shortcuts apply.", shape: `{ "houseRules": "", "sectionNotes": {}, "shortcuts": [ … ] }` },
+    { key: "Umbraco.Mcp.UmbrellaAiShortcuts.<em>&lt;key&gt;</em>", body: "A person's own shortcuts.", shape: `[ { "name": "…", "text": "…" } ]` },
     { shelf: "Shared" },
     { key: "Umbraco.Mcp.Catalogue", body: "The latest report from any user, merged per module (detected products only). The fallback for users without a report of their own.", shape: `{ "reportedAt": "…", "modules": [ … ] }` },
   ];
@@ -1701,6 +1720,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     ["site", "src/Umbraco.Mcp/Rewind/RewindUndoPlanner.cs", "Sessions: what blocks an undo, and the order"],
     ["site", "src/Umbraco.Mcp/Api/McpSessionsController.cs", "Sessions: list, summary, compare, undo"],
     ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-sessions.js", "Sessions tab: list, filters, compare, undo"],
+    ["site", "src/Umbraco.Mcp/UmbrellaAi/", "Umbrella AI: who may use it, links and codes, the request queue"],
+    ["site", "src/Umbraco.Mcp/Api/McpAsksController.cs", "Umbrella AI: the requests, for the chat and for the AI"],
+    ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/page/", "Umbrella AI: the chat on the site's pages"],
+    ["server", "npm/src/core/umbrella-ai.ts", "connect-umbrella-ai, wait-for-request and answer-request"],
+    ["server", "npm/src/core/recipe-book.ts", "The recipes behind get-recipe"],
     ["server", "npm/src/core/session-headers.ts", "X-Umbrella-Session and X-Umbrella-Client on every request, X-Umbrella-Tool for tools that change something"],
     ["server", "npm/src/index.ts", "Entry point and --list-tools"],
     ["server", "npm/src/core/server.ts", "The eleven startup steps"],
@@ -1730,6 +1754,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     ["plugin", ".claude-plugin/marketplace.json", "Claude Code marketplace umbrella"],
     ["plugin", "plugins/umbrella/.mcp.json", "Claude Code plugin: npx with ${user_config.*}"],
     ["plugin", "plugins/umbrella/skills/health/SKILL.md", "/umbrella:health"],
+    ["plugin", "plugins/umbrella/skills/chat/SKILL.md", "/umbrella:chat"],
     ["ops", "scripts/e2e.sh", "End-to-end check against the running demo site"],
     ["ops", "scripts/pack-check.sh", "Install the packed server with npx, like a user"],
     ["ops", "scripts/check-guards.sh", "The repo guards CI runs on every PR"],
