@@ -14,6 +14,7 @@ import { bindClient } from "./client-context.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { isDestructive } from "./destructive.js";
 import { buildToolNameIndex, describeTool, prefixToolReferences, type ToolNameIndex } from "./routing.js";
+import { bindTool } from "./tool-context.js";
 import { applyToolPatches, generalPatches, type ToolHandler } from "./tool-patches.js";
 
 export class DuplicateToolNameError extends Error {
@@ -168,7 +169,9 @@ export function registerModuleTools(
     const prepared = prepareToolRegistration(module, loaded, tool, references);
     const owner = ctx.registered.get(prepared.name);
     if (owner) throw new DuplicateToolNameError(prepared.name, owner, module.id);
-    const handler = bindClient(loaded.createApiClient, prepared.handler);
+    // A read-only tool changes nothing, so its requests don't say which tool they are for.
+    const writes = prepared.config.annotations.readOnlyHint !== true;
+    const handler = bindClient(loaded.createApiClient, writes ? bindTool(prepared.name, prepared.handler) : prepared.handler);
     ctx.server.registerTool(
       prepared.name,
       prepared.config,

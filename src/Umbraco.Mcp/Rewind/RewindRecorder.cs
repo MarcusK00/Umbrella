@@ -196,6 +196,40 @@ public sealed class RewindRecorder(
     }
 
     /// <summary>
+    /// Call when something was changed that the CMS's notifications don't tell about, once it has succeeded.
+    /// <paramref name="name"/> is null when it isn't known: the entry then keeps the name it has, or gets the
+    /// <paramref name="label"/>. <paramref name="detail"/> gives the detail to store from the one that is.
+    /// </summary>
+    public void Noted(
+        RewindItemType type, Guid key, string? name, string label, RewindWhat what, Func<string?, string> detail)
+    {
+        try
+        {
+            if (!options.Value.Enabled || callers.Current() is not { } caller || !repository.IsReady)
+            {
+                return;
+            }
+
+            lock (_gate)
+            {
+                Store(caller, anyClient: false, [Plain(type, key, (entry, sessionId, now) => entry is null
+                    ? RewindEntries.New(sessionId, type, key, name ?? label, what, now) with { Detail = detail(null) }
+                    : entry with
+                    {
+                        Name = name ?? entry.Name,
+                        What = entry.What | what,
+                        LastAt = now,
+                        Detail = detail(entry.Detail),
+                    })]);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("Rewind could not record a change to {Type}. {Failure}", type, RewindLog.Describe(ex));
+        }
+    }
+
+    /// <summary>
     /// Call when items are deleted for good, whoever did it: no copy of their content is kept. For a recorded caller the
     /// delete is also listed.
     /// </summary>

@@ -319,11 +319,13 @@ On a development site, you can point at a place on a page and tell your AI tool 
 2. With Settings access, use the Management API to link each person to a dedicated API user. Under `/umbraco/management/api/v1/mcp`, use `GET marking` to see available API users and `PUT marking/people/{userKey}` with `{"apiUserKey":"<API user GUID>","enabled":true}` to link a backoffice user. Check the linked person's `extraRights` in `GET marking`. Their AI can use the API user's permissions even where those exceed their own. There is no dashboard for linking yet.
 3. Restart the MCP server with that API user. Ask your AI tool to **wait for my marks**. While signed in to the backoffice, open the site, choose **Mark**, point at a place and send your request.
 
-The AI uses `wait-for-mark` and `answer-mark` for the conversation. Supported CMS edits appear under the linked API user in [Sessions](#sessions-and-undo). Several marks can share a session, so check the other changes before using **Undo session**. The conversation itself isn't recorded there. Changes to site files require an AI tool with file access and can't be undone through Sessions.
+The dashboard links only yourself. To link somebody without access to Settings, use the Management API: under `/umbraco/management/api/v1/mcp`, `GET marking` lists the people and the free API users, and `PUT marking/people/{userKey}` with `{"apiUserKey":"<API user GUID>","enabled":true}` links one.
+
+The AI uses `wait-for-mark` and `answer-mark` for the conversation. What it changes appears under the linked API user in [Sessions](#sessions-and-undo), and so does each finished mark: your wish, the page, and what the AI says it did. That is the only trace there of a change to site files, which needs an AI tool with file access and can't be undone through Sessions. The rest of the conversation isn't recorded. Several marks can share a session, so check the other changes before using **Undo session**.
 
 ## Sessions and undo
 
-Settings → **Umbrella** → **Sessions** shows what each AI session changed in the CMS, and can undo it: one change, or the whole session. The site records the changes, for API users that have connected through Umbrella (or send a session id, as `umbrella-mcp` does). What people edit themselves isn't recorded.
+Settings → **Umbrella** → **Sessions** shows what each AI session changed, in the CMS, Forms, Automate and Engage. Changes to content, elements and media can be undone: one, or the whole session. The site records the changes, for API users that have connected through Umbrella (or send a session id, as `umbrella-mcp` does). What people edit themselves isn't recorded.
 
 A **session** is what one API user changed from one run of the MCP server. It ends after 30 minutes without changes, after 24 hours, or when something in it is undone; the next change starts a new one. An older `umbrella-mcp` sends no session id, so its changes are grouped per API user and show no AI tool.
 
@@ -335,8 +337,15 @@ A **session** is what one API user changed from one run of the MCP server. It en
 | Media | The same, without publishing | New, moved and recycled media. Edits to media aren't undone |
 | Document types, media types, data types, templates, dictionary items | Created, changed, deleted | No |
 | Element folders | Moved, moved to the recycle bin | No |
+| Everything else a tool changes: Forms, Automate, Engage, and the rest of the CMS (sorting, members, users, languages, partial views and so on) | The product and the tools used, for example **Umbraco Forms: create form** | No |
+| Finished [marks](#marking-on-the-site) | The wish, the page, and what the AI says it did | No |
 
-Nothing else is listed: not Forms, Automate or Engage, and not sorting, members, users, languages, domains, blueprints, partial views, scripts, stylesheets or public access. A publish that runs on a schedule isn't recorded either.
+The row "Everything else" needs an `umbrella-mcp` of the same version as the add-on, or newer: an earlier one doesn't name its tools.
+
+- A row for a tool says which tools changed the item, not what they changed in it. When the item's name isn't known, the row says what kind of thing it is.
+- The site can't check what the AI says about a mark, so the row shows it as the AI's words.
+- Checks, tests and uploads of temporary files aren't listed, and neither is anything a tool couldn't do.
+- A publish that runs on a schedule isn't recorded.
 
 ### The tab
 
@@ -358,16 +367,19 @@ Nothing else is listed: not Forms, Automate or Engage, and not sorting, members,
 
 To compare and undo, the site keeps a copy of each item as it was before the session's first change: its name and property values, draft and published. The copies are in the site's own database (tables `umbrellaSession` and `umbrellaChange`, so also in its backups), and **they can hold personal data**. A daily job removes each session, with its copies, about 14 days after its last change. Deleting an item permanently removes its copies at once.
 
+Of what can't be undone, only the item's name, the tools and the times are kept, and of a finished mark the start of the wish, the page address and the AI's answer. The names of members, users and form entries are left out.
+
 To keep them for a shorter time, lower `Umbraco:Mcp:Rewind:RetentionDays`. To switch recording off, set `Umbraco:Mcp:Rewind:Enabled` to `false`; what is already stored still expires. See [Configuration](#site-appsettingsjson).
 
 ### Who can use it
 
-- Everyone with access to the Settings section sees all sessions and the names of the changed items, also items outside their own start nodes.
+- Everyone with access to the Settings section sees all sessions, the names of the changed items, also items outside their own start nodes, and the finished marks with the AI's answers.
 - **Compare** needs permission to read the item. Undoing needs your own Umbraco permissions on it (update, publish, unpublish, move, delete; for media, access to its folder).
 - API users can't see sessions or undo.
 
 ### Limits
 
+- Forms, Automate, Engage and most CMS settings are listed only. Change them back in the product itself.
 - A publish schedule set after a session isn't noticed, and undo doesn't restore schedules.
 - An item put back lands last among its siblings.
 - On a site with several servers, or with two AI sessions of one API user at once, changes can be recorded in the wrong order. Undoing one can then take the other's change along without a warning.
@@ -427,8 +439,8 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 | "MCP client setup", the dashboard or `get-mcp-health` says the versions differ | Your AI tool's config still pins the `umbrella-mcp` of an earlier add-on | Set `umbrella-mcp@<add-on version>` in the config |
 | Permissions shows "No tool groups reported yet" | No MCP server has started against this site yet | Start it once from your AI tool, then reload the dashboard. If it stays empty, `get-mcp-health` notes why the tool groups could not be reported |
 | Dashboard changes have no effect | The server reads the settings when it starts | Reconnect the MCP server |
-| **Sessions** says `Sessions needs a database update` | The two tables for sessions aren't there: the package migration didn't run | Run Umbrella's package migration under Packages, then reload |
-| Something an AI changed isn't on **Sessions** | Recording is off, the change is of a kind that [isn't recorded](#what-is-recorded), or it was made by a user that isn't an API user connected through Umbrella | Check `Umbraco:Mcp:Rewind:Enabled` and which user the AI tool signs in as |
+| **Sessions** says `Sessions needs a database update` | The tables for sessions aren't there or are from an earlier version: the package migration didn't run | Run Umbrella's package migration under Packages, then reload |
+| Something an AI changed isn't on **Sessions** | Recording is off, `umbrella-mcp` is older than the add-on, the AI edited site files (only a finished [mark](#marking-on-the-site) shows that), or the change was made by a user that isn't an API user connected through Umbrella | Check `Umbraco:Mcp:Rewind:Enabled`, the server's version, and which user the AI tool signs in as |
 | After the upgrade to Umbraco 19, a document blueprint tool is refused | Blueprints moved to the Library section. Umbraco gives groups that had Settings access to it on upgrade; other groups need the section and a blueprint start node | Grant them to one of the API user's groups |
 | On Umbraco 19, saving a document or element is refused when it changes values shared between languages | User groups have a new permission, "Allow editing shared content", and new groups start without it | Grant it to one of the API user's groups |
 | After the upgrade to Umbraco 19, the site doesn't start and the log mentions `HMACSecretKey` | .NET 11 refuses a badly formed `Umbraco:CMS:Imaging:HMACSecretKey` | Replace it with a valid Base64 key. Keys Umbraco generated itself are fine |
@@ -469,7 +481,7 @@ If none of this explains it, [open an issue](https://github.com/MarcusK00/Umbrel
 - Tool settings, per API user or for everyone, are guardrails applied by the MCP server on each developer's machine, not access control. Anyone with an API user's credentials can call the Management API directly, so the API user's Umbraco permissions (groups and sections) are the boundary.
 - Only `--list-tools` is supported as a CLI flag; `--describe-tool` is not implemented.
 - Collection filters do not pull in dependent collections (for example `media` does not add `temporary-file`) the way the standalone CMS MCP does.
-- Sessions and undo cover the CMS only, and have [limits of their own](#limits).
+- Sessions lists changes in every product, but undoes only content, elements and media, and has [limits of their own](#limits).
 
 ## Develop
 

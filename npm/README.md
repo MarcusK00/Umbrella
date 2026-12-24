@@ -28,9 +28,9 @@ Product detection needs the [`Umbraco.Community.Umbrella`](https://www.nuget.org
 
 Without the NuGet package, the server still starts, with CMS tools only.
 
-With it, what a session changes in the CMS is listed on Settings → Umbrella → **Sessions**, where it can be compared and undone ([details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo)). For that, the server adds two headers to its requests: `X-Umbrella-Session` (a new id per run) and `X-Umbrella-Client` (the AI tool's name).
+With it, what a session changes in any product is listed on Settings → Umbrella → **Sessions**, where changes to content, elements and media can be compared and undone ([details and limits](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#sessions-and-undo)). For that, the server adds headers to its requests: `X-Umbrella-Session` (a new id per run), `X-Umbrella-Client` (the AI tool's name) and, for a tool that can change something, `X-Umbrella-Tool` (the tool's name).
 
-[Marking on the site](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#marking-on-the-site) lets a linked user point at a page and ask their AI tool for changes. It is off by default and unavailable in production. Sessions covers supported CMS changes made through the linked API user. File edits are outside undo.
+[Marking on the site](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#marking-on-the-site) lets a linked user point at a page and ask their AI tool for changes. It is off by default and unavailable in production. Sessions lists finished marks with what the AI says it did. File edits can't be undone there.
 
 ## Options
 

@@ -68,7 +68,9 @@ public sealed record McpSessionDetails(
 /// item last, where <paramref name="By"/> only says who edited it during the session: empty for a writer without a name,
 /// null when it wasn't written since. <paramref name="Live"/> lists what undoing does to the live site. It never holds the
 /// item's content: <paramref name="StateHash"/> is only a hash of it, to send back with a forced undo, and is only given
-/// to somebody who may read the item.
+/// to somebody who may read the item. A "tool" change has the <paramref name="Product"/>'s name and the
+/// <paramref name="Tools"/> that made it; a "mark" has the <paramref name="Page"/> that was marked and the AI's own
+/// <paramref name="Answer"/>, which the site can't check.
 /// </summary>
 public sealed record McpSessionChange(
     Guid Id,
@@ -87,11 +89,20 @@ public sealed record McpSessionChange(
     string? Error,
     string? StateHash = null,
     string? LaterBy = null,
-    bool LaterByIsSession = false)
+    bool LaterByIsSession = false,
+    string? Product = null,
+    IReadOnlyList<string>? Tools = null,
+    string? Page = null,
+    string? Answer = null)
 {
-    internal static McpSessionChange From(RewindStatus status, McpApiUserInfo? sessionUser)
+    /// <param name="status">The change, and whether it can be undone.</param>
+    /// <param name="sessionUser">The session's API user, null when it is gone.</param>
+    /// <param name="productName">A product's name by its id, null for one the site doesn't know any more.</param>
+    internal static McpSessionChange From(RewindStatus status, McpApiUserInfo? sessionUser, Func<string, string?> productName)
     {
         RewindChange change = status.Change;
+        RewindToolDetail? tool = change.ItemType == RewindItemType.Tool ? RewindToolDetail.FromJson(change.Detail) : null;
+        RewindMarkDetail? mark = change.ItemType == RewindItemType.Mark ? RewindMarkDetail.FromJson(change.Detail) : null;
 
         return new McpSessionChange(
             change.Id,
@@ -110,7 +121,11 @@ public sealed record McpSessionChange(
             status.Error,
             status.StateHash,
             status.LaterBy,
-            McpSessionText.IsSessionUser(status.LaterByUserId, sessionUser));
+            McpSessionText.IsSessionUser(status.LaterByUserId, sessionUser),
+            tool is null ? null : productName(tool.Product) ?? tool.Product,
+            tool?.Tools,
+            mark?.Page,
+            mark?.Answer);
     }
 }
 

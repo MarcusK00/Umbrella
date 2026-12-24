@@ -24,6 +24,7 @@ import {
 import "./umbrella-session-compare-modal.js";
 import { UMBRELLA_SESSION_COMPARE_MODAL } from "./umbrella-session-modals.js";
 import {
+  answerText,
   blockText,
   canCompare,
   canForceUndo,
@@ -32,6 +33,7 @@ import {
   forceLiveText,
   forceText,
   groupByDay,
+  isListedOnly,
   isUndone,
   itemName,
   liveText,
@@ -59,7 +61,8 @@ const sessionRange = (s) => rangeText(formatDate(s.firstChange), formatDate(s.la
 /** The icon on the timeline: undone and blocked say so, else what was done. */
 function changeIcon(change) {
   if (isUndone(change)) return "icon-undo";
-  if (change.error || change.block !== "none") return "icon-alert";
+  if (change.itemType === "mark") return "icon-chat";
+  if (change.error || (change.block !== "none" && !isListedOnly(change))) return "icon-alert";
   if (change.what.includes("created")) return "icon-add";
   if (change.what.includes("trashed") || change.what.includes("deleted")) return "icon-trash";
   if (change.what.includes("moved")) return "icon-enter";
@@ -559,9 +562,11 @@ export class UmbrellaSessionsElement extends UmbLitElement {
     // aria-describedby stays on the host and doesn't reach the button inside, so the label says it too.
     const effect = live ? `. ${live}` : "";
     const path = openPath(change);
-    const kind = undone || reason ? "" : changeKind(change);
+    const blocked = Boolean(reason) && !isListedOnly(change);
+    const kind = undone || blocked ? "" : changeKind(change);
+    const answer = answerText(change);
     return html`<li
-      class="change ${undone ? "is-undone" : ""} ${reason ? "is-blocked" : ""} ${this._settled.has(change.id) ? "is-settling" : ""}"
+      class="change ${undone ? "is-undone" : ""} ${blocked ? "is-blocked" : ""} ${this._settled.has(change.id) ? "is-settling" : ""}"
       data-change=${change.id}
       tabindex="-1"
     >
@@ -578,6 +583,7 @@ export class UmbrellaSessionsElement extends UmbLitElement {
               ></a>`
             : nothing}
         </div>
+        ${answer ? html`<div class="answer small" title=${answer}>${answer}</div>` : nothing}
         ${undone
           ? html`<div class="muted small">Undone by ${change.undoneBy || "somebody"}, ${formatDate(change.undoneAt)}</div>`
           : nothing}
@@ -806,7 +812,8 @@ export class UmbrellaSessionsElement extends UmbLitElement {
         : nothing}
       ${summary?.ready
         ? html`<p class="footnote muted small">
-            Covers the CMS only, not Forms, Automate or Engage. Changes are kept for ${summary.retentionDays} days.
+            Lists what AI tools change in every product. Only content, elements and media can be undone. Changes are kept for
+            ${summary.retentionDays} days.
           </p>`
         : nothing}
       <div class="announcer" role="status">${this._announcement}</div>`;
@@ -829,6 +836,14 @@ export class UmbrellaSessionsElement extends UmbLitElement {
       }
       .small {
         font-size: var(--uui-type-small-size);
+      }
+      /* The AI's own words can be long; the title has all of them. */
+      .answer {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
+        overflow-wrap: anywhere;
       }
       .content {
         position: relative;

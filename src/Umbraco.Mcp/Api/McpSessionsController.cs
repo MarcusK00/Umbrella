@@ -9,6 +9,7 @@ using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Mcp.ApiUser;
+using Umbraco.Mcp.Detection;
 using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Api;
@@ -28,7 +29,8 @@ public sealed class McpSessionsController(
     IMcpApiUserDirectory apiUsers,
     IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
     IRewindPermissions permissions,
-    IOptions<RewindOptions> options) : ManagementApiControllerBase
+    IOptions<RewindOptions> options,
+    IEnumerable<IMcpProductDetector> products) : ManagementApiControllerBase
 {
     private const int MaxTake = 100;
     private const int MaxSearch = 100;
@@ -225,7 +227,10 @@ public sealed class McpSessionsController(
             // can be forced has one.
             var hidden = status.StateHash is not null
                 && !await permissions.MayReadAsync(User, status.Change.ItemType, status.Change.ItemKey);
-            changes.Add(McpSessionChange.From(hidden ? status with { StateHash = null } : status, user));
+            changes.Add(McpSessionChange.From(
+                hidden ? status with { StateHash = null } : status,
+                user,
+                id => products.FirstOrDefault(product => product.Id == id)?.DisplayName));
         }
 
         return Ok(new McpSessionDetails(

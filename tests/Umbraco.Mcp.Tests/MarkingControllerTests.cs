@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Services;
@@ -11,6 +12,7 @@ using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Mcp.Api;
 using Umbraco.Mcp.ApiUser;
 using Umbraco.Mcp.Marking;
+using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Tests;
 
@@ -436,8 +438,53 @@ public class MarkingControllerTests
         Assert.That(_rules.Get().HouseRules, Is.EqualTo("Our colours."));
     }
 
+    [Test]
+    public async Task A_finished_mark_is_listed_in_the_session()
+    {
+        Guid id = await Add(Anna, "Make this\n  bolder");
+        await Marks(AnnasMcp).TakeNext();
+        await Marks(AnnasMcp).Answer(id, new MarkAnswerRequest("working", "Making it bold"));
+        Assert.That(_sessions.Changes, Is.Empty);
+
+        await Marks(AnnasMcp).Answer(id, new MarkAnswerRequest("done", "Changed home.cshtml"));
+
+        RewindChange change = _sessions.Changes.Values.Single();
+        Assert.That(
+            (change.ItemType, change.ItemKey, change.Name, change.What),
+            Is.EqualTo((RewindItemType.Mark, id, "Make this bolder", RewindWhat.None)));
+        Assert.That(RewindMarkDetail.FromJson(change.Detail), Is.EqualTo(new RewindMarkDetail("/", "Changed home.cshtml")));
+    }
+
+    [Test]
+    public async Task A_long_wish_is_cut()
+    {
+        Guid id = await Add(Anna, new string('a', 300));
+        await Marks(AnnasMcp).TakeNext();
+        await Marks(AnnasMcp).Answer(id, new MarkAnswerRequest("done", "Done"));
+
+        Assert.That(_sessions.Changes.Values.Single().Name, Is.EqualTo(new string('a', 100) + "…"));
+    }
+
+    [TestCase("failed")]
+    [TestCase("question")]
+    public async Task A_mark_that_changed_nothing_is_not_listed(string status)
+    {
+        Guid id = await Add(Anna);
+        await Marks(AnnasMcp).TakeNext();
+        await Marks(AnnasMcp).Answer(id, new MarkAnswerRequest(status, "Which one?"));
+
+        Assert.That(_sessions.Changes, Is.Empty);
+    }
+
+    private readonly FakeRewindRepository _sessions = new();
+
+    private RewindRecorder Recorder() => new(
+        _sessions, new FakeRewindContentAccess(), new FakeRewindScope(),
+        new FakeRewindCallerProvider { Caller = new RewindCaller(AnnasMcp, 1, Guid.NewGuid(), "claude-code") },
+        Microsoft.Extensions.Options.Options.Create(new RewindOptions()), TimeProvider.System, NullLogger<RewindRecorder>.Instance);
+
     private McpMarksController Marks(Guid caller) =>
-        new(_people, _queue, _rules, new FakeOwners(), _access, new FakeBackOfficeSecurityAccessor(_users.Single(u => u.Key == caller)))
+        new(_people, _queue, _rules, new FakeOwners(), _access, new FakeBackOfficeSecurityAccessor(_users.Single(u => u.Key == caller)), Recorder())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };

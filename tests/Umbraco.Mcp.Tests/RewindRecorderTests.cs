@@ -1007,4 +1007,42 @@ public class RewindRecorderTests
             Assert.That(Change.UndoneBy, Is.EqualTo("Admin"));
         });
     }
+
+    [Test]
+    public void What_tools_do_to_one_item_is_one_entry_in_the_session_of_the_other_changes()
+    {
+        var form = Guid.NewGuid();
+        Set("original");
+        Edit("first");
+
+        _recorder.Noted(RewindItemType.Tool, form, "Contact", "Form", RewindWhat.Created, RewindToolDetail.With("forms", "create-form"));
+        Later(1);
+        _recorder.Noted(RewindItemType.Tool, form, null, "Form", RewindWhat.Edited, RewindToolDetail.With("forms", "add-form-fields"));
+        _recorder.Noted(RewindItemType.Tool, form, null, "Form", RewindWhat.Edited, RewindToolDetail.With("forms", "add-form-fields"));
+
+        RewindChange noted = _repository.Changes.Values.Single(change => change.ItemType == RewindItemType.Tool);
+        Assert.That(_repository.Sessions, Has.Count.EqualTo(1));
+        Assert.That((noted.Name, noted.What), Is.EqualTo(("Contact", RewindWhat.Created | RewindWhat.Edited)));
+        Assert.That(noted.LastAt, Is.GreaterThan(noted.FirstAt));
+        Assert.That(RewindToolDetail.FromJson(noted.Detail)!.Tools, Is.EqualTo(new[] { "create-form", "add-form-fields" }));
+    }
+
+    [Test]
+    public void An_item_nobody_can_name_gets_the_label()
+    {
+        _recorder.Noted(RewindItemType.Tool, Page, null, "Form", RewindWhat.Deleted, RewindToolDetail.With("forms", "delete-form"));
+
+        Assert.That(Change.Name, Is.EqualTo("Form"));
+    }
+
+    [Test]
+    public void Tools_kept_for_one_item_are_limited()
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            _recorder.Noted(RewindItemType.Tool, Page, null, "Form", RewindWhat.Edited, RewindToolDetail.With("forms", $"tool-{i}"));
+        }
+
+        Assert.That(RewindToolDetail.FromJson(Change.Detail)!.Tools, Has.Count.EqualTo(20));
+    }
 }

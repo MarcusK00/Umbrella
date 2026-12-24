@@ -7,6 +7,8 @@
  * person. `laterBy` (with `laterByIsSession`) is who wrote the item last, where `by` only says who edited it during the
  * session: null when it wasn't written since, empty for a writer without a name. An older server sends none of the
  * `later` fields, and `live` as one word instead of a list.
+ * A "tool" change is what a product's tools did to an item (`product`, `tools`), and a "mark" a wish from the page that the
+ * AI says it finished (`page`, `answer`). Both are only listed.
  */
 
 const TYPE_LABELS = {
@@ -19,6 +21,7 @@ const TYPE_LABELS = {
   template: "template",
   dictionaryItem: "dictionary item",
   elementFolder: "folder",
+  tool: "",
 };
 
 /** Kinds without content of their own: "edited" says "changed" there. */
@@ -45,8 +48,21 @@ const BLOCK_TEXTS = {
 /** The name to show for a change or an undo outcome. */
 export const itemName = (item) => item.name || "(no name)";
 
-/** What the session did to the item, for example "edited, published" or "document type changed". */
+/** Whether the change is of a kind that is there to be read, never to be undone; nothing is wrong with it then. */
+export const isListedOnly = (change) => change.itemType === "tool" || change.itemType === "mark";
+
+/** What the AI says it did about a mark, "" for anything else. The site can't check it, so it says whose words they are. */
+export const answerText = (change) => (change.itemType === "mark" && change.answer ? `The AI says: ${change.answer}` : "");
+
+/**
+ * What the session did to the item, for example "edited, published", "document type changed", "Umbraco Forms: create form"
+ * or "marked on /about".
+ */
 export function whatText(change) {
+  if (change.itemType === "mark") return `marked on ${change.page || "the site"}`;
+  if (change.itemType === "tool" && change.tools?.length) {
+    return `${change.product}: ${change.tools.map((tool) => tool.replaceAll("-", " ")).join(", ")}`;
+  }
   const what = change.what ?? [];
   const words = what
     // Moving into the bin is a move too; once is enough.

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Umbraco.Cms.Core;
 using Umbraco.Cms.Core.Events;
@@ -15,6 +16,7 @@ namespace Umbraco.Mcp.Rewind;
 public sealed class RewindNotificationHandlers(
     RewindRecorder recorder,
     IRewindCallerProvider callers,
+    IHttpContextAccessor http,
     ILogger<RewindNotificationHandlers> logger) :
     INotificationHandler<ContentSavingNotification>,
     INotificationHandler<ContentPublishingNotification>,
@@ -74,7 +76,7 @@ public sealed class RewindNotificationHandlers(
         Safely(() => Touching(RewindItemType.Document, notification.MoveInfoCollection.Select(move => move.Entity)));
 
     public void Handle(ContentCopiedNotification notification) =>
-        Safely(() => recorder.Touching(RewindItemType.Document, [], [notification.Copy.Key]));
+        Safely(() => Copied(RewindItemType.Document, notification.Copy.Key));
 
     public void Handle(ContentDeletedNotification notification) => Handle([notification]);
 
@@ -97,7 +99,7 @@ public sealed class RewindNotificationHandlers(
         Safely(() => Touching(RewindItemType.Element, notification.MoveInfoCollection.Select(move => move.Entity)));
 
     public void Handle(ElementCopiedNotification notification) =>
-        Safely(() => recorder.Touching(RewindItemType.Element, [], [notification.Copy.Key]));
+        Safely(() => Copied(RewindItemType.Element, notification.Copy.Key));
 
     public void Handle(ElementDeletedNotification notification) => Handle([notification]);
 
@@ -157,6 +159,7 @@ public sealed class RewindNotificationHandlers(
     private void Touching<T>(RewindItemType type, IEnumerable<T> items, bool background = false)
         where T : IContentBase
     {
+        Followed();
         var all = items.ToArray();
         var stored = new Dictionary<Guid, Func<bool>>();
         foreach (T item in all)
@@ -172,15 +175,28 @@ public sealed class RewindNotificationHandlers(
             stored);
     }
 
+    private void Copied(RewindItemType type, Guid copy)
+    {
+        Followed();
+        recorder.Touching(type, [], [copy]);
+    }
+
     private void Deleted<T>(RewindItemType type, IEnumerable<T> items)
-        where T : IContentBase =>
+        where T : IContentBase
+    {
+        Followed();
         recorder.Deleted(type, items.Select(item => (item.Key, item.Name ?? string.Empty)).ToArray());
+    }
+
+    // The request's tool is not listed on top of what is recorded from here.
+    private void Followed() => RewindFollowed.Mark(http.HttpContext);
 
     private void Saved<T>(RewindItemType type, IEnumerable<T> items, Func<T, string?> name)
         where T : IEntity, IRememberBeingDirty
     {
         foreach (T item in items)
         {
+            Followed();
             // An id that was set during this save means the item is new.
             RewindWhat what = item.WasPropertyDirty(nameof(IEntity.Id)) ? RewindWhat.Created : RewindWhat.Edited;
             recorder.Listed(type, item.Key, name(item) ?? string.Empty, what);
@@ -192,6 +208,7 @@ public sealed class RewindNotificationHandlers(
     {
         foreach (T item in items)
         {
+            Followed();
             recorder.Listed(type, item.Key, name(item) ?? string.Empty, RewindWhat.Deleted);
         }
     }
@@ -201,6 +218,7 @@ public sealed class RewindNotificationHandlers(
     {
         foreach (EntityContainer folder in folders.Where(folder => folder.ContainedObjectType == Constants.ObjectTypes.Element))
         {
+            Followed();
             recorder.Listed(RewindItemType.ElementFolder, folder.Key, folder.Name ?? string.Empty, what);
         }
     }

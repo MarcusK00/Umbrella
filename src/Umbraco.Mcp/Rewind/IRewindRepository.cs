@@ -4,7 +4,7 @@ namespace Umbraco.Mcp.Rewind;
 public interface IRewindRepository
 {
     /// <summary>
-    /// Whether the tables exist, so the other members can be used: false until the package migration has run, and whenever
+    /// Whether the tables exist, with every column, so the other members can be used: false until the package migration has run, and whenever
     /// the database can't be asked. Never throws.
     /// </summary>
     bool IsReady { get; }

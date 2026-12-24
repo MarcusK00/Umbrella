@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Umbraco.Cms.Core.Composing;
@@ -63,6 +64,9 @@ public sealed class McpComposer : IComposer
         builder.Services.AddSingleton<IRewindScope, RewindScope>();
         builder.Services.AddSingleton<IRewindCallerProvider, RewindCallerProvider>();
         builder.Services.AddSingleton<RewindRecorder>();
+        // For what the notifications below don't tell: the other products, and the rest of the CMS.
+        builder.Services.AddScoped<RewindToolFilter>();
+        builder.Services.Configure<MvcOptions>(mvc => mvc.Filters.AddService<RewindToolFilter>());
 
         builder.AddNotificationHandler<ContentSavingNotification, RewindNotificationHandlers>();
         builder.AddNotificationHandler<ContentPublishingNotification, RewindNotificationHandlers>();

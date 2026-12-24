@@ -18,7 +18,8 @@ public sealed class RewindMigrationPlan : PackageMigrationPlan
     {
     }
 
-    protected override void DefinePlan() => To<CreateRewindTables>("rewind-tables");
+    protected override void DefinePlan() =>
+        To<CreateRewindTables>("rewind-tables").To<AddRewindDetail>("rewind-detail");
 }
 
 /// <summary>Creates Rewind's tables, leaving one that is already there alone.</summary>
@@ -34,6 +35,20 @@ public sealed class CreateRewindTables(IMigrationContext context) : AsyncMigrati
         if (!TableExists(RewindChangeDto.Table))
         {
             Create.Table<RewindChangeDto>().Do();
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Adds what tools and marks say about a change. A site that has just made the tables has the column already.</summary>
+public sealed class AddRewindDetail(IMigrationContext context) : AsyncMigrationBase(context)
+{
+    protected override Task MigrateAsync()
+    {
+        if (!ColumnExists(RewindChangeDto.Table, RewindChangeDto.DetailColumn))
+        {
+            AddColumn<RewindChangeDto>(RewindChangeDto.Table, RewindChangeDto.DetailColumn);
         }
 
         return Task.CompletedTask;
@@ -86,6 +101,7 @@ internal sealed class RewindSessionDto
 internal sealed class RewindChangeDto
 {
     public const string Table = "umbrellaChange";
+    public const string DetailColumn = "detail";
 
     [Column("id")]
     [PrimaryKeyColumn(AutoIncrement = false, Name = "PK_umbrellaChange")]
@@ -142,4 +158,9 @@ internal sealed class RewindChangeDto
     [Length(RewindSessionDto.TextLength)]
     [NullSetting(NullSetting = NullSettings.Null)]
     public string? UndoneBy { get; set; }
+
+    [Column(DetailColumn)]
+    [SpecialDbType(SpecialDbTypes.NVARCHARMAX)]
+    [NullSetting(NullSetting = NullSettings.Null)]
+    public string? Detail { get; set; }
 }

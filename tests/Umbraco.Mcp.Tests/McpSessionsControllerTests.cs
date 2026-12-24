@@ -12,6 +12,7 @@ using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Mcp.Api;
 using Umbraco.Mcp.ApiUser;
+using Umbraco.Mcp.Detection.Detectors;
 using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Tests;
@@ -88,7 +89,8 @@ public class McpSessionsControllerTests
             new FakeApiUserDirectory(Claude),
             new FakeBackOfficeSecurityAccessor(user),
             _permissions,
-            Options.Create(_options))
+            Options.Create(_options),
+            [new FormsDetector(new FakeAssemblies(), new FakeApis())])
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -815,5 +817,22 @@ public class McpSessionsControllerTests
         _undo.Result = null;
 
         Assert.That(Status(await Controller().Undo(Guid.NewGuid(), new McpUndoRequest())), Is.EqualTo(404));
+    }
+
+    [Test]
+    public async Task A_tool_change_says_the_product_and_the_tools_and_a_mark_the_page_and_the_answer()
+    {
+        RewindChange tool = Change(RewindItemType.Tool) with { Detail = new RewindToolDetail("forms", ["create-form", "move-form"]).ToJson() };
+        RewindChange gone = Change(RewindItemType.Tool) with { Detail = new RewindToolDetail("shop", ["x"]).ToJson() };
+        RewindChange mark = Change(RewindItemType.Mark) with { Detail = new RewindMarkDetail("/about", "Made it bold").ToJson() };
+        _undo.Statuses = new[] { tool, gone, mark }
+            .Select(change => new RewindStatus(change, RewindBlock.NotSupported, null, RewindLive.None)).ToList();
+
+        var details = (McpSessionDetails)((OkObjectResult)await Controller().GetSession(_session)).Value!;
+
+        Assert.That((details.Changes[0].ItemType, details.Changes[0].Product), Is.EqualTo(("tool", "Umbraco Forms")));
+        Assert.That(details.Changes[0].Tools, Is.EqualTo(new[] { "create-form", "move-form" }));
+        Assert.That(details.Changes[1].Product, Is.EqualTo("shop"));
+        Assert.That((details.Changes[2].ItemType, details.Changes[2].Page, details.Changes[2].Answer), Is.EqualTo(("mark", "/about", "Made it bold")));
     }
 }

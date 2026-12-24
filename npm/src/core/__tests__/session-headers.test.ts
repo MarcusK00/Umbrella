@@ -1,6 +1,7 @@
 import { CAPTURE_RAW_HTTP_RESPONSE, UmbracoManagementClient, setCustomTransport, type CustomTransport } from "@umbraco-cms/mcp-server-sdk";
 import { MARKS_PATH, defaultMarkRequest } from "../marking.js";
-import { CLIENT_HEADER, SESSION_HEADER, cleanClientName, withSessionHeaders } from "../session-headers.js";
+import { CLIENT_HEADER, SESSION_HEADER, TOOL_HEADER, cleanClientName, withSessionHeaders } from "../session-headers.js";
+import { bindTool } from "../tool-context.js";
 
 const SESSION = "11111111-2222-3333-4444-555555555555";
 
@@ -86,6 +87,32 @@ describe("withSessionHeaders", () => {
     expect(calls[0].config.headers).toEqual({ "X-Config": "c", [SESSION_HEADER]: SESSION, [CLIENT_HEADER]: "Ours" });
     expect(calls[0].options).toEqual({ headers: { "X-Option": "o" }, returnFullResponse: true });
     expect(options.headers).toEqual({ "X-UMBRELLA-CLIENT": "theirs", "X-Option": "o" });
+  });
+});
+
+describe("the tool header", () => {
+  it("names the tool a request is made for, also after an await", async () => {
+    const { calls, send } = recorder();
+    const transport = withSessionHeaders(send, SESSION, () => undefined);
+    const call = (name: string) => bindTool(name, async () => {
+      await new Promise((done) => setTimeout(done, name === "forms--create-form" ? 10 : 1));
+      await transport({ url: `/${name}`, method: "POST" });
+    });
+
+    await Promise.all([call("forms--create-form")(), call("engage--post-persona")()]);
+
+    expect(calls.map(({ config }) => [config.url, config.headers?.[TOOL_HEADER]]).sort()).toEqual([
+      ["/engage--post-persona", "engage--post-persona"],
+      ["/forms--create-form", "forms--create-form"],
+    ]);
+  });
+
+  it("is left out of a request made outside a tool, and a caller can't set it", async () => {
+    const { calls, send } = recorder();
+
+    await withSessionHeaders(send, SESSION, () => undefined)({ url: "/x", method: "POST", headers: { "x-umbrella-tool": "theirs" } });
+
+    expect(calls[0].config.headers).toEqual({ [SESSION_HEADER]: SESSION });
   });
 });
 

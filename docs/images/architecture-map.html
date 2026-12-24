@@ -1027,9 +1027,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       <div class="card site"><span class="tag site">OpenAPI</span><h3>No 401/403 attributes</h3><p>Umbraco adds both to every backoffice operation and throws on a duplicate, which breaks <code>management.json</code> with a 500. <code>OpenApiContractTests</code> guards it.</p></div>
     </div>
     <h3 style="font:850 28px var(--display);margin:46px 0 6px">Marking <span class="layer">Marking/</span></h3>
-    <p class="intro">Outside production, a site can enable marking. The page chat sends wishes to an in-memory queue for the linked API user. The AI polls and answers through the same transport it uses for CMS requests. Sessions records supported CMS changes. Several marks can share a session.</p>
+    <p class="intro">Outside production, a site can enable marking. The page chat sends wishes to an in-memory queue for the linked API user. The AI polls and answers through the same transport it uses for CMS requests. Sessions lists each finished mark with what the AI says it did. Several marks can share a session.</p>
     <h3 style="font:850 28px var(--display);margin:46px 0 6px">Sessions and undo <span class="layer">Rewind/</span></h3>
-    <p style="margin:0 0 18px;max-width:46em">What an API user changes in the CMS is recorded per session, so a person can compare it and undo it in Settings → Umbrella → Sessions. Forms, Automate and Engage aren't covered.</p>
+    <p style="margin:0 0 18px;max-width:46em">What an API user changes in the CMS is recorded per session, so a person can compare it and undo it in Settings → Umbrella → Sessions. What the tools change in Forms, Automate, Engage and the rest of the CMS is listed there too, without undo.</p>
     <div class="figure">
       <div class="scroll">
       <svg class="map" viewBox="0 0 1160 150" role="img" aria-label="A save by an API user: the item is read before the write, the save commits, the recorder stores the change, and a person compares and undoes it on the Sessions tab.">
@@ -1059,7 +1059,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       </svg>
       </div>
     </div>
-    <div class="grid3" style="margin-top:30px">
+    <div class="grid4" style="margin-top:30px">
+      <div class="card site"><span class="tag site">Every product</span><h3>Listed by the tool's name</h3><p>Forms, Automate and Engage raise no CMS notifications. The server names the tool in <code>X-Umbrella-Tool</code>, and <code>RewindToolFilter</code> lists each request that succeeds. A finished mark is listed with the AI's own words, as file edits never reach the site.</p></div>
       <div class="card site"><span class="tag site">Recording</span><h3>Written after the commit</h3><p>A failed nested scope would roll the whole save back, so nothing is written inside it and nothing throws. A session ends after 30 minutes without changes, after 24 hours, or on undo. Copies are removed after about 14 days (<code>Umbraco:Mcp:Rewind</code>).</p></div>
       <div class="card site"><span class="tag site">Why snapshots</span><h3>Drafts have no version</h3><p>Umbraco makes a version only on publish; a draft save overwrites in place. So Umbrella keeps the item as it was before the session's first change.</p></div>
       <div class="card contract"><h3>Undo leaves others' work</h3><p>An item that isn't as the session left it, was edited by someone else in between, or holds others' pages is skipped and named. Undo runs with the person's own permissions and never deletes for good.</p></div>
@@ -1702,11 +1703,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-new-connection-modal.js", "Create an API user, its secret and its access"],
     ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-connection-logic.js", "New connection rules, testable with plain node"],
     ["site", "src/Umbraco.Mcp/Rewind/RewindRecorder.cs", "Sessions: records what an API user changes, after the commit"],
+    ["site", "src/Umbraco.Mcp/Rewind/RewindToolFilter.cs", "Sessions: lists what every product's tools change"],
     ["site", "src/Umbraco.Mcp/Rewind/RewindUndoService.cs", "Sessions: undo, one locked transaction per item"],
     ["site", "src/Umbraco.Mcp/Rewind/RewindUndoPlanner.cs", "Sessions: what blocks an undo, and the order"],
     ["site", "src/Umbraco.Mcp/Api/McpSessionsController.cs", "Sessions: list, summary, compare, undo"],
     ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-sessions.js", "Sessions tab: list, filters, compare, undo"],
-    ["server", "npm/src/core/session-headers.ts", "X-Umbrella-Session and X-Umbrella-Client on every request"],
+    ["server", "npm/src/core/session-headers.ts", "X-Umbrella-Session and X-Umbrella-Client on every request, X-Umbrella-Tool for tools that change something"],
     ["server", "npm/src/index.ts", "Entry point and --list-tools"],
     ["server", "npm/src/core/server.ts", "The eleven startup steps"],
     ["server", "npm/src/core/module-selection.ts", "selectModules: who gets loaded and why"],

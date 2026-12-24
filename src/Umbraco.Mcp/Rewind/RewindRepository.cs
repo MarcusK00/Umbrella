@@ -31,7 +31,11 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
                 // Completes itself, so a failed look can't roll back a caller's scope.
                 using IScope scope = scopes.CreateScope(autoComplete: true);
                 _ready = scope.SqlContext.SqlSyntax.DoesTableExist(scope.Database, RewindSessionDto.Table)
-                    && scope.SqlContext.SqlSyntax.DoesTableExist(scope.Database, RewindChangeDto.Table);
+                    && scope.SqlContext.SqlSyntax.DoesTableExist(scope.Database, RewindChangeDto.Table)
+                    // The last migration's: without it, nothing can be read or stored.
+                    && scope.SqlContext.SqlSyntax.GetColumnsInSchema(scope.Database).Any(column =>
+                        column.TableName.InvariantEquals(RewindChangeDto.Table)
+                        && column.ColumnName.InvariantEquals(RewindChangeDto.DetailColumn));
             }
             catch (Exception)
             {
@@ -134,6 +138,7 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
             LastAt = change.LastAt,
             UndoneAt = change.UndoneAt,
             UndoneBy = Cut(change.UndoneBy),
+            Detail = change.Detail,
         };
 
         Write(scope =>
@@ -353,7 +358,8 @@ public sealed class RewindRepository(IScopeProvider scopes) : IRewindRepository
             Utc(dto.FirstAt),
             Utc(dto.LastAt),
             dto.UndoneAt is { } at ? Utc(at) : null,
-            dto.UndoneBy);
+            dto.UndoneBy,
+            dto.Detail);
 
     // The columns carry no time zone, and everything written to them is UTC.
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);

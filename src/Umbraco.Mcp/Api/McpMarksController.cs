@@ -8,6 +8,7 @@ using Umbraco.Cms.Core.Models.Membership;
 using Umbraco.Cms.Core.Security;
 using Umbraco.Cms.Web.Common.Authorization;
 using Umbraco.Mcp.Marking;
+using Umbraco.Mcp.Rewind;
 
 namespace Umbraco.Mcp.Api;
 
@@ -25,9 +26,11 @@ public sealed class McpMarksController(
     IMarkingRulesStore rules,
     IMarkOwnerFinder owners,
     IMarkingAccess access,
-    IBackOfficeSecurityAccessor backOfficeSecurityAccessor) : ManagementApiControllerBase
+    IBackOfficeSecurityAccessor backOfficeSecurityAccessor,
+    RewindRecorder recorder) : ManagementApiControllerBase
 {
     private const string SessionHeader = "X-Umbrella-Session";
+    private const int ListedWish = 100;
     private const string EmptyEntry = "A list in the request holds an empty entry.";
 
     private IUser? Caller => backOfficeSecurityAccessor.BackOfficeSecurity?.CurrentUser;
@@ -264,7 +267,28 @@ public sealed class McpMarksController(
                 "An answer needs a status (working, done, question or failed) and a message of 2,000 characters at most."));
         }
 
-        return Changed(queue.Answer(marker.Key, id, status.Value, request.Message.Trim()));
+        var message = request.Message.Trim();
+        var answered = queue.Answer(marker.Key, id, status.Value, message);
+        if (answered && status == MarkStatus.Done && queue.GetAll(marker.Key).FirstOrDefault(m => m.Id == id) is { } mark)
+        {
+            List(mark, message);
+        }
+
+        return Changed(answered);
+    }
+
+    // Sessions lists a finished mark, as the AI may have edited files, which the site doesn't see.
+    private void List(Mark mark, string answer)
+    {
+        var wish = string.Join(' ', mark.Wish.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (wish.Length > ListedWish)
+        {
+            wish = wish[..(char.IsHighSurrogate(wish[ListedWish - 1]) ? ListedWish - 1 : ListedWish)] + "…";
+        }
+
+        recorder.Noted(
+            RewindItemType.Mark, mark.Id, wish, wish, RewindWhat.None,
+            _ => new RewindMarkDetail(mark.Places.FirstOrDefault()?.PageUrl, answer).ToJson());
     }
 
     [HttpPost("marks/{id:guid}/options")]

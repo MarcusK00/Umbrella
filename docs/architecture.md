@@ -137,22 +137,23 @@ The repository packages one multi-provider plugin bundle in `plugins/umbrella/` 
 
 `MarkingGate` requires `Umbraco:Mcp:Marking:Enabled` and excludes Production in both ASP.NET and Umbraco. The capabilities flag `marking` must be explicitly true for `server.ts` to register the tools and the `mark` prompt. Missing or null keeps them off.
 
-`McpMarkingController` manages one-to-one backoffice and API user links and rules. `MarkingPageStartupFilter` adds the page UI. `McpMarksController` connects it to the AI through an in-memory `MarkQueue`. In `marking.ts`, `defaultMarkRequest` uses the same session transport as CMS requests. Polling and answering do not record changes. Rewind records supported CMS edits under the API user, with no separate session per mark.
+`McpMarkingController` manages one-to-one backoffice and API user links and rules. `MarkingPageStartupFilter` adds the page UI. `McpMarksController` connects it to the AI through an in-memory `MarkQueue`. In `marking.ts`, `defaultMarkRequest` uses the same session transport as CMS requests. Polling isn't recorded; a mark answered `done` is listed in Sessions. Rewind records what the AI changes under the API user, with no separate session per mark.
 
 ## Sessions and undo
 
-The add-on records what each AI session changed in the CMS and lets a person undo it, for one item or the whole session. In code, settings and here it is called Rewind (`Rewind/`); users read "Sessions". It covers the CMS only, as Forms, Automate and Engage raise no CMS notifications.
+The add-on records what each AI session changed in the CMS and lets a person undo it, for one item or the whole session. In code, settings and here it is called Rewind (`Rewind/`); users read "Sessions". The CMS's notifications tell it about content, media and types, and only those can be undone (content, elements and media). Everything else the tools change, in every product, and finished marks are [listed only](#listed-only-tools-and-marks).
 
 ### Sessions
 
-The server sends two headers on every request (`npm/src/core/session-headers.ts`):
+The server sends these headers (`npm/src/core/session-headers.ts`), the first two on every request:
 
 | Header | Value |
 |---|---|
 | `X-Umbrella-Session` | A new GUID each time the server starts |
 | `X-Umbrella-Client` | The AI tool's name from MCP `clientInfo`, printable ASCII, at most 50 characters. Missing until the tool has introduced itself |
+| `X-Umbrella-Tool` | The registered name of the tool that makes the request, for example `forms--create-form`. Only for tools without `readOnlyHint: true`. `tool-registrar.ts` binds the name to the call (`tool-context.ts`, an `AsyncLocalStorage`) |
 
-They only group changes; who made them always comes from the access token. An API user is recorded when the server has connected as it, or when the request has a GUID in the session header (so it stays recorded after **Forget connection**). Without the header, changes are grouped per API user. A session is stored on its first change. It ends after 30 minutes without changes, after 24 hours, or when something in it is undone, so **Undo session** can't reach back over days of a server left running.
+They only group and name changes; who made them always comes from the access token. An API user is recorded when the server has connected as it, or when the request has a GUID in the session header (so it stays recorded after **Forget connection**). Without the header, changes are grouped per API user. A session is stored on its first change. It ends after 30 minutes without changes, after 24 hours, or when something in it is undone, so **Undo session** can't reach back over days of a server left running.
 
 ### Recording
 
@@ -166,18 +167,29 @@ They only group changes; who made them always comes from the access token. An AP
 - **Permanent deletes** mark the entry deleted and remove the item's snapshots from every session, also for a person's delete and while recording is off.
 - **Listed only**, without a snapshot: document types, media types, data types, templates, dictionary items, and moving or trashing element folders.
 
+### Listed only: tools and marks
+
+Forms, Automate and Engage raise no CMS notifications, and neither does much of the CMS that Rewind follows. The add-on can't depend on the products, so `RewindToolFilter`, a global MVC filter, looks at the request instead. It lists a request when it isn't a GET, names a tool of a product the site has, comes from a recorded API user and succeeds.
+
+- **`RewindToolChange`** works out the item, its name and what happened from the action's arguments, its answer and the address alone. A GUID is the item's key as it is; any other id is hashed with the product and the part of the address after the version, so persona 3 isn't goal 3. The request's ids are read before the action, as Engage's server sets a new item's id on the request's own object. The CMS names a new item in the `Umb-Generated-Resource` header, so the entry is made after the result.
+- **No doubles.** `RewindNotificationHandlers` mark a request they followed (`RewindFollowed`), and its `cms--` tool isn't listed on top, except for sorting. Publishing with descendants is followed in the background, so its tool is never listed.
+- **Left out:** checks, tests and temporary files. The names of members, users and form entries aren't kept, and not looked up either.
+- **A finished mark** is listed by `McpMarksController` when the AI answers `done`: the wish (its first 100 characters), the page and the AI's answer. An AI that edits site files makes no request the site could follow, so its own words are all there is.
+
+Both are stored through `RewindRecorder.Noted`, as the item types `Tool` and `Mark`, one entry per session and item. `umbrellaChange.detail` has the rest as JSON (`RewindToolDetail`: product and at most 20 tools; `RewindMarkDetail`: page and answer). They have no snapshot, and `RewindUndoPlanner` blocks them as `notSupported`.
+
 ### Why not Umbraco's own versions
 
 Umbraco makes a content version only when publishing. A draft save overwrites the current version in place, so there is nothing to roll back to after the most common AI edit. Its rollback also refuses trashed content and doesn't publish.
 
 ### Tables and settings
 
-`RewindMigrationPlan` (a package migration; its name stores the reached step, so it must not change) creates two tables:
+`RewindMigrationPlan` (a package migration; its name stores the reached step, so it must not change) creates two tables, and adds the `detail` column to those of an earlier version:
 
 | Table | One row per |
 |---|---|
 | `umbrellaSession` | Session: API user, client session id and name, first and last change, closed, incomplete |
-| `umbrellaChange` | Session and item: type, key, name, what happened, who else edited in between, snapshot, fingerprint, undone when and by whom |
+| `umbrellaChange` | Session and item: type, key, name, what happened, who else edited in between, snapshot, fingerprint, undone when and by whom, detail (for a tool or a mark) |
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -309,7 +321,7 @@ These must match on both sides:
 |---|---|---|
 | Product ids | detector `Id` | module `id` |
 | Capabilities payload (camelCase) | `McpCapabilities`, `McpProductStatus` | `CapabilitiesPayload` (`disabledCollections`, `disabledTools`, `readOnly`, `noDestructive`, `off`, `noSectionAccess` and `settingsScope` optional, for older add-ons; a missing or null `off` or `noSectionAccess` is `false`, a missing or unknown `settingsScope` is `"site"`) |
-| Session headers | `RewindCallerProvider` | `session-headers.ts` (`X-Umbrella-Session`, `X-Umbrella-Client`; both optional for the add-on) |
+| Session headers | `RewindCallerProvider` | `session-headers.ts` (`X-Umbrella-Session`, `X-Umbrella-Client`, `X-Umbrella-Tool`; all optional for the add-on) |
 | The product that can't be off | `McpProducts.RequiredId` | the module with `required: true` (`NpmPackageContractTests`) |
 | Catalogue payload | `McpCatalogueReport` (accepts a null `readOnlyToolCount` and `nonDestructiveToolCount` and a missing `disabledByDefault` from older servers) | `CataloguePayload` |
 | npm package name and bin | `McpClientConfig.NpmPackage` | `name`, `bin` |
