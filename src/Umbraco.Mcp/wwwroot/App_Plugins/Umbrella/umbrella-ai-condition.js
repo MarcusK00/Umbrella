@@ -1,15 +1,6 @@
 import { UMB_AUTH_CONTEXT } from "@umbraco-cms/backoffice/auth";
 import { UmbConditionBase } from "@umbraco-cms/backoffice/extension-registry";
-import { request } from "./umbrella-api.js";
-
-/** Asked once per page load, however many pages are opened in the content editor. */
-let allowed;
-
-const ask = (auth) =>
-  request(auth, "GET", "umbrella-ai/requests").then(
-    ({ state }) => state === "ready" || state === "notLinked",
-    () => false,
-  );
+import { chatAllowedOnce } from "./umbrella-ai-allowed.js";
 
 /** Whether the signed-in person gets the chat on this site: never on a live one, and not when somebody switched them off. */
 export class UmbrellaAiAllowedCondition extends UmbConditionBase {
@@ -17,8 +8,7 @@ export class UmbrellaAiAllowedCondition extends UmbConditionBase {
     super(host, args);
     this.consumeContext(UMB_AUTH_CONTEXT, async (auth) => {
       if (!auth) return;
-      allowed ??= ask(auth);
-      this.permitted = await allowed;
+      this.permitted = await chatAllowedOnce(auth);
     });
   }
 }

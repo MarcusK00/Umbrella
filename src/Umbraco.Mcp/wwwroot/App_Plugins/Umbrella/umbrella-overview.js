@@ -14,6 +14,7 @@ import { disableUser, enableUser } from "./umbrella-users-api.js";
 import { productColor, sharePercent, toolsOnLabel } from "./umbrella-tool-share.js";
 import { bannerStyles } from "./umbrella-banner.js";
 import { TEXT as UMBRELLA_AI, loadUmbrellaAi } from "./umbrella-ai-people.js";
+import { chatAllowed } from "./umbrella-ai-allowed.js";
 import { openInChat } from "./umbrella-ai-open.js";
 
 const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users" };
@@ -32,6 +33,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     _busy: { state: true },
     _notesOpen: { state: true },
     _umbrellaAi: { state: true },
+    _chatAllowed: { state: true },
   };
 
   #auth;
@@ -46,6 +48,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this._busy = false;
     this._notesOpen = false;
     this._umbrellaAi = null;
+    this._chatAllowed = false;
     this.consumeContext(UMB_NOTIFICATION_CONTEXT, (ctx) => (this.#notifications = ctx));
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx) return;
@@ -62,7 +65,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   async #load() {
     const seq = ++this.#seq;
     const setup = this.#loadSetup();
-    const umbrellaAi = loadUmbrellaAi(this.#auth);
+    const umbrellaAi = Promise.all([loadUmbrellaAi(this.#auth), chatAllowed(this.#auth)]);
     try {
       const data = await request(this.#auth, "GET", "overview");
       if (seq !== this.#seq) return;
@@ -73,8 +76,10 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       this._error = error.message;
     }
     await setup;
-    const loaded = await umbrellaAi;
-    if (seq === this.#seq) this._umbrellaAi = loaded;
+    const [loaded, allowed] = await umbrellaAi;
+    if (seq !== this.#seq) return;
+    this._umbrellaAi = loaded;
+    this._chatAllowed = allowed;
   }
 
   async #loadSetup() {
@@ -208,12 +213,6 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this.dispatchEvent(new CustomEvent("umbrella-show-sessions", { detail: { key }, bubbles: true, composed: true }));
   }
 
-  /** The chat is on this site, and nobody switched it off for the person who looks. */
-  get #chatAllowed() {
-    const ai = this._umbrellaAi;
-    return ai?.status === "on" && !ai.people.some((p) => p.key === ai.me && p.enabled === false);
-  }
-
   /** Lets somebody choose a page, and opens it with the chat. */
   async #openChat() {
     let picked;
@@ -266,7 +265,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
           <p title=${leadText}>${lead}</p>
         </div>
         <div class="status-actions">
-          ${this.#chatAllowed
+          ${this._chatAllowed
             ? html`<uui-tag look="secondary">Experimental</uui-tag>
                 <uui-button look="secondary" compact label="Open ${UMBRELLA_AI.name}" @click=${this.#openChat}>
                   <umb-icon name="icon-chat"></umb-icon> Open ${UMBRELLA_AI.name}

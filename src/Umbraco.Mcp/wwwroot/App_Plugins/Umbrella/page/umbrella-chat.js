@@ -396,6 +396,7 @@ export class Chat {
     if (this.card?.text.trim()) return this.#nudge();
     const pin = this.#pins.get(ask.id);
     const anchor = this.#anchors[ask.id]?.[0] ?? (ask.places[0] && anchorFrom(ask.places[0]));
+    this.details = false;
     const places = anchor ? [{ target: null, anchor, spot: pin?.spot ?? this.page.follow(anchor), place: ask.places[0] }] : [];
     this.card = { places, text: "", pictures: [], reply: ask, at: 0, error: null, sending: false, saved: false };
     this.#cardChanged(true);
@@ -408,8 +409,11 @@ export class Chat {
   };
 
   escape = () => {
-    if (this.details) this.details = false;
-    else if (this.card) return this.card.sending || this.closeCard();
+    if (this.details) {
+      // Its buttons go, so the keyboard goes back to the line that opened them.
+      if (this.#root.activeElement?.closest(".details")) this.#focus(".state");
+      this.details = false;
+    } else if (this.card) return this.card.sending || this.closeCard();
     else if (this.mode === "point") return this.setMode("browse");
     this.draw();
   };
@@ -573,6 +577,7 @@ export class Chat {
 
   setOpen = (open) => {
     this.open = open;
+    this.details = false;
     this.unread = 0;
     always.set("open", open);
     this.draw();
