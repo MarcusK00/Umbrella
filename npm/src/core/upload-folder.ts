@@ -19,7 +19,7 @@ export interface UploadFolder {
 export function createUploadFolder(env: NodeJS.ProcessEnv, parent = tmpdir()): UploadFolder {
   let path: string;
   try {
-    // The random ending also matters because the CMS tools only compare how a path starts.
+    // A new folder for each run, so servers that run at the same time don't share one.
     path = mkdtempSync(join(parent, "umbrella-files-"));
   } catch (error) {
     // Everything else works without it.
