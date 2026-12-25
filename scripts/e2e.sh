@@ -40,7 +40,8 @@ node -e "
   const forms = s.catalogue.modules.forms;
   if (!forms || !forms.collections.some((c) => c.name === 'prevalue-source')) { console.error('forms not reported'); process.exit(1); }" <<<"$SETTINGS" \
   || fail "catalogue does not list forms/prevalue-source (excerpt: ${SETTINGS:0:300})"
-ORIGINAL=$(node -e "const s = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(JSON.stringify({ disabledCollections: s.disabledCollections, readOnlyModules: s.readOnlyModules, noDestructiveModules: s.noDestructiveModules || [], offModules: s.offModules || [] }));" <<<"$SETTINGS")
+# Every setting that PUT takes: it reads a missing one as empty, so one left out here would be lost on the site.
+ORIGINAL=$(node -e "const s = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(JSON.stringify({ disabledCollections: s.disabledCollections, readOnlyModules: s.readOnlyModules, noDestructiveModules: s.noDestructiveModules || [], offModules: s.offModules || [], disabledTools: s.disabledTools || {} }));" <<<"$SETTINGS")
 put_settings() {
   curl -sfk -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$1" "$API/tool-settings" >/dev/null
 }
