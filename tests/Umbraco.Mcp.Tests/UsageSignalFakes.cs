@@ -15,6 +15,10 @@ internal sealed class BrokenStore : IUsageSignalStore
 
     public void AddDay(DateOnly day) => throw new InvalidOperationException(Message);
 
+    public void ForgetDaysBefore(DateOnly day) => throw new InvalidOperationException(Message);
+
+    public void ForgetDays() => throw new InvalidOperationException(Message);
+
     public DateOnly? GetWeekSent() => throw new InvalidOperationException(Message);
 
     public void SaveWeekSent(DateOnly monday) => throw new InvalidOperationException(Message);

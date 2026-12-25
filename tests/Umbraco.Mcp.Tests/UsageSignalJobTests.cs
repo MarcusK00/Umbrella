@@ -143,4 +143,16 @@ public class UsageSignalJobTests
         Assert.That(_sender.Sent, Is.Empty);
         Assert.That(_log.All, Does.Not.Contain(BrokenStore.Message));
     }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Days_older_than_two_weeks_go_also_while_it_is_off(bool isOn)
+    {
+        Used(8, 9);
+        _gate.IsOn = isOn;
+
+        await Run();
+
+        Assert.That(_store.GetDays(), Is.EqualTo(new[] { new DateOnly(2026, 12, 9) }));
+    }
 }

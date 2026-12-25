@@ -140,4 +140,41 @@ public class UsageFilterTests
         Assert.That(await Call(kind: null), Is.True);
         Assert.That(_store.GetDays(), Is.Empty);
     }
+
+    [Test]
+    public async Task A_no_while_a_day_is_being_written_leaves_no_days()
+    {
+        _store.AddDay(Today.AddDays(-1));
+        _notes = new UsageNotes(_gate, new SaysNoMeanwhile(_store, _gate), _clock, _log);
+
+        await Call();
+
+        Assert.That(_store.GetDays(), Is.Empty);
+    }
+
+    /// <summary>Somebody turns it off after the filter has read the days, so it writes them all back.</summary>
+    private sealed class SaysNoMeanwhile(IUsageSignalStore store, FakeUsageGate gate) : IUsageSignalStore
+    {
+        public void AddDay(DateOnly day)
+        {
+            DateOnly[] read = [.. store.GetDays(), day];
+            gate.IsOn = false;
+            store.SaveAnswer(new UsageAnswer(false, DateTimeOffset.UnixEpoch, Guid.Empty));
+            Array.ForEach(read, store.AddDay);
+        }
+
+        public UsageAnswer? GetAnswer() => store.GetAnswer();
+
+        public void SaveAnswer(UsageAnswer answer) => store.SaveAnswer(answer);
+
+        public IReadOnlyCollection<DateOnly> GetDays() => store.GetDays();
+
+        public void ForgetDaysBefore(DateOnly day) => store.ForgetDaysBefore(day);
+
+        public void ForgetDays() => store.ForgetDays();
+
+        public DateOnly? GetWeekSent() => store.GetWeekSent();
+
+        public void SaveWeekSent(DateOnly monday) => store.SaveWeekSent(monday);
+    }
 }
