@@ -470,12 +470,12 @@ Download numbers don't say whether people use Umbrella, as most downloads are bo
 Once it can, this is how it works:
 
 - **Off until a person with the Settings section says yes.** An AI tool can't say yes. The answer counts for the whole site.
-- **What is sent,** once for each week in which an AI tool used the site: Umbrella's major version, and whether that was on 1, 2–4 or 5–7 days. For example `{ "umbrella": "17", "days": "2-4" }`. No site id, address, names, content or tool names.
+- **What is sent,** once for each week in which an AI tool used the site: Umbrella's major version, and whether that was on 1, 2–4 or 5–7 days. For example `{ "umbrella": "18", "days": "2-4" }`. No site id, address, names, content or tool names.
 - **What the receiver sees:** as with every web request, the IP address of your server. It must not be stored.
 - **Stop it** at the bottom of the Overview. That works at once. Signals already sent can't be deleted, as nothing in them says which site they came from.
 - **Never on this site:** set `Umbraco:Mcp:UsageSignal:Enabled` to `false`. It is also off while Umbraco's own telemetry is set to Minimal.
 
-The site keeps the answer, when it was given and by whom, and the days of the last two weeks on which it was used. Only MCP servers from version 17.2.0 count as use.
+The site keeps the answer, when it was given and by whom, and the days of the last two weeks on which it was used. Only MCP servers from version 18.2.0 count as use.
 
 ## Health checks
 
