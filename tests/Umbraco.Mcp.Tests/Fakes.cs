@@ -770,3 +770,13 @@ internal class Stub : DispatchProxy
             : throw new NotSupportedException($"Stub has no answer for {targetMethod.Name}.");
     }
 }
+
+/// <summary>Settings that never change.</summary>
+internal sealed class FixedOptions<T>(T value) : Microsoft.Extensions.Options.IOptionsMonitor<T>
+{
+    public T CurrentValue => value;
+
+    public T Get(string? name) => value;
+
+    public IDisposable? OnChange(Action<T, string?> listener) => null;
+}
