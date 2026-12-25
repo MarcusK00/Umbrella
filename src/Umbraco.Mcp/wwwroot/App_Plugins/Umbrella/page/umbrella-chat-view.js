@@ -13,12 +13,12 @@ export function chatView(chat) {
     return html`
       <button class="bubble ${look.side} ${pointing ? "pointing" : ""}" title="Change this page with your AI tool"
         ?hidden=${!!card} @click=${() => chat.setOpen(true)}>
-        ${umbrella}<span>${working ? "Working" : "Change this page"}</span>
+        ${umbrella}<span>${working ? "Working" : "Umbrella AI"}</span>
         ${unread ? html`<i aria-label="${unread} new">${unread}</i>` : nothing}
       </button>`;
   }
   return html`
-    <section class="chat ${look.side}" aria-label="Change this page">
+    <section class="chat ${look.side}" aria-label="Umbrella AI">
       <header>
         ${umbrella}
         <span class="who"><span class="trial">Experimental</span>${stateView(chat)}</span>
