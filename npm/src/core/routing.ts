@@ -1,6 +1,6 @@
 import type { McpProductModule } from "./module-contract.js";
 
-export const HEALTH_TOOL_NAME = "get-mcp-health";
+export const HEALTH_TOOL_NAME = "umbrella-health-check";
 
 /** Every tool description starts with its product so keyword-based tool search finds the right product. */
 export function describeTool(module: Pick<McpProductModule, "displayName">, description: string): string {
@@ -56,8 +56,9 @@ export function prefixToolReferences(
  */
 export function buildRoutingInstructions(modules: McpProductModule[], extras: Array<string | null> = []): string {
   const routing = [
-    "This server exposes tools for several Umbraco products. Every product tool name starts with its product prefix.",
-    "Pick the product from the user's request first, then only use tools with that prefix:",
+    "Every product tool name starts with its product prefix.",
+    "Call get-recipe before putting a form on a page, setting up approval before publishing, or moving or removing pages.",
+    "Pick the product tools for each part of the request:",
     "",
     ...modules.map((m) => `- \`${m.toolPrefix}\` ${m.description} Use for: ${m.useWhen.join("; ")}.`),
     "",

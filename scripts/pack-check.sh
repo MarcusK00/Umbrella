@@ -30,9 +30,9 @@ cd "$WORK/consumer"
 TOOLS=$(npx -y --package="$TARBALL" umbrella-mcp --list-tools)
 for prefix in "cms--" "forms--" "automate--" "engage--"; do
   # A missing prefix usually means the product was skipped for running on its own toolkit copy.
-  grep -q "^$prefix" <<<"$TOOLS" || fail "no $prefix tools (run get-mcp-health against the installed package)"
+  grep -q "^$prefix" <<<"$TOOLS" || fail "no $prefix tools (run umbrella-health-check against the installed package)"
 done
-grep -qx "get-mcp-health" <<<"$TOOLS" || fail "get-mcp-health missing"
+grep -qx "umbrella-health-check" <<<"$TOOLS" || fail "umbrella-health-check missing"
 echo "   $(wc -l <<<"$TOOLS" | tr -d ' ') tools"
 
 echo "PASS"

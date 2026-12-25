@@ -3,13 +3,21 @@ import { UmbLitElement } from "@umbraco-cms/backoffice/lit-element";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import "./umbrella-overview.js";
 import "./umbrella-tool-groups.js";
+import "./umbrella-sessions.js";
+
+// Set when a link in a view leads out of the dashboard, so that the browser's back button returns to that view.
+let returnTo = null;
 
 const VIEWS = [
   { id: "overview", label: "Overview", icon: "icon-grid" },
-  { id: "tool-groups", label: "Tool Permissions", icon: "icon-lock" },
+  { id: "tool-groups", label: "Permissions", icon: "icon-lock" },
+  { id: "sessions", label: "Sessions", icon: "icon-history" },
 ];
 
-/** Settings → Umbrella: minimal view switcher between Overview and Tool Permissions. */
+/**
+ * Settings → Umbrella: a small view switcher, Overview over Permissions and Sessions, and the three views. The banners of
+ * Overview and Sessions sit beside the switcher while there is room, under it when there isn't.
+ */
 export class UmbrellaDashboardElement extends UmbLitElement {
   static properties = {
     _tab: { state: true },
@@ -17,23 +25,26 @@ export class UmbrellaDashboardElement extends UmbLitElement {
 
   constructor() {
     super();
-    this._tab = "overview";
+    this._tab = returnTo ?? "overview";
+    returnTo = null;
   }
 
-  async #show(tab) {
+  async #show(tab, { reload = true } = {}) {
     if (tab === this._tab) return;
-    // Leaving Tool Permissions with unsaved changes asks first.
+    // Leaving Permissions with unsaved changes asks first.
     if (this._tab === "tool-groups" && (await this.shadowRoot?.querySelector("umbrella-tool-groups")?.confirmLeave()) === false) {
       return;
     }
     this._tab = tab;
     this.updateComplete.then(this.#measureLayout);
-    // Settings changed on Tool Permissions show in the Overview's MCP Users table.
+    // Settings changed on Permissions show in the Overview's MCP Users table.
     if (tab === "overview") this.shadowRoot?.querySelector("umbrella-overview")?.reload();
+    // New sessions since the last visit.
+    if (tab === "sessions" && reload) this.shadowRoot?.querySelector("umbrella-sessions")?.reload();
   }
 
   /**
-   * Fills the backoffice's scroll area, so Tool Permissions' footer sits at the bottom even when the page is short.
+   * Fills the backoffice's scroll area, so Permissions' footer sits at the bottom even when the page is short.
    */
   #scrollArea = null;
   #resizeObserver = new ResizeObserver(() => this.#measureLayout());
@@ -55,6 +66,8 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     const seg = this.shadowRoot?.querySelector(".segmented");
     if (seg) this.#resizeObserver.observe(seg);
     this.#observeScrollArea();
+    // Back from a link out: nothing else loads the list.
+    if (this._tab === "sessions") this.shadowRoot?.querySelector("umbrella-sessions")?.reload();
   }
 
   #observeScrollArea() {
@@ -81,7 +94,10 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     const seg = this.shadowRoot?.querySelector(".segmented");
     if (!seg) return;
     const height = Math.ceil(seg.getBoundingClientRect().height);
-    if (height > 0) this.style.setProperty("--umbrella-subnav-offset", `${height + 16}px`);
+    if (height > 0) {
+      this.style.setProperty("--umbrella-subnav-offset", `${height + 16}px`);
+      this.style.setProperty("--umbrella-subnav-height", `${height}px`);
+    }
   }
 
   #measureHeight = () => {
@@ -92,12 +108,21 @@ export class UmbrellaDashboardElement extends UmbLitElement {
     this.style.setProperty("--umbrella-height", `${Math.max(0, Math.round(height))}px`);
   };
 
-  /** The Overview's "Edit permissions": open Tool Permissions with that API user (and optional product) selected. */
+  /** The Overview's "Edit permissions": open Permissions with that API user (and optional product) selected. */
   async #editPermissions(e) {
     await this.#show("tool-groups");
     const toolGroups = this.shadowRoot?.querySelector("umbrella-tool-groups");
     await toolGroups?.selectUser(e.detail.key, e.detail.productId);
     toolGroups?.focusEditor();
+  }
+
+  /** The Overview's "Sessions": open the Sessions tab with that API user's sessions. */
+  async #showSessions(e) {
+    // selectUser loads by itself.
+    await this.#show("sessions", { reload: false });
+    const sessions = this.shadowRoot?.querySelector("umbrella-sessions");
+    sessions?.selectUser(e.detail.key);
+    sessions?.focusList();
   }
 
   render() {
@@ -118,8 +143,13 @@ export class UmbrellaDashboardElement extends UmbLitElement {
           })}
         </div>
       </div>
-      <umbrella-overview ?hidden=${this._tab !== "overview"} @umbrella-edit-permissions=${this.#editPermissions}></umbrella-overview>
+      <umbrella-overview
+        ?hidden=${this._tab !== "overview"}
+        @umbrella-edit-permissions=${this.#editPermissions}
+        @umbrella-show-sessions=${this.#showSessions}
+      ></umbrella-overview>
       <umbrella-tool-groups ?hidden=${this._tab !== "tool-groups"}></umbrella-tool-groups>
+      <umbrella-sessions ?hidden=${this._tab !== "sessions"} @umbrella-open-item=${() => (returnTo = "sessions")}></umbrella-sessions>
     `;
   }
 
@@ -131,24 +161,39 @@ export class UmbrellaDashboardElement extends UmbLitElement {
         display: flex;
         flex-direction: column;
         min-height: var(--umbrella-height, auto);
+        container-type: inline-size;
       }
       [hidden] {
         display: none !important;
       }
+      /* At the top left, above the content: over the Permissions sidebar, or beside a view's banner. */
       .subnav {
-        display: flex;
-        align-items: center;
-        padding: var(--uui-size-layout-1) var(--uui-size-layout-1) 0;
-      }
-      /* On Tool Permissions, dock the view switcher above the 18rem sidebar so the right editor aligns with the top. */
-      .subnav.is-tool-groups {
         position: absolute;
         top: var(--uui-size-layout-1);
         left: var(--uui-size-layout-1);
+        display: flex;
         width: 18rem;
-        padding: 0;
         z-index: 2;
       }
+      umbrella-overview,
+      umbrella-sessions {
+        --umbrella-banner-inset: calc(18rem + var(--uui-size-layout-1));
+        --umbrella-banner-height: var(--umbrella-subnav-height, 74px);
+      }
+      /* No room for the banner beside the switcher: under it, at full width. */
+      @container (max-width: 53rem) {
+        .subnav:not(.is-tool-groups) {
+          position: static;
+          width: auto;
+          padding: var(--uui-size-layout-1) var(--uui-size-layout-1) 0;
+        }
+        umbrella-overview,
+        umbrella-sessions {
+          --umbrella-banner-inset: 0px;
+          --umbrella-banner-height: auto;
+        }
+      }
+      /* On Permissions, the sidebar is under the switcher while there is a sidebar. */
       @media (max-width: 56rem) {
         .subnav.is-tool-groups {
           position: static;
@@ -156,9 +201,10 @@ export class UmbrellaDashboardElement extends UmbLitElement {
           padding: var(--uui-size-layout-1) var(--uui-size-layout-1) 0;
         }
       }
+      /* Overview across the top, Permissions and Sessions as equal halves under it; 18rem as Permissions' sidebar. */
       .segmented {
-        display: flex;
-        align-items: center;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         width: 18rem;
         max-width: 100%;
         box-sizing: border-box;
@@ -169,13 +215,17 @@ export class UmbrellaDashboardElement extends UmbLitElement {
         border-radius: var(--uui-border-radius);
         box-shadow: var(--uui-shadow-depth-1);
       }
+      .seg-btn:first-child {
+        grid-column: 1 / -1;
+      }
       .seg-btn {
-        flex: 1;
-        justify-content: center;
         display: inline-flex;
+        justify-content: center;
         align-items: center;
         gap: var(--uui-size-space-2);
-        padding: var(--uui-size-space-2) var(--uui-size-space-3);
+        min-width: 0;
+        height: 30px;
+        padding: 0 var(--uui-size-space-3);
         border: 0;
         border-radius: calc(var(--uui-border-radius) - 1px);
         background: transparent;

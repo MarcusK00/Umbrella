@@ -32,6 +32,7 @@
   "scripts": {
     "build": "tsup --config tsup.config.ts",
     "compile": "tsc --noEmit",
+    "check-browser": "esbuild \"../src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/**/*.js\" --bundle --format=esm \"--external:@umbraco-cms/*\" --outdir=node_modules/.cache/check-browser --log-level=warning",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
     "list-tools": "node --env-file=.env dist/index.js --list-tools",
     "prepack": "npm run build"

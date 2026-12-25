@@ -1,4 +1,4 @@
-import { css, html, nothing } from "@umbraco-cms/backoffice/external/lit";
+import { css, html } from "@umbraco-cms/backoffice/external/lit";
 import { UMB_AUTH_CONTEXT } from "@umbraco-cms/backoffice/auth";
 import { UmbModalBaseElement, UmbModalToken } from "@umbraco-cms/backoffice/modal";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
@@ -15,8 +15,7 @@ export const UMBRELLA_CONNECT_MODAL = new UmbModalToken("Umbrella.Modal.Connect"
 
 /**
  * Sidebar modal for generating and copying the MCP client configuration for any existing API user.
- * Data: `{ clientId?, canManageUsers? }`.
- * Submits `{ action: "new-connection" }` if the user chooses to create a new API user instead.
+ * Data: `{ clientId? }`.
  */
 export class UmbrellaConnectModalElement extends UmbModalBaseElement {
   static properties = {
@@ -56,11 +55,6 @@ export class UmbrellaConnectModalElement extends UmbModalBaseElement {
     }
   }
 
-  #createNewUser() {
-    this.value = { action: "new-connection" };
-    this._submitModal();
-  }
-
   #renderClientIdPicker() {
     const { apiUsers, clientId, configuredClientId } = this._setup;
     const options = apiUsers.flatMap((u) => u.clientIds.map((id) => ({ name: `${u.name} (${id})`, value: id })));
@@ -76,7 +70,6 @@ export class UmbrellaConnectModalElement extends UmbModalBaseElement {
   }
 
   render() {
-    const canManageUsers = this.data?.canManageUsers === true;
     const userName = this._setup?.apiUsers?.find((u) => u.clientIds.includes(this._setup.clientId))?.name ?? null;
 
     return html`<umb-body-layout headline="Client setup">
@@ -100,21 +93,6 @@ export class UmbrellaConnectModalElement extends UmbModalBaseElement {
                       <uui-label for="connect-user-select">Sign in as API user</uui-label>
                     </div>
                     ${this.#renderClientIdPicker()}
-                    <div class="user-hint">
-                      <span class="muted small">
-                        Give each person or agent their own API user so their permissions can be managed independently.
-                      </span>
-                      ${canManageUsers
-                        ? html`<uui-button
-                            look="secondary"
-                            compact
-                            label="Create a new API user"
-                            @click=${this.#createNewUser}
-                          >
-                            <umb-icon name="icon-add"></umb-icon> Create a new API user
-                          </uui-button>`
-                        : html`<span class="muted small">An administrator with access to the Users section can create one with New connection.</span>`}
-                    </div>
                   </div>
                 </umbrella-client-setup>`}
         </uui-box>
@@ -179,22 +157,6 @@ export class UmbrellaConnectModalElement extends UmbModalBaseElement {
       }
       uui-select {
         width: 100%;
-      }
-      .user-hint {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--uui-size-space-2);
-        padding: var(--uui-size-space-3);
-        border-radius: var(--uui-border-radius);
-        background: var(--uui-color-surface-alt);
-      }
-      .muted {
-        color: var(--uui-color-text-alt);
-      }
-      .small {
-        font-size: var(--uui-type-small-size);
       }
     `,
   ];
