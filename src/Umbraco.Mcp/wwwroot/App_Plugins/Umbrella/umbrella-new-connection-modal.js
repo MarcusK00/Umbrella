@@ -44,7 +44,7 @@ const sectionLabel = (name) => name.replace(/^[A-Za-z]+\.Section\./, "");
 /** What each create step leaves missing when it fails after the user exists. */
 const MISSING = {
   recorded: "The user isn't listed in Access per API user until its MCP server first connects.",
-  settings: "Its access per product isn't saved. Set it on Tool Permissions.",
+  settings: "Its access per product isn't saved. Set it on Permissions.",
 };
 
 /**
@@ -491,7 +491,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
               </uui-input>
               ${this._suffix && this.#suffixError
                 ? html`<p class="error small"><umb-icon name="icon-alert"></umb-icon>${this.#suffixError}</p>`
-                : html`<p class="muted small">Change it if another API user has it, then try again. The user is listed in Access per API user, where New secret adds credentials later.</p>`}
+                : html`<p class="muted small">Change it if another API user has it, then try again. The user is listed in Connections, where New secret adds credentials later.</p>`}
             </div>`
           : nothing}
         ${MISSING[step] && userExists ? html`<p class="muted">${MISSING[step]}</p>` : nothing}
@@ -505,7 +505,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
       return html`<div class="waiting">
         <h4>Waiting for ${this._name.trim()}'s AI tool</h4>
         <uui-loader-bar></uui-loader-bar>
-        <p class="muted small">You can close this panel at any time. The row in Access per API user says "Not connected yet" until its MCP server starts.</p>
+        <p class="muted small">You can close this panel at any time. The row in Connections says "Waiting for first connection" until its MCP server starts.</p>
       </div>`;
     }
     const names = Object.fromEntries(this.#products.map((p) => [p.id, p.displayName]));
@@ -523,7 +523,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
                 : a.sectionAccess === false
                   ? "Not loaded: no group grants its section"
                   : a.toolCount === 0
-                    ? "Not loaded at its start. Ask the AI to call get-mcp-health for why."
+                    ? "Not loaded at its start. Ask the AI to call umbrella-health-check for why."
                     : html`Loaded · ${LEVEL_LABELS[a.level]}${a.toolCount ? ` · ${a.toolCount} tools` : ""}`}
             </dd>`,
         )}
@@ -598,7 +598,7 @@ export class UmbrellaNewConnectionModalElement extends UmbModalBaseElement {
             ? html`<uui-button look="secondary" label="Back to Details" @click=${() => this.#back("details")}></uui-button>
                 <uui-button look="secondary" label="Back to Access" @click=${() => this.#back("access")}></uui-button>`
             : nothing}
-          ${this._failedStep === "recorded" || this._failedStep === "settings"
+          ${["recorded", "settings"].includes(this._failedStep)
             ? html`<uui-button
                 look="secondary"
                 label="Continue"

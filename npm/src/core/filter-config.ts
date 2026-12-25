@@ -64,7 +64,7 @@ export function buildModuleFilterInput(
 /** The environment variables that used to choose tool groups. Nothing reads them any more; the backoffice chooses groups. */
 const REMOVED_COLLECTION_ENV_VARS = ["UMBRACO_INCLUDE_TOOL_COLLECTIONS", "UMBRACO_EXCLUDE_TOOL_COLLECTIONS"] as const;
 
-/** The removed collection variables that are set to something other than blanks, so `get-mcp-health` can say they are ignored. */
+/** The removed collection variables that are set to something other than blanks, so `umbrella-health-check` can say they are ignored. */
 export function removedCollectionEnvVars(env: NodeJS.ProcessEnv): string[] {
   return REMOVED_COLLECTION_ENV_VARS.filter((name) => (env[name] ?? "").trim().length > 0);
 }

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 258" width="720" height="387" role="img" aria-labelledby="t d">
   <title id="t">How Umbrella gives each AI agent its own access</title>
-  <desc id="d">Three AI agents, each signed in as its own API user, talk to an Umbraco site through umbrella-mcp. The site has CMS, Forms and Automate; Engage is not installed. The dev agent has full access and publishes a page and edits a form. The content agent has no deletes on CMS, read-only Forms and Automate switched off: it lists forms, but gets no delete tool. The ops agent has read-only CMS, Forms off and full Automate: it runs an automation, and get-mcp-health tells it what it can use. A final table shows the access per agent, as set under Settings, Umbrella.</desc>
+  <desc id="d">Three AI agents, each signed in as its own API user, talk to an Umbraco site through umbrella-mcp. The site has CMS, Forms and Automate; Engage is not installed. The dev agent has full access and publishes a page and edits a form. The content agent has no deletes on CMS, read-only Forms and Automate switched off: it lists forms, but gets no delete tool. The ops agent has read-only CMS, Forms off and full Automate: it runs an automation, and umbrella-health-check tells it what it can use. A final table shows the access per agent, as set under Settings, Umbrella.</desc>
   <defs>
     <radialGradient id="halo">
       <stop offset="0" stop-color="#5c68e0" stop-opacity=".55"/>
@@ -186,7 +186,7 @@
       <text class="call x" x="32" y="164" style="fill:#fea390;animation-delay:4.8s">→ forms--add-form-fields</text>
       <text class="call x" x="32" y="164" style="fill:#fea390;animation-delay:8.7s">→ forms--list-forms</text>
       <text class="call x" x="32" y="164" style="fill:#7ee0d2;animation-delay:14.8s">→ automate--trigger-automation</text>
-      <text class="call x" x="32" y="164" style="animation-delay:17.3s">→ get-mcp-health</text>
+      <text class="call x" x="32" y="164" style="animation-delay:17.3s">→ umbrella-health-check</text>
     </g>
     <text class="short x" x="32" y="164" font-size="10" style="fill:#ff6b6b;animation-delay:11.5s">✕ no delete tool offered</text>
     <text class="short x quiet" x="32" y="178" font-size="9.5" style="animation-delay:18s">✓ CMS read-only, Automate full</text>
@@ -220,6 +220,6 @@
         <g class="full"><rect x="385" y="166" width="66" height="20" rx="10"/><text x="418" y="179.5">Full</text></g>
       </g>
     </g>
-    <text class="row quiet" x="40" y="222" font-size="9.5" style="animation-delay:21.5s"><tspan class="mono b">get-mcp-health</tspan> tells each agent what it can use, and why</text>
+    <text class="row quiet" x="40" y="222" font-size="9.5" style="animation-delay:21.5s"><tspan class="mono b">umbrella-health-check</tspan> tells each agent what it can use, and why</text>
   </g>
 </svg>
