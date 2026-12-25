@@ -8,7 +8,7 @@
     <StaticWebAssetBasePath>/</StaticWebAssetBasePath>
     <Title>Umbrella</Title>
     <!-- Released together with the npm package umbrella-mcp, which must have the same version (see NpmPackageContractTests). -->
-    <Version>18.1.8</Version>
+    <Version>18.2.0</Version>
     <Description>One MCP server for your Umbraco site. Detects the installed Umbraco products so the umbrella-mcp server loads only their tools (CMS, Forms, Automate and Engage), and adds MCP health checks and an "Umbrella" dashboard: client config to copy for each API user, tool groups and access levels (Off, Read-only, No deletes, Full) for all API users or per API user, and a log of what each AI session changed, with undo for content. Umbrella AI (experimental, never in production) lets backoffice users point at a place on the site and ask their AI tool to change it.</Description>
     <Authors>MarcusK00</Authors>
     <!-- umbraco-marketplace lists the package on the Umbraco Marketplace; umbraco-marketplace.json in the repository root adds the listing details (docs/releasing.md). -->
