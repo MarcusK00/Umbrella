@@ -1,6 +1,6 @@
 {
   "name": "umbrella-mcp",
-  "version": "17.1.8",
+  "version": "17.2.0",
   "description": "One MCP server for your Umbraco site: loads the tools for the Umbraco products the site has installed.",
   "keywords": [
     "umbraco",

@@ -174,7 +174,7 @@ Every setup that uses a config file is a variant of this one:
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@17.1.8"],
+      "args": ["-y", "umbrella-mcp@17.2.0"],
       "env": {
         "UMBRACO_BASE_URL": "https://your-site",
         "UMBRACO_CLIENT_ID": "umbraco-back-office-mcp",
