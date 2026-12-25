@@ -178,6 +178,16 @@ Two ways open a page with the chat in `Edit`, both through `openInChat` (`umbrel
 - **Dashboard:** a log first, with undo as a quiet extra: buttons show only where undo works, and nothing points out what can't be undone. `umbrella-sessions.js` (each row's avatar is the API user's, as in Connections; the list is filtered by API user, never by AI tool, whose name is only shown), `umbrella-session-activity.js` (one panel with a part per kind, and changes by day; the kinds use UUI's meanings, created positive, moved or deleted danger, the rest neutral, never the products' colours), `umbrella-session-compare-modal.js`, its token in `umbrella-session-modals.js` (so `umbrella-modals.js` keeps its exports), and the import-free rules in `umbrella-sessions-logic.js` and `umbrella-sessions-filters.js`.
 - **Known limits:** listed for users in `README.md` ("Sessions and undo"); keep them in step with the code.
 
+### Weekly usage signal (`src/Umbraco.Mcp/UsageSignal/`)
+
+One anonymous `POST <address>/v1/signal` per week of use, `{ umbrella, days }` (`WeeklySignal`), after a person's yes on the Overview. `docs/architecture.md` has the detail.
+
+- **Not switched on:** `UsageSignalAddress.Released` is null, and then nothing is asked, noted or sent. Only set it when Marcus asks: it needs a receiver, a legal check and a README that names who receives it.
+- **Exactly two fields.** Another one needs a new design and a new yes. No site id.
+- **`UsageSignalGate`** is the only place that says whether anything may happen; what can't be read counts as a no. API users get 403 from `GET/PUT /mcp/usage-signal`, so an AI tool can't say yes.
+- **Use** is a request of an API user with `X-Umbrella-Session` and `X-Umbrella-Client` (`UsageFilter`), so npm must keep sending the client name only after an AI tool has connected.
+- **Rows:** the answer, the days and the week sent are three rows on purpose: the job must not write an old yes over a new no.
+
 ### Adding a product
 
 Follow `docs/adding-a-product.md`. In short:

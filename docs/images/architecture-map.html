@@ -1015,11 +1015,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
         <tr data-who="any"><td><span class="verb GET">GET</span><code>umbrella-ai/requests</code></td><td><span class="who" style="background:var(--engage)">any user</span></td><td>What the chat on the page polls: the person's own requests. Adding, removing and resending them, and Disconnect, are for a linked person only.</td></tr>
         <tr data-who="api"><td><span class="verb GET">GET</span><code>umbrella-ai/requests/next</code></td><td><span class="who" style="background:var(--violet);color:#fff">API users</span></td><td>The next waiting request, for <code>wait-for-request</code>. <code>answer-request</code> posts to <code>requests/{id}/answer</code>.</td></tr>
         <tr data-who="settings"><td><span class="verb GET">GET</span><code>umbrella-ai</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Who is linked to which API user, and the house rules. <code>PUT</code> and <code>DELETE people/{userKey}</code> pause or end a link; <code>PUT rules</code> saves the rules.</td></tr>
+        <tr data-who="settings"><td><span class="verb GET">GET</span><code>usage-signal</code></td><td><span class="who" style="background:var(--sun)">Settings</span></td><td>Whether the site may send the weekly usage signal, and what blocks it. <code>PUT</code> saves the answer. People only: an API user gets 403.</td></tr>
       </tbody>
     </table>
     </div>
 
-    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Storage: one table, thirteen kinds of row</h3>
+    <h3 style="font:850 28px var(--display);margin:46px 0 6px">Storage: one table, sixteen kinds of row</h3>
     <p style="margin:0 0 18px;max-width:46em">Settings, catalogues and connections sit in Umbraco's <code>umbracoKeyValue</code> table, so they survive restarts and work on load-balanced sites. (Sessions has two tables of its own, below.) There is no delete in <code>IKeyValueService</code>: removing a row writes <code>""</code>, and every reader skips blank rows. Open a drawer:</p>
     <div class="cabinet">
       <div class="drawers" id="drawers" role="tablist" aria-label="umbracoKeyValue rows"></div>
@@ -1030,6 +1031,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
       <div class="card site"><span class="tag site">Health checks</span><h3>The "MCP" group</h3><p>Three checks in Settings → Health Check: <b>MCP products</b>, <b>MCP API user</b> and <b>MCP client setup</b>. They render the same findings as the dashboard, as short rows (<code>McpHealthCheckRows</code>).</p></div>
       <div class="card site"><span class="tag site">Overview</span><h3>McpOverviewService</h3><p>Builds status, findings, products and API users once, for the dashboard and the checks. A missing section or an uninstalled product raises no finding: that is often on purpose.</p></div>
       <div class="card site"><span class="tag site">OpenAPI</span><h3>No 401/403 attributes</h3><p>Umbraco adds both to every backoffice operation and throws on a duplicate, which breaks <code>management.json</code> with a 500. <code>OpenApiContractTests</code> guards it.</p></div>
+      <div class="card site"><span class="tag site">UsageSignal/</span><h3>Weekly usage signal</h3><p>Once a person has said yes, one anonymous message for each week an AI tool used the site: <code>{ "umbrella": "19", "days": "2-4" }</code>. <code>UsageSignalGate</code> decides, <code>UsageFilter</code> notes the days, <code>UsageSignalJob</code> sends. It has no address yet, so nothing is asked or sent.</p></div>
     </div>
     <h3 style="font:850 28px var(--display);margin:46px 0 6px">Umbrella AI <span class="layer">UmbrellaAi/</span></h3>
     <p class="intro">Outside production, Umbrella AI is on unless the site switches it off. The chat on the page shows a one-time code; the person gives it to their AI tool, which sends it back as its API user, and the site links the two. The chat then sends requests to an in-memory queue for that API user. The AI polls and answers through the same transport it uses for CMS requests. Sessions lists each finished request with what the AI says it did. Several requests can share a session.</p>
@@ -1167,6 +1169,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
           <li>umbrella-overview.js<small>status banner, default permission cards</small></li>
           <li>umbrella-access-table.js<small>connections, row actions and More menu</small></li>
           <li>umbrella-banner.js<small>status banner beside the switcher</small></li>
+          <li>umbrella-usage-signal.js<small>the usage signal's question and line</small></li>
           <li>umbrella-access.js<small>level ladder, glyphs, formatting</small></li>
           <li>umbrella-ai-allowed.js + umbrella-ai-open.js + umbrella-ai-address.js<small>open a page with the Umbrella AI chat</small></li>
           <li>umbrella-ai-menu-item.js + umbrella-ai-condition.js<small>the same from the content editor</small></li>
@@ -1670,6 +1673,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     { key: "Umbraco.Mcp.UmbrellaAi.<em>&lt;key&gt;</em>", body: "The API user a person is linked to, and whether the link is switched on. The key is the person's.", shape: `{ "apiUserKey": "…", "enabled": true }` },
     { key: "Umbraco.Mcp.UmbrellaAiRules", body: "House rules, notes per section type and everybody's shortcuts. Until it's saved, the built-in shortcuts apply.", shape: `{ "houseRules": "", "sectionNotes": {}, "shortcuts": [ … ] }` },
     { key: "Umbraco.Mcp.UmbrellaAiShortcuts.<em>&lt;key&gt;</em>", body: "A person's own shortcuts.", shape: `[ { "name": "…", "text": "…" } ]` },
+    { shelf: "Weekly usage signal" },
+    { key: "Umbraco.Mcp.UsageSignal", body: "Whether a person let the site send the weekly usage signal, when and who. Off until there is a yes.", shape: `{ "share": true, "at": "2026-12-25T09:00:00+00:00", "by": "<user key>" }` },
+    { key: "Umbraco.Mcp.UsageDays", body: "The days of the last two weeks on which an AI tool used the site. Every answer blanks it.", shape: `2026-12-21,2026-12-23` },
+    { key: "Umbraco.Mcp.UsageWeekSent", body: "The Monday of the last week that was sent. Apart from the answer, so the job can't write an old yes over a new no.", shape: `2026-12-14` },
     { shelf: "Shared" },
     { key: "Umbraco.Mcp.Catalogue", body: "The latest report from any user, merged per module (detected products only). The fallback for users without a report of their own.", shape: `{ "reportedAt": "…", "modules": [ … ] }` },
   ];
@@ -1720,6 +1727,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space
     ["site", "src/Umbraco.Mcp/Rewind/RewindUndoPlanner.cs", "Sessions: what blocks an undo, and the order"],
     ["site", "src/Umbraco.Mcp/Api/McpSessionsController.cs", "Sessions: list, summary, compare, undo"],
     ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/umbrella-sessions.js", "Sessions tab: list, filters, compare, undo"],
+    ["site", "src/Umbraco.Mcp/UsageSignal/", "Weekly usage signal: the gate, the days of use, the job that sends"],
     ["site", "src/Umbraco.Mcp/UmbrellaAi/", "Umbrella AI: who may use it, links and codes, the request queue"],
     ["site", "src/Umbraco.Mcp/Api/McpAsksController.cs", "Umbrella AI: the requests, for the chat and for the AI"],
     ["dash", "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/page/", "Umbrella AI: the chat on the site's pages"],

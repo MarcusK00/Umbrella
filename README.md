@@ -44,6 +44,7 @@ On Umbraco 17 or 18, use Umbrella 17.x or 18.x: follow the [Umbraco 17](https://
 - [Umbrella AI](#umbrella-ai)
 - [Sessions and undo](#sessions-and-undo)
 - [Recipes](#recipes)
+- [Weekly usage signal](#weekly-usage-signal)
 - [Health checks](#health-checks)
 - [Configuration](#configuration)
 - [Troubleshooting](#troubleshooting)
@@ -463,6 +464,20 @@ Some jobs in Umbraco have pitfalls an AI can't see from the tools alone. For tho
 
 The last one gives the AI a short overview of the site before your first Umbrella AI request: up to three root pages, eight languages and one example page with its template and fields, without the content of the fields. Ask for `understand-site` to refresh it.
 
+## Weekly usage signal
+
+Download numbers don't say whether people use Umbrella, as most downloads are bots. So the Overview will ask whether your site may be counted. **This version can't send it yet:** there is no address to send it to, so it asks nothing, notes nothing and sends nothing.
+
+Once it can, this is how it works:
+
+- **Off until a person with the Settings section says yes.** An AI tool can't say yes. The answer counts for the whole site.
+- **What is sent,** once for each week in which an AI tool used the site: Umbrella's major version, and whether that was on 1, 2–4 or 5–7 days. For example `{ "umbrella": "19", "days": "2-4" }`. No site id, address, names, content or tool names.
+- **What the receiver sees:** as with every web request, the IP address of your server. It must not be stored.
+- **Stop it** at the bottom of the Overview. That works at once. Signals already sent can't be deleted, as nothing in them says which site they came from.
+- **Never on this site:** set `Umbraco:Mcp:UsageSignal:Enabled` to `false`. It is also off while Umbraco's own telemetry is set to Minimal. The answer is in the database, so do this on a copy of the site too, such as a developer's.
+
+The site keeps the answer, when it was given and by whom, and the days of the last two weeks on which it was used. Only MCP servers from version 19.2.0 count as use.
+
 ## Health checks
 
 **In your AI tool,** `umbrella-health-check` says which API user it is signed in as, what each product loaded, and what to fix. It also says when the server and the add-on have different versions.
@@ -485,6 +500,7 @@ An MCP server signs in once, when your AI tool starts it. So the checks show the
 | `Umbraco:Mcp:UmbrellaAi:Enabled` | `true` | Allow [Umbrella AI](#umbrella-ai) outside production |
 | `Umbraco:Mcp:Rewind:Enabled` | `true` | Record what API users change, for [Sessions](#sessions-and-undo) |
 | `Umbraco:Mcp:Rewind:RetentionDays` | `14` | How many days a session is kept after its last change. At least 1 |
+| `Umbraco:Mcp:UsageSignal:Enabled` | `true` | Allow the [weekly usage signal](#weekly-usage-signal), after a person said yes |
 
 ### MCP server (environment variables)
 
