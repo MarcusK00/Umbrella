@@ -388,7 +388,7 @@ export class UmbrellaProductCardElement extends UmbLitElement {
       :host {
         display: flex;
         flex-direction: column;
-        --umbrella-share-fill: var(--uui-color-interactive-emphasis, #2152a3);
+        --umbrella-share-fill: var(--uui-color-selected);
         --umbrella-share-track: var(--uui-color-border, #d8d7d9);
       }
       uui-box {

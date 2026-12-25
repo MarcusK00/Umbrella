@@ -29,7 +29,7 @@ const REQUIRED_PRODUCT = "cms";
 const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
 
 /**
- * Settings → Umbrella → Tool Permissions.
+ * Settings → Umbrella → Permissions.
  * Left sidebar: who is being edited (Defaults or an active API user).
  * Right workspace: compact target header, stretching product boxes, and the active product's permission editor.
  */
@@ -479,10 +479,7 @@ export class UmbrellaToolGroupsElement extends UmbLitElement {
     const module = this.#moduleFor(id);
     const userName = this.#userName();
     const { state, mode } = this.#productState(product);
-    // The card's "tools on" bar takes the product's colour (an outside style on the host wins over its :host default).
-    const index = Math.max(0, this.#visibleProducts().findIndex((p) => p.id === id));
     return html`<umbrella-product-card
-      style="--umbrella-share-fill: ${productColor(id, index)}"
       .product=${product}
       .module=${module}
       .level=${state.level}

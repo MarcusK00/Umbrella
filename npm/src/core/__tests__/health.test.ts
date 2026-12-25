@@ -1,5 +1,5 @@
 import type { CapabilitiesResult } from "../capabilities.js";
-import { buildHealthReport, type HealthState, type ModuleRuntimeState } from "../health.js";
+import { buildHealthReport, registerHealthTool, type HealthState, type ModuleRuntimeState } from "../health.js";
 import type { McpProductModule } from "../module-contract.js";
 
 const mod = (id: string, displayName: string, required = false): McpProductModule => ({
@@ -39,6 +39,11 @@ describe("buildHealthReport", () => {
     );
   });
 
+  it("notes why local files can't be uploaded", () => {
+    const { notes } = buildHealthReport({ ...state({ kind: "no-addon" }, [cmsLoaded]), uploadProblem: "ENOENT: no such file" });
+    expect(notes.join(" ")).toContain("No temporary folder could be made (ENOENT: no such file)");
+  });
+
   it("adds no version note when the server and the add-on have the same version", () => {
     const r = buildHealthReport(state({ kind: "ok", payload: { addonVersion: "17.0.0", products: [] } }, [cmsLoaded], [], "17.0.0"));
     expect(r.notes.join(" ")).not.toMatch(/is running, but/);
@@ -53,7 +58,7 @@ describe("buildHealthReport", () => {
     expect(r.addon).toEqual({ installed: true, version: "17.0.0", status: "ok" });
     expect(r.products.find((p) => p.id === "forms")).toEqual({
       id: "forms", displayName: "Umbraco Forms", description: "forms description", installed: true, enabled: true, version: "17.6.1",
-      hasModule: true, loaded: true, toolCount: 118, sizeBytes: 0, access: "full", destructiveRemoved: 0, disabledToolsRemoved: 0, issues: [],
+      hasModule: true, loaded: true, toolCount: 118, access: "full", destructiveRemoved: 0, disabledToolsRemoved: 0, issues: [],
     });
   });
 
@@ -320,21 +325,16 @@ describe("buildHealthReport", () => {
     expect(r.notes).toContain("Could not report the tool groups to the site, so the backoffice Umbrella dashboard may be out of date: HTTP 403");
   });
 
-  it("reports sizeBytes per product and names the largest tool groups", () => {
-    const r = buildHealthReport(state({ kind: "no-addon" }, [
-      { ...cmsLoaded, sizeBytes: 120_000, groupSizes: [{ name: "document", sizeBytes: 64_000 }, { name: "user", sizeBytes: 12_000 }] },
-      {
-        decision: { module: mod("engage", "Umbraco Engage"), product: null, load: true, reason: "ok" },
-        loaded: true,
-        toolCount: 12,
-        sizeBytes: 267_000,
-        groupSizes: [{ name: "ab-test", sizeBytes: 267_000 }],
-        issues: [],
-      },
-    ]));
-    expect(r.products.find((p) => p.id === "cms")?.sizeBytes).toBe(120_000);
-    expect(r.products.find((p) => p.id === "engage")?.sizeBytes).toBe(267_000);
-    const note = r.notes.find((n) => n.startsWith("Largest tool groups: "));
-    expect(note).toBe("Largest tool groups: engage/ab-test (261 KB, ~67k est. tokens), cms/document (63 KB, ~16k est. tokens), cms/user (12 KB, ~3k est. tokens).");
+  it("says nothing about sizes", () => {
+    const r = buildHealthReport(state({ kind: "no-addon" }, [cmsLoaded]));
+    expect(JSON.stringify(r)).not.toMatch(/sizeBytes|token|\bKB\b|Largest tool groups/i);
+    expect(r.products[0].toolCount).toBe(cmsLoaded.toolCount);
+  });
+
+  it("registers as Umbrella Health Check", () => {
+    const calls: unknown[][] = [];
+    registerHealthTool({ registerTool: (...args: unknown[]) => calls.push(args) } as never, () => state({ kind: "no-addon" }, [cmsLoaded]));
+    expect(calls[0][0]).toBe("umbrella-health-check");
+    expect(calls[0][1]).toMatchObject({ title: "Umbrella Health Check" });
   });
 });

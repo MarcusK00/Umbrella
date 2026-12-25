@@ -32,8 +32,9 @@ body:
       multiple: true
       options:
         - Add-on (detection, health checks, capabilities endpoint)
-        - Umbrella dashboard (Overview, Tool Permissions)
-        - MCP server startup or get-mcp-health
+        - Umbrella dashboard (Overview, Permissions, Sessions)
+        - Umbrella AI (the chat on the site's pages)
+        - MCP server startup or umbrella-health-check
         - A product's tools (CMS, Forms, Automate or Engage)
         - Not sure
     validations:
@@ -50,7 +51,7 @@ body:
     id: server-version
     attributes:
       label: umbrella-mcp version
-      description: The version in your AI tool's config (`umbrella-mcp@<version>`), or `server.version` in `get-mcp-health`.
+      description: The version in your AI tool's config (`umbrella-mcp@<version>`), or `server.version` in `umbrella-health-check`.
       placeholder: 19.0.0
     validations:
       required: true
@@ -91,8 +92,8 @@ body:
   - type: textarea
     id: health
     attributes:
-      label: get-mcp-health output
-      description: Ask your AI tool to run `get-mcp-health` and paste the result. It contains the API user's name; replace it if you'd rather not share it.
+      label: umbrella-health-check output
+      description: Ask your AI tool to run `umbrella-health-check` and paste the result. It contains the API user's name; replace it if you'd rather not share it.
       render: json
   - type: textarea
     id: logs

@@ -23,11 +23,12 @@ Each branch carries its own copy of the workflows, so the checks and releases ab
 | Check | Runs | Does not cover |
 |---|---|---|
 | `dotnet` | `dotnet test Umbraco.Mcp.slnx`, which also builds the demo site | Running the site |
-| `npm` | `npm ci`, single toolkit copy (`@umbraco-cms/mcp-server-sdk` `1.2.0`, one copy), `npm run compile`, `npm test`, `npm run build` | Installing `umbrella-mcp` as a dependency, where npm ignores `overrides` (that is `pack-check.sh`) |
+| `npm` | `npm ci`, single toolkit copy (`@umbraco-cms/mcp-server-sdk` `1.3.0`, one copy), `npm run compile`, `npm test`, `npm run build`, `npm run check-browser` (bundles the dashboard and page chat JS with esbuild, to catch syntax errors and imports that don't exist) | Installing `umbrella-mcp` as a dependency, where npm ignores `overrides` (that is `e2e`); how the dashboard and chat look and behave |
+| `e2e` | Boots the demo site on an empty SQL Server database, which runs the add-on's migrations, creates the API user, then runs `scripts/e2e.sh` and `scripts/pack-check.sh` | Upgrading an existing database, the dashboard and chat in a browser, undo, and a real AI tool |
 | `guards` | `scripts/check-guards.test.sh`, `scripts/check-guards.sh`, gitleaks secret scan | — |
 | `workflows` | `actionlint` on `.github/workflows` (syntax, expressions, job dependencies, shellcheck on `run:` scripts) | Whether publishing works: trusted publishing is only exercised by a real release |
 
-`e2e.sh` and `pack-check.sh` need your machine and the running demo site, so they are items in the PR checklist (`.github/pull_request_template.md`).
+When `e2e` fails, its last step prints the end of the site's log. You can run the same two scripts against your own demo site ([development.md](development.md#end-to-end-checks)).
 
 ### Guards
 
@@ -45,7 +46,7 @@ Each branch carries its own copy of the workflows, so the checks and releases ab
 
 ```bash
 dotnet test Umbraco.Mcp.slnx
-cd npm && npm run compile && npm test && npm run build
+cd npm && npm run compile && npm test && npm run build && npm run check-browser
 bash scripts/check-guards.sh
 docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.7   # the workflows check
 ```
@@ -55,7 +56,7 @@ docker run --rm -v "$PWD:/repo" --workdir /repo rhysd/actionlint:1.7.7   # the w
 Set once, by hand, in GitHub → Settings → Branches (or Rules → Rulesets) for the `dev` and `main` branch of every line (`v17/*`, `v18/*` and `v19/*`):
 
 - Require a pull request before merging.
-- Require status checks to pass: `dotnet`, `npm`, `guards`, `workflows`. They only appear in the picker after the workflow has run once.
+- Require status checks to pass: `dotnet`, `npm`, `e2e`, `guards`, `workflows`. They only appear in the picker after the workflow has run once.
 - Require branches to be up to date before merging.
 - Block force pushes.
 

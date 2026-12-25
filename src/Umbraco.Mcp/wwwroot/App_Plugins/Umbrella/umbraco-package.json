@@ -1,5 +1,8 @@
 {
+  "id": "Umbraco.Community.Umbrella",
   "name": "Umbraco.Community.Umbrella",
+  "version": "19.2.0",
+  "allowCacheBusting": false,
   "extensions": [
     {
       "type": "dashboard",
@@ -33,6 +36,29 @@
       "alias": "Umbrella.Modal.Connect",
       "name": "Umbrella client setup",
       "element": "/App_Plugins/Umbrella/umbrella-connect-modal.js"
+    },
+    {
+      "type": "modal",
+      "alias": "Umbrella.Modal.SessionCompare",
+      "name": "Umbrella session compare",
+      "element": "/App_Plugins/Umbrella/umbrella-session-compare-modal.js"
+    },
+    {
+      "type": "condition",
+      "alias": "Umbrella.Condition.AiAllowed",
+      "name": "Umbrella AI is allowed",
+      "api": "/App_Plugins/Umbrella/umbrella-ai-condition.js"
+    },
+    {
+      "type": "workspaceActionMenuItem",
+      "kind": "default",
+      "alias": "Umbrella.WorkspaceActionMenuItem.OpenInAi",
+      "name": "Umbrella open in Umbrella AI",
+      "api": "/App_Plugins/Umbrella/umbrella-ai-menu-item.js",
+      "forWorkspaceActions": "Umb.WorkspaceAction.Document.SaveAndPreview",
+      "weight": 50,
+      "meta": { "label": "Open in Umbrella AI", "icon": "icon-chat" },
+      "conditions": [{ "alias": "Umbrella.Condition.AiAllowed" }]
     }
   ]
 }

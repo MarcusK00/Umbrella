@@ -17,40 +17,47 @@
     "forms",
     "automate",
     "engage",
-    "health check"
+    "health check",
+    "sessions",
+    "change log",
+    "umbrella ai"
   ],
   "Screenshots": [
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/Umbrella%20logo%20draw.gif",
-      "Caption": "Umbrella: one AI connection for your whole Umbraco site"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/cover-one-server.png",
+      "Caption": "Umbrella: one MCP server for CMS, Forms, Automate and Engage"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/Umbrella%20tool%20count%20vid.gif",
-      "Caption": "Tools count: how many of each product's tools are on, and the total for the site"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/one-request.gif",
+      "Caption": "One request makes a form, a page, an automation and a goal, with one server for all four products"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/1%20Overview.png",
-      "Caption": "Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/overview.png",
+      "Caption": "Overview: status, the default permissions for each product, and the connected API users with their access"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/2%20User%20Actions.png",
-      "Caption": "An API user's Actions menu on the Overview: Edit permissions, Info, New secret, Disable API user and Forget connection"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/new-connection.gif",
+      "Caption": "New connection creates an API user in three steps and shows its client secret once"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/3%20Defaults.png",
-      "Caption": "Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/permissions.gif",
+      "Caption": "Permissions: an access level for each product, tool groups and single tools, and own settings for one API user"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/4%20User%20Perm.png",
-      "Caption": "One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/no-delete-tool.gif",
+      "Caption": "An API user set to No deletes: the AI has no tool to delete a form"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/5%20Custom%20Perm.png",
-      "Caption": "Custom permissions for one API user: its own access level per product and how many of the product's tools it gets"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/sessions.gif",
+      "Caption": "Sessions: a log of what each AI session changed, with the API user and AI tool (example data)"
     },
     {
-      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/main/docs/images/6%20Advanced%20perm.png",
-      "Caption": "Advanced permissions for one API user: switch tool groups and single tools on or off, with Destructive and Read-only badges and the tools the access level filters out"
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/umbrella-ai.gif",
+      "Caption": "Umbrella AI (experimental, never in production): point at the page and say what you want changed"
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/health-check.png",
+      "Caption": "umbrella-health-check in the AI tool: what each product loaded, and with which access"
     }
   ],
   "AuthorDetails": {
