@@ -110,13 +110,20 @@ jobs:
         run: |
           nohup dotnet run --project demo-site --no-build --launch-profile Umbraco.Web.UI > "$RUNNER_TEMP/site.log" 2>&1 &
           # The site also answers while it installs, or after a failed boot. Only "Run" means the migrations went through.
+          # Just after that, Umbraco still refuses requests with 503 ("starting up"), so wait until login takes them. The
+          # empty login is refused (4xx) once it is ready.
+          login=000
           for _ in $(seq 1 90); do
             status=$(curl -sk --max-time 5 "$UMBRACO_BASE_URL/umbraco/management/api/v1/server/status" || true)
-            if grep -q '"Run"' <<<"$status"; then echo "$status"; exit 0; fi
+            if grep -q '"Run"' <<<"$status"; then
+              login=$(curl -sk --max-time 5 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+                -d '{"username":"","password":""}' "$UMBRACO_BASE_URL/umbraco/management/api/v1/security/back-office/login" || true)
+              if [[ "$login" == 4* ]]; then echo "$status"; exit 0; fi
+            fi
             if grep -q 'BootFailed' <<<"$status"; then break; fi
             sleep 2
           done
-          echo "::error::The demo site did not start (last status: $(head -c 300 <<<"${status:-no answer}"))"
+          echo "::error::The demo site did not start (last status: $(head -c 300 <<<"${status:-no answer}"), login: $login)"
           exit 1
       - name: Create the API user
         run: |
