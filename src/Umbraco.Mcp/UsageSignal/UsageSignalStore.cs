@@ -20,6 +20,11 @@ public interface IUsageSignalStore
     /// <summary>Notes a day of use, and forgets those more than two weeks older.</summary>
     void AddDay(DateOnly day);
 
+    /// <summary>Forgets the days before this one.</summary>
+    void ForgetDaysBefore(DateOnly day);
+
+    void ForgetDays();
+
     /// <summary>The Monday of the last week that was sent.</summary>
     DateOnly? GetWeekSent();
 
@@ -36,7 +41,7 @@ public sealed class KeyValueUsageSignalStore(IKeyValueService keyValues) : IUsag
     internal const string DaysKey = "Umbraco.Mcp.UsageDays";
     internal const string WeekSentKey = "Umbraco.Mcp.UsageWeekSent";
 
-    private const int DaysKept = 14;
+    internal const int DaysKept = 14;
     private const string DateFormat = "yyyy-MM-dd";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -65,9 +70,17 @@ public sealed class KeyValueUsageSignalStore(IKeyValueService keyValues) : IUsag
 
     public void SaveAnswer(UsageAnswer answer)
     {
+        // A no is stored first and a yes last, so when a write fails, no earlier day can ever be sent.
+        if (answer.Share)
+        {
+            ForgetDays();
+        }
+
         keyValues.SetValue(AnswerKey, JsonSerializer.Serialize(answer, Json));
-        // There is no delete.
-        keyValues.SetValue(DaysKey, string.Empty);
+        if (!answer.Share)
+        {
+            ForgetDays();
+        }
     }
 
     public IReadOnlyCollection<DateOnly> GetDays() =>
@@ -76,22 +89,30 @@ public sealed class KeyValueUsageSignalStore(IKeyValueService keyValues) : IUsag
     public void AddDay(DateOnly day)
     {
         IReadOnlyCollection<DateOnly> days = GetDays();
-        if (days.Contains(day))
+        if (!days.Contains(day))
         {
-            return;
+            SaveDays(days.Where(d => d >= day.AddDays(-DaysKept)).Append(day));
         }
-
-        IEnumerable<string> kept = days
-            .Where(d => d >= day.AddDays(-DaysKept))
-            .Append(day)
-            .Order()
-            .Select(Format);
-        keyValues.SetValue(DaysKey, string.Join(',', kept));
     }
+
+    public void ForgetDaysBefore(DateOnly day)
+    {
+        IReadOnlyCollection<DateOnly> days = GetDays();
+        if (days.Any(d => d < day))
+        {
+            SaveDays(days.Where(d => d >= day));
+        }
+    }
+
+    // There is no delete.
+    public void ForgetDays() => keyValues.SetValue(DaysKey, string.Empty);
 
     public DateOnly? GetWeekSent() => Parse(keyValues.GetValue(WeekSentKey));
 
     public void SaveWeekSent(DateOnly monday) => keyValues.SetValue(WeekSentKey, Format(monday));
+
+    private void SaveDays(IEnumerable<DateOnly> days) =>
+        keyValues.SetValue(DaysKey, string.Join(',', days.Order().Select(Format)));
 
     private static string Format(DateOnly day) => day.ToString(DateFormat, CultureInfo.InvariantCulture);
 

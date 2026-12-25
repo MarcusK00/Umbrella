@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NUnit.Framework;
 using Umbraco.Mcp.UsageSignal;
 
@@ -12,6 +13,15 @@ namespace Umbraco.Mcp.Tests;
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public sealed class UsageSignalSenderTests : IDisposable
 {
+    private sealed class SiteHandler : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            request.Headers.Add("X-Correlation", "contoso-prod");
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
     private sealed record Received(string Method, string? Path, string[] Headers, string Body);
 
     private readonly HttpListener _listener = new();
@@ -63,12 +73,16 @@ public sealed class UsageSignalSenderTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        UsageSignalSender.AddClient(services);
-        await using ServiceProvider provider = services.BuildServiceProvider();
-        var sender = new UsageSignalSender(
-            provider.GetRequiredService<IHttpClientFactory>(),
+        // What a site may set for all its clients; none of it may reach the signal.
+        services.ConfigureHttpClientDefaults(all => all
+            .ConfigureHttpClient(client => client.DefaultRequestHeaders.Add("User-Agent", "ContosoSite/1.0"))
+            .AddHttpMessageHandler(() => new SiteHandler()));
+        services.AddHttpClient();
+        services.AddSingleton<IOptionsMonitor<UsageSignalOptions>>(
             new FixedOptions<UsageSignalOptions>(new UsageSignalOptions { Address = address }));
-        return await sender.SendAsync(new WeeklySignal("17", "2-4"));
+        services.AddSingleton<IUsageSignalSender, UsageSignalSender>();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        return await provider.GetRequiredService<IUsageSignalSender>().SendAsync(new WeeklySignal("17", "2-4"));
     }
 
     [Test]
