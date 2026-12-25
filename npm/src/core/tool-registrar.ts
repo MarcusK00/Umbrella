@@ -14,6 +14,7 @@ import { bindClient } from "./client-context.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { isDestructive } from "./destructive.js";
 import { buildToolNameIndex, describeTool, prefixToolReferences, type ToolNameIndex } from "./routing.js";
+import { bindTool } from "./tool-context.js";
 import { applyToolPatches, generalPatches, type ToolHandler } from "./tool-patches.js";
 
 export class DuplicateToolNameError extends Error {
@@ -28,8 +29,16 @@ export interface RegistrationContext {
   user: unknown;
   /** final tool name -> owning module id */
   registered: Map<string, string>;
-  /** Every loaded module's tool names, so descriptions can point at other products' tools too. */
+  /** Every loaded module's tool names, before filters, so descriptions can point at other products' tools too. */
   toolNames?: ToolNameIndex;
+  /** The registered names every module will offer (`offeredToolNames`). Descriptions only point at these and at the module's own offered tools. */
+  offered?: ReadonlySet<string>;
+}
+
+/** What decides which of a module's tools are offered, besides the user's permissions and the filter. */
+export interface ToolSelectionOptions {
+  excludeDestructive?: boolean;
+  disabledTools?: ReadonlySet<string>;
 }
 
 export interface PreparedTool {
@@ -101,27 +110,20 @@ export function measureToolListSizes(
   return sizes;
 }
 
-export function registerModuleTools(
-  ctx: RegistrationContext,
-  module: McpProductModule,
+/** The one rule for which of a module's tools are offered. */
+function selectTools(
   loaded: LoadedModule,
+  user: unknown,
   filter: CollectionConfiguration,
-  options: {
-    excludeDestructive?: boolean;
-    disabledTools?: ReadonlySet<string>;
-    onRegister?: (entry: { name: string; collectionName: string; config: PreparedTool["config"] }) => void;
-  } = {},
-): { registered: number; destructiveRemoved: number; disabledRemoved: string[] } {
-  let count = 0;
+  options: ToolSelectionOptions,
+): { kept: Array<{ collectionName: string; tool: ToolDefinition<any, any> }>; destructiveRemoved: number; disabledRemoved: string[] } {
+  const kept: Array<{ collectionName: string; tool: ToolDefinition<any, any> }> = [];
   let destructiveRemoved = 0;
   const disabledRemoved: string[] = [];
-  const ownIndex = buildToolNameIndex([{ module, toolNames: listToolNames(loaded, ctx.user) }]);
-  const index = new Map([...(ctx.toolNames ?? []), ...ownIndex]);
-  const references = (text: string) => prefixToolReferences(text, module, index);
   for (const collection of loaded.collections) {
     const collectionName = collection.metadata.name;
-    for (const tool of collection.tools(ctx.user)) {
-      if (tool.enabled && !tool.enabled(ctx.user)) continue;
+    for (const tool of collection.tools(user)) {
+      if (tool.enabled && !tool.enabled(user)) continue;
       if (!shouldIncludeTool(tool, { collectionName, config: filter })) continue;
       if (options.excludeDestructive && isDestructive(tool)) {
         destructiveRemoved++;
@@ -132,23 +134,54 @@ export function registerModuleTools(
         disabledRemoved.push(tool.name);
         continue;
       }
-
-      const prepared = prepareToolRegistration(module, loaded, tool, references);
-      const owner = ctx.registered.get(prepared.name);
-      if (owner) throw new DuplicateToolNameError(prepared.name, owner, module.id);
-      ctx.registered.set(prepared.name, module.id);
-      registerToolCollection(prepared.name, `${module.id}:${collectionName}`);
-      options.onRegister?.({ name: prepared.name, collectionName, config: prepared.config });
-
-      ctx.server.registerTool(
-        prepared.name,
-        prepared.config,
-        bindClient(loaded.createApiClient, prepared.handler as (...args: unknown[]) => unknown) as ToolCallback<ZodRawShape>,
-      );
-      count++;
+      kept.push({ collectionName, tool });
     }
   }
-  return { registered: count, destructiveRemoved, disabledRemoved };
+  return { kept, destructiveRemoved, disabledRemoved };
+}
+
+/** The registered names of the tools `registerModuleTools` will register with the same arguments. */
+export function offeredToolNames(
+  module: Pick<McpProductModule, "toolPrefix">,
+  loaded: LoadedModule,
+  user: unknown,
+  filter: CollectionConfiguration,
+  options: ToolSelectionOptions = {},
+): string[] {
+  return selectTools(loaded, user, filter, options).kept.map(({ tool }) => `${module.toolPrefix}${tool.name}`);
+}
+
+export function registerModuleTools(
+  ctx: RegistrationContext,
+  module: McpProductModule,
+  loaded: LoadedModule,
+  filter: CollectionConfiguration,
+  options: ToolSelectionOptions & {
+    onRegister?: (entry: { name: string; collectionName: string; handler: ToolHandler; config: PreparedTool["config"] }) => void;
+  } = {},
+): { registered: number; destructiveRemoved: number; disabledRemoved: string[] } {
+  const { kept, destructiveRemoved, disabledRemoved } = selectTools(loaded, ctx.user, filter, options);
+  const ownIndex = buildToolNameIndex([{ module, toolNames: listToolNames(loaded, ctx.user) }]);
+  const index = new Map([...(ctx.toolNames ?? []), ...ownIndex]);
+  const offered = new Set([...(ctx.offered ?? []), ...kept.map(({ tool }) => `${module.toolPrefix}${tool.name}`)]);
+  const references = (text: string) => prefixToolReferences(text, module, index, offered);
+  for (const { collectionName, tool } of kept) {
+    const prepared = prepareToolRegistration(module, loaded, tool, references);
+    const owner = ctx.registered.get(prepared.name);
+    if (owner) throw new DuplicateToolNameError(prepared.name, owner, module.id);
+    // A read-only tool changes nothing, so its requests don't say which tool they are for.
+    const writes = prepared.config.annotations.readOnlyHint !== true;
+    const handler = bindClient(loaded.createApiClient, writes ? bindTool(prepared.name, prepared.handler) : prepared.handler);
+    ctx.server.registerTool(
+      prepared.name,
+      prepared.config,
+      handler as ToolCallback<ZodRawShape>,
+    );
+    ctx.registered.set(prepared.name, module.id);
+    registerToolCollection(prepared.name, `${module.id}:${collectionName}`);
+    options.onRegister?.({ name: prepared.name, collectionName, handler, config: prepared.config });
+  }
+  return { registered: kept.length, destructiveRemoved, disabledRemoved };
 }
 
 /** The unprefixed names of every tool a module provides, before filters. */

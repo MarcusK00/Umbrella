@@ -20,14 +20,14 @@ The package (`@umbraco-<product>/mcp`) must export its API client factory as `cr
 export { getUmbracoEngageManagementAPI as createApiClient } from "./umbraco-api/api/generated/umbracoEngageManagementApi.js";
 ```
 
-It must also depend on the same `@umbraco-cms/mcp-server-sdk` version as `npm/package.json` (today `1.2.0`). Otherwise users end up with a second toolkit copy and the server skips the product.
+It must also depend on the same `@umbraco-cms/mcp-server-sdk` version as `npm/package.json` (today `1.3.0`). Otherwise users end up with a second toolkit copy and the server skips the product.
 
 Then add it to `npm/package.json`:
 
 - **A published release has both:** add it to `dependencies` with an exact registry version, as CMS, Forms, Automate and Engage are. The product ships in the next `umbrella-mcp` release.
-- **Not published yet:** pack it locally with `npm pack --pack-destination <this repo>/npm/vendor`, add it to `devDependencies` as `file:vendor/<tarball>.tgz`, and add `external: ["<package>"]` to the config in `npm/tsup.config.ts` (devDependencies are bundled otherwise). It then loads in local builds, while the published `umbrella-mcp` reports in `get-mcp-health` that the product's tools are not available. CI cannot install the tarball: in `.github/workflows/ci.yml`, delete the devDependency before installing (with `npm install` instead of `npm ci`) and list the package in `CI_ABSENT_PACKAGES` so the contract test skips it. Move it to `dependencies` once the release is published, and undo all of that.
+- **Not published yet:** pack it locally with `npm pack --pack-destination <this repo>/npm/vendor`, add it to `devDependencies` as `file:vendor/<tarball>.tgz`, and add `external: ["<package>"]` to the config in `npm/tsup.config.ts` (devDependencies are bundled otherwise). It then loads in local builds, while the published `umbrella-mcp` reports in `umbrella-health-check` that the product's tools are not available. CI cannot install the tarball: in `.github/workflows/ci.yml`, delete the devDependency before installing (with `npm install` instead of `npm ci`) and list the package in `CI_ABSENT_PACKAGES` so the contract test skips it. Move it to `dependencies` once the release is published, and undo all of that.
 
-After `npm install`, `npm ls @umbraco-cms/mcp-server-sdk` must show a single `1.2.0`, deduped.
+After `npm install`, `npm ls @umbraco-cms/mcp-server-sdk` must show a single `1.3.0`, deduped.
 
 ## 2. npm module (`npm/src/modules/<id>.ts`)
 
@@ -98,7 +98,7 @@ The add-on must not take a package dependency on the product: detection is by na
 ## 4. Demo site and end-to-end checks
 
 - Add the product's NuGet package to `demo-site/Directory.Packages.props` (`PackageVersion`) and `demo-site/DemoSite.csproj` (`PackageReference`), plus any configuration it needs in `demo-site/appsettings.Development.json`.
-- Add the product to `scripts/e2e.sh`: its id to the capabilities loop and the `get-mcp-health` loaded check, and its prefix to the tool list loop.
+- Add the product to `scripts/e2e.sh`: its id to the capabilities loop and the `umbrella-health-check` loaded check, and its prefix to the tool list loop.
 - Add its prefix to `scripts/pack-check.sh` once it ships from the registry. While it is a local tarball, assert there that its tools are absent instead.
 
 ## 5. Verify
@@ -106,7 +106,7 @@ The add-on must not take a package dependency on the product: detection is by na
 ```bash
 cd npm && npm run compile && npm test   # the contract test covers the new module automatically
 dotnet test Umbraco.Mcp.slnx
-scripts/e2e.sh                          # with the demo site running; get-mcp-health shows the product loaded
+scripts/e2e.sh                          # with the demo site running; umbrella-health-check shows the product loaded
 scripts/pack-check.sh                   # registry dependencies only
 ```
 

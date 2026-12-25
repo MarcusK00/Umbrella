@@ -1,6 +1,6 @@
 {
   "name": "umbrella-mcp",
-  "version": "17.1.7",
+  "version": "17.2.0",
   "description": "One MCP server for your Umbraco site: loads the tools for the Umbraco products the site has installed.",
   "keywords": [
     "umbraco",
@@ -32,18 +32,19 @@
   "scripts": {
     "build": "tsup --config tsup.config.ts",
     "compile": "tsc --noEmit",
+    "check-browser": "esbuild \"../src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella/**/*.js\" --bundle --format=esm \"--external:@umbraco-cms/*\" --outdir=node_modules/.cache/check-browser --log-level=warning",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
     "list-tools": "node --env-file=.env dist/index.js --list-tools",
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@umbraco-automate/mcp": "17.6.4",
-    "@umbraco-cms/mcp-dev": "17.8.2",
-    "@umbraco-cms/mcp-server-sdk": "1.2.0",
-    "@umbraco-engage/mcp": "17.6.1",
-    "@umbraco-forms/mcp": "17.7.4",
-    "zod": "^4.4.3"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@umbraco-automate/mcp": "17.6.5",
+    "@umbraco-cms/mcp-dev": "17.8.3",
+    "@umbraco-cms/mcp-server-sdk": "1.3.0",
+    "@umbraco-engage/mcp": "17.6.2",
+    "@umbraco-forms/mcp": "17.8.0",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "@umbraco-cms/mcp-server-sdk": "$@umbraco-cms/mcp-server-sdk"

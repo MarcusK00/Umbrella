@@ -26,7 +26,7 @@ TOOLS=$(node dist/index.js --list-tools)
 for prefix in "cms--" "forms--" "automate--" "engage--"; do
   grep -q "^$prefix" <<<"$TOOLS" || fail "no $prefix tools"
 done
-grep -qx "get-mcp-health" <<<"$TOOLS" || fail "get-mcp-health missing"
+grep -qx "umbrella-health-check" <<<"$TOOLS" || fail "umbrella-health-check missing"
 echo "   $(echo "$TOOLS" | wc -l | tr -d ' ') tools"
 LIST=$(inspect --method tools/list) || fail "tools/list through the Inspector failed"
 grep -q '\[Umbraco Forms\]' <<<"$LIST" || fail "tool descriptions are not product-prefixed"
@@ -40,7 +40,8 @@ node -e "
   const forms = s.catalogue.modules.forms;
   if (!forms || !forms.collections.some((c) => c.name === 'prevalue-source')) { console.error('forms not reported'); process.exit(1); }" <<<"$SETTINGS" \
   || fail "catalogue does not list forms/prevalue-source (excerpt: ${SETTINGS:0:300})"
-ORIGINAL=$(node -e "const s = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(JSON.stringify({ disabledCollections: s.disabledCollections, readOnlyModules: s.readOnlyModules, noDestructiveModules: s.noDestructiveModules || [], offModules: s.offModules || [] }));" <<<"$SETTINGS")
+# Every setting that PUT takes: it reads a missing one as empty, so one left out here would be lost on the site.
+ORIGINAL=$(node -e "const s = JSON.parse(require('fs').readFileSync(0, 'utf8')); console.log(JSON.stringify({ disabledCollections: s.disabledCollections, readOnlyModules: s.readOnlyModules, noDestructiveModules: s.noDestructiveModules || [], offModules: s.offModules || [], disabledTools: s.disabledTools || {} }));" <<<"$SETTINGS")
 put_settings() {
   curl -sfk -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$1" "$API/tool-settings" >/dev/null
 }
@@ -114,17 +115,17 @@ SECRET="$UMBRACO_CLIENT_SECRET" CLIENT_ID="$UMBRACO_CLIENT_ID" node -e "
   const secret = process.env.SECRET;
   if (secret && s.clients.some((c) => c.content.includes(secret))) { console.error('a client snippet contains the client secret'); process.exit(1); }" <<<"$SETUP" \
   || fail "client-setup check failed (excerpt: ${SETUP:0:300})"
-echo "   overview has the add-on version; client-setup has 6 client snippets for this API user, without the secret"
+echo "   overview has the add-on version; client-setup has 9 client snippets for this API user, without the secret"
 
 echo "4. Smoke calls"
 call() {
   inspect --method tools/call --tool-name "$1" || fail "$1 call failed"
 }
-for tool in get-mcp-health forms--list-forms automate--list-automations; do
+for tool in umbrella-health-check forms--list-forms automate--list-automations; do
   OUT=$(call "$tool")
   if grep -Eq '"isError": *true' <<<"$OUT"; then fail "$tool returned isError (excerpt: ${OUT:0:300})"; fi
   case "$tool" in
-    get-mcp-health)
+    umbrella-health-check)
       # The report is returned as structuredContent; check forms, automate and engage are loaded.
       node -e "
         const r = JSON.parse(require('fs').readFileSync(0, 'utf8')).result.structuredContent;

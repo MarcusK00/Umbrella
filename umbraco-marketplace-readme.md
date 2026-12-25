@@ -1,70 +1,60 @@
 [![NuGet downloads](https://img.shields.io/nuget/dt/umbraco.community.umbrella)](https://www.nuget.org/packages/Umbraco.Community.Umbrella)
 
-**Let your AI tool work with your Umbraco site: content, forms, automations and personalisation, through one MCP server.**
+**Let your AI tool work with your whole Umbraco site: content, forms, automations and personalisation, through one MCP server.**
 
-Tired of having to configure multiple config files to be able to use Umbraco's official MCP packages? Install Umbrella in your site, then connect Claude Code, Codex, Antigravity, VS Code, Cursor or Claude Desktop with one single config. The AI gets tools for exactly the Umbraco products your site has: Umbraco CMS always, plus Umbraco Forms, Automate and Engage when they are installed. No product installed, no tools for it, so the AI isn't buried in tools it can't use.
+Tired of setting up a separate config for each of Umbraco's MCP servers? Install Umbrella in your site and connect Claude Code, Codex, Antigravity, VS Code, Cursor or Claude Desktop with one single config. The AI gets tools for exactly the products your site has: Umbraco CMS always, and Umbraco Forms, Automate and Engage when they are installed. No product, no tools for it, so the AI isn't buried in tools it can't use.
 
-![Umbrella, an Umbraco community add-on: one AI connection for your whole Umbraco site. Umbraco 17 · CMS, Forms, Automate and Engage](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-cover.png)
+![One server for the whole site: CMS, Forms, Automate and Engage under one umbrella. One package in your site, one config for your AI tool](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/cover-one-server.png)
 
-> "Create a contact form with name, email and message fields."
-> "Add a news article under the News page and save it as a draft."
-> "Which personas do we have in Engage?"
-> "Create an automation that sends an email to me each time the contact form has been submitted"
+> - "Create a sign-up form for the next meetup and put it on the homepage."
+> - "Post in Slack every time someone signs up."
+> - "Would another headline get more sign-ups? Test it."
+> - "Add a news article under News and save it as a draft."
 
-## What you get
+## One request, all your products
 
-- **One server for every product.** Every tool is prefixed with its product (`forms--list-forms`), so the AI picks the right one.
-- **Set up a person in one panel.** **New connection** on Settings → Umbrella → Overview creates their API user, its client secret and its access per product, then shows a ready-made setup for for your preffered AI client, filled in with your site's address and the new client id. The setup holds no secret, so you can send it to an editor who has no access to the code.
-- **Look after each user.** Every API user's row on the Overview has a menu with its details, a new secret (for a lost or leaked one), disable and enable, and forget.
-- **Plugins for Claude Code, Codex and Antigravity.** The Overview gives you install commands so you don't edit config files by hand and secrets stay out of source control.
-- **Access per MCP user.** Each person or agent connects as its own API user. In **Settings → Umbrella → Tool Permissions** each one gets its own access per product: **Off**, **Read-only**, **No deletes** or **Full**, and single groups of tools can be switched off.
-- **Easy to check.** Backoffice health checks show which products were found and which API user the AI signed in as. In the AI tool, `get-mcp-health` explains what loaded and why.
+![Animation: one request, "Set up the January meetup: a form, a page, a Slack message and a goal". The AI tool makes the form in Umbraco Forms, the page in the CMS, the automation in Automate and the goal in Engage](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/one-request.gif)
+
+Each tool name starts with its product, so the AI picks the right one. You just say what you want.
+
+## Connect a person or an AI agent
+
+![Animation: New connection. Details with a name and a suggested client id, Access per product and user groups, Review, then the client secret, which is shown once. The new API user is then listed as waiting for its first connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/new-connection.gif)
+
+**New connection** in the backoffice creates an API user for a person or an AI agent, with its own access and client secret. It then shows a ready-made config for their AI tool, or the commands that install the plugin for Claude Code, Codex or Antigravity. The config holds no secret, so you can send it to an editor who has no access to the code.
+
+## You decide what the AI may do
+
+![Three API users with their own access: a developer with full access to every product, an editor without deletes and without Automate, and a content agent that only reads the CMS and Forms](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/api-users.png)
+
+Choose **Off**, **Read-only**, **No deletes** or **Full** for each product, for everybody or for one API user. You can also switch off groups of tools, or single tools:
+
+![Animation: the defaults for Umbraco Forms. An access level is chosen, a group of tools and a single tool are switched off, and the number of tools goes down. One API user then gets its own setting, No deletes, which takes out the delete tools](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/permissions.gif)
+
+## See what AI changed
+
+![Animation: the Sessions tab with example data. Changes by kind and by day, one row per session with its API user and AI tool, and an open session with each change](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/sessions.gif)
+
+**Sessions** is a log of what each AI session changed in the CMS, Forms, Automate and Engage. Search it, filter it, and compare a page with how it was before. If you need to, you can also undo changes to content and media, and on Umbraco 18 and later to elements. Sessions are kept in your site's own database for about 14 days.
+
+## Point at the page (experimental)
+
+![Animation: in Edit, someone clicks a button on the page and asks for another text, then marks an area and asks for a countdown. The AI tool makes both changes, and they show on the page](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/umbrella-ai.gif)
+
+**Umbrella AI** is a chat on your own site. Click a place, say what you want, and your AI tool makes the change while you watch. Content is saved as a draft. Umbrella AI is for signed-in backoffice users, is on by default outside production, is never available in production, and can be switched off.
 
 ## How it works
 
-![Animation: an AI tool starts umbrella-mcp, which asks the Umbraco site which products are installed, loads CMS, Forms and Automate but not Engage, which isn't installed, and hands their prefixed tools back to the AI tool](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-animation.svg)
+![Animation: the AI tool starts umbrella-mcp with npx. It signs in to the site and asks what is installed, and the site answers CMS, Forms and Automate, but not Engage. Only those tools are loaded, with a product prefix](https://raw.githubusercontent.com/MarcusK00/Umbrella/v19/dev/docs/images/how-it-works.gif)
 
-Umbrella has two parts, released together with the same version number:
-
-| Part | Where it runs | Job |
+| Part | Where it runs | What it does |
 |---|---|---|
-| [`Umbraco.Community.Umbrella`](https://www.nuget.org/packages/Umbraco.Community.Umbrella) | In your site | Detects the installed products and adds the dashboard and health checks |
-| [`umbrella-mcp`](https://www.npmjs.com/package/umbrella-mcp) | On the machine running your AI tool | The MCP server. Your AI tool starts it with `npx`, so there is nothing to install |
-
-The server signs in as an Umbraco API user, asks the site which products it has, and loads the tools for exactly those. The package doesn't depend on any product package: it detects them by name.
-
-## Multiple API users, each with its own access
-
-![Animation: a dev agent, a content agent and an ops agent connect to the same site through umbrella-mcp, each as its own API user. The dev agent has full access; the content agent can list forms but gets no delete tool for pages; the ops agent runs an automation and asks get-mcp-health what it can use. A table then shows each agent's access per product.](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/umbrella-agents.svg)
-
-Each person, or each AI agent (up to you how you want to use it), connects as its own API user and gets its own access per product. A content agent can list forms but never gets a tool to delete pages; an ops agent can run automations while Forms stays off for it. `get-mcp-health` tells each agent what it can use.
-
-### Overview Tab
-![Overview tab: connection status, default permissions per product with a coloured strip showing how many of its tools are on, and one row per API user with its access per product, Client setup and New connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/1%20Overview.png)
-
-![An API user's Actions menu on the Overview: Edit permissions, Info, New secret, Disable API user and Forget connection](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/2%20User%20Actions.png)
-
-From here you can see the supported Umbraco products (that has an mcp connection) that is installed, API users connected, and the default permissions. Here it's also possible to create new API users.
-
-### Tool Permissions Tab
-![Site-wide default tool permissions: set Off, Read-only, No deletes or Full per product, see how many tools are on, and toggle tool groups or individual tools](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/3%20Defaults.png)
-
-Here you can configure the default tool permissions, but you can also go into an individual user and configure their tool permissions.
-
-### Individual API Users
-![One API user's tool permissions: products following the defaults stay compact with a Customise button, and Custom marks the products with their own settings](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/4%20User%20Perm.png)
-
-Here it is possible to click customise and it will open a box for changing the permissions
-
-![Custom permissions for one API user: its own access level per product and how many of the product's tools it gets](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/5%20Custom%20Perm.png)
-
-If you really want to dig down into the tool permissions, it's also possible to change individual tool groups / tools
-
-![Advanced permissions for one API user: switch tool groups and single tools on or off, with Destructive and Read-only badges and the tools the access level filters out](https://raw.githubusercontent.com/MarcusK00/Umbrella/v18/main/docs/images/6%20Advanced%20perm.png)
+| [`Umbraco.Community.Umbrella`](https://www.nuget.org/packages/Umbraco.Community.Umbrella) | In your site | Finds the installed products, and adds the Umbrella dashboard and the health checks |
+| [`umbrella-mcp`](https://www.npmjs.com/package/umbrella-mcp) | On the machine that runs the AI tool | The MCP server. The AI tool starts it with `npx`, so there is nothing to install |
 
 ## Get started
 
-1. **Install the package** and restart the site. Umbrella's major version follows Umbraco's, so pick the command for your Umbraco version:
+1. **Install the package** and restart the site. Umbrella has the same major version as Umbraco:
 
    ```bash
    # Umbraco 19
@@ -77,38 +67,25 @@ If you really want to dig down into the tool permissions, it's also possible to 
    dotnet add package Umbraco.Community.Umbrella --version "17.*"
    ```
 
-   Without `--version`, NuGet installs the newest version, which needs the newest Umbraco (19), so on Umbraco 18 and 17 the `--version` is needed.
-2. **Create the connection.** In **Settings → Umbrella → Overview**, click **New connection**: name the person or agent, pick what it may use per product and its user groups, and create it. Copy the client secret it shows once (Umbraco only keeps a hash), then the config for their AI tool, and follow the steps it shows. Using Claude Code, Codex or Antigravity? Pick the plugin there: see *Plugins* below.
-3. **Say hello.** Ask the AI to *"call get-mcp-health"*. It lists each product and how many tools it loaded.
+2. **Create a connection.** In the backoffice, open Settings → **Umbrella** → **Overview** and click **New connection**. Copy the client secret and the config it shows into your AI tool.
+3. **Say hello.** Ask the AI to *"call umbrella-health-check"*. It lists each product and how many tools it loaded.
 
-No access to the Users section? Then New connection isn't shown: ask someone who has it, or have them create the API user in Users → Create → API user, then click **Client setup** on the Overview to copy its config. Older Umbrella versions have no New connection and work that way too.
-
-The setup guide has each step in detail, including the secret, plugins and troubleshooting: [for Umbraco 19](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md), [for Umbraco 18](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md) and [for Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md).
-
-## Plugins (Claude Code, Codex, Antigravity)
-
-Umbrella is also packaged as a plugin for Claude Code, Codex and Antigravity, so you don't edit a config file by hand and the secret never lands in one. You need the site with the package installed and an API user with its client secret (steps 1 and 2 above).
-
-- **Claude Code:** run `claude plugin marketplace add MarcusK00/Umbrella#v19/main` (`#v18/main` for Umbraco 18, `#v17/main` for Umbraco 17) and `claude plugin install umbrella@umbrella --config base_url=https://your-site --config client_id=umbraco-back-office-mcp`, then `/plugin configure umbrella@umbrella` for the secret.
-- **Codex:** run `codex plugin marketplace add MarcusK00/Umbrella#v19/main` (`#v18/main` for Umbraco 18, `#v17/main` for Umbraco 17) and `codex plugin add umbrella@umbrella`, and export `UMBRACO_BASE_URL`, `UMBRACO_CLIENT_ID` and `UMBRACO_CLIENT_SECRET`.
-- **Antigravity:** run `agy plugin install https://github.com/MarcusK00/Umbrella/tree/v19/main/plugins/umbrella` (`v18/main` for Umbraco 18, `v17/main` for Umbraco 17), then enable **umbrella** in **Customizations → Installed** (or `/plugin`) and enter `UMBRACO_BASE_URL`, `UMBRACO_CLIENT_ID`, `UMBRACO_CLIENT_SECRET` and `NODE_TLS_REJECT_UNAUTHORIZED`.
-
-More on values, updates and limits in the full documentation: [Umbraco 19](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md#claude-code-plugin), [Umbraco 18](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md#claude-code-plugin) or [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md#claude-code-plugin).
+Step by step, with plugins, permissions and troubleshooting: the documentation for [Umbraco 19](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md), [Umbraco 18](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md) and [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md).
 
 ## Requirements
 
 | | |
 |---|---|
-| Umbraco | 17 (Umbrella 17.x), 18 (Umbrella 18.x) or 19 (Umbrella 19.x) |
-| Products | Umbraco CMS. Forms, Automate and Engage are optional: Umbrella adds their tools when they are installed |
-| AI tool machine | Node.js 22.23.4+, 24.22.1+ or 26.12.1+ |
+| Umbraco | 17, 18 or 19, with the Umbrella version of the same major |
+| Products | Umbraco CMS. Forms, Automate and Engage are optional |
+| Machine that runs the AI tool | Node.js 22.23.4 or later (24.22.1 or later on Node 24, 26.12.1 or later on Node 26) |
+
+The pictures are from Umbraco 19, and the names and numbers in them are example data.
 
 ## More
 
-- Full documentation, [Umbraco 19](https://github.com/MarcusK00/Umbrella/blob/v19/main/README.md), [Umbraco 18](https://github.com/MarcusK00/Umbrella/blob/v18/main/README.md) or [Umbraco 17](https://github.com/MarcusK00/Umbrella/blob/v17/main/README.md): configuration, tool groups, troubleshooting and known limitations
 - [Issues on GitHub](https://github.com/MarcusK00/Umbrella/issues): bugs, ideas and questions
-- [Security policy](https://github.com/MarcusK00/Umbrella/blob/v17/main/SECURITY.md): report vulnerabilities privately
+- [Security policy](https://github.com/MarcusK00/Umbrella/blob/v19/main/SECURITY.md): report vulnerabilities privately
+- [Add a product](https://github.com/MarcusK00/Umbrella/blob/v19/main/docs/adding-a-product.md): Umbrella is open source, and can be extended with another product's MCP tools
 
 Umbrella is a community project, not an official Umbraco HQ package. MIT licensed.
-
-It is possible to extend Umbrella to have it support your own MCP servers aswell, so you can have everything together.

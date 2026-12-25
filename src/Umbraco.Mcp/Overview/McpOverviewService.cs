@@ -294,7 +294,7 @@ public sealed class McpOverviewService(
                 else if (NotLoadedBy(p, users ?? [], sectionByProduct, userCatalogues, userCapabilities) is { Count: > 0 } missed)
                 {
                     productFindings.Add(new(McpFinding.Warning, McpFindingArea.Products,
-                        $"{name}: installed, but not loaded when {JoinNames(missed)} last started umbrella-mcp. Its get-mcp-health tool says why."));
+                        $"{name}: installed, but not loaded when {JoinNames(missed)} last started umbrella-mcp. Its umbrella-health-check tool says why."));
                 }
 
                 if (p.Issues.Count == 0 && p.Enabled
