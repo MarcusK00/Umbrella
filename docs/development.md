@@ -170,6 +170,16 @@ Both scripts need the demo site running, `npm/.env`, and the API user.
 - **`scripts/e2e.sh`** runs the local build (`npm run build` first) against the site: capabilities report Forms, Automate and Engage; every prefix has tools; descriptions are product-prefixed; switching off a tool group and setting Forms to read-only or to no destructive tools (checking `forms--delete-form` is gone) change the tool list; with no saved list every tool group is on, including ones such as `forms--get-server-info`; the Overview reports the add-on version, and `client-setup` returns the nine client configs for the API user's client id without the secret; and `umbrella-health-check`, `forms--list-forms` and `automate--list-automations` answer. It changes the site's default tool settings while it runs, and clears the API user's own settings for the run, and restores both afterwards, even when it fails.
 - **`scripts/pack-check.sh`** packs `umbrella-mcp` and installs it with `npx` in an empty folder, the way users get it. There npm ignores the package's `overrides`, so this is the check that every product still shares one toolkit copy: it fails when `cms--`, `forms--`, `automate--` or `engage--` tools are missing. It also checks that no vendor tarball is packed.
 
+## Try the weekly usage signal
+
+The demo site has it switched off. To try it, listen on a port of your own and point the site there, in the gitignored `demo-site/appsettings.Local.json`:
+
+```json
+{ "Umbraco": { "Mcp": { "UsageSignal": { "Enabled": true, "Address": "http://127.0.0.1:5005" } } } }
+```
+
+`Umbraco:Mcp:UsageSignal:Address` takes HTTPS, or HTTP on this computer. The job sends last week only, so put two dates of last week (`yyyy-MM-dd`, comma-separated) in the `umbracoKeyValue` row `Umbraco.Mcp.UsageDays`, and make `lastRun` of `UmbrellaUsageSignal` in `umbracoDistributedJob` two days older.
+
 ## Before you commit
 
 - **Stage files by name**, not with `git add -A`.
