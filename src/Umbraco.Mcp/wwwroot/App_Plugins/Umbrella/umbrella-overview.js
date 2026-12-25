@@ -266,10 +266,12 @@ export class UmbrellaOverviewElement extends UmbLitElement {
         </div>
         <div class="status-actions">
           ${this._chatAllowed
-            ? html`<uui-tag look="secondary">Experimental</uui-tag>
+            ? html`<div class="open-chat">
                 <uui-button look="secondary" compact label="Open ${UMBRELLA_AI.name}" @click=${this.#openChat}>
                   <umb-icon name="icon-chat"></umb-icon> Open ${UMBRELLA_AI.name}
-                </uui-button>`
+                </uui-button>
+                <uui-tag look="secondary">Experimental</uui-tag>
+              </div>`
             : nothing}
           ${notes.length > 0
             ? html`<uui-button
@@ -481,6 +483,20 @@ export class UmbrellaOverviewElement extends UmbLitElement {
       }
       .small {
         font-size: var(--uui-type-small-size);
+      }
+      /* The tag is about this button only, so it sits under it; the other buttons stay level with the button. */
+      .status-actions {
+        align-items: flex-start;
+      }
+      .open-chat {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+      }
+      .open-chat uui-tag {
+        --uui-tag-font-size: 10px;
+        --uui-tag-padding: 1px 6px;
       }
       .findings {
         display: grid;
