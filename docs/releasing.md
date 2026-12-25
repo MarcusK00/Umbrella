@@ -14,7 +14,7 @@ This branch is the Umbraco 17 line (Umbrella 17.x); the 18 and 19 lines are rele
    cd npm && npm run compile && npm test
    bash scripts/check-guards.sh
    ```
-4. **Install check.** CI can't run these, so run them with the demo site running before you merge:
+4. **Install check.** CI runs these in the `e2e` job, on an empty database. Also run them against your own demo site when its database comes from an earlier version, as CI always starts with an empty one:
    ```bash
    scripts/e2e.sh
    scripts/pack-check.sh
@@ -29,7 +29,7 @@ This branch is the Umbraco 17 line (Umbrella 17.x); the 18 and 19 lines are rele
 | Job | Does |
 |---|---|
 | `version` | Reads the version from `npm/package.json` and the csproj (fails if they differ) and checks whether npm and NuGet have it. When both have it, every other job is skipped. |
-| `ci` | Runs `ci.yml` (`dotnet`, `npm`, `guards`, `workflows`) on the merged commit. Nothing publishes if it fails. |
+| `ci` | Runs `ci.yml` (`dotnet`, `npm`, `e2e`, `guards`, `workflows`) on the merged commit. Nothing publishes if it fails. |
 | `npm` | `npm publish --tag <label>` from `npm/`, where the label is the pre-release label (`17.0.0-alpha.8` → `alpha`) or `lts-17` for a stable version: `latest` belongs to the newest line, Umbraco 19, released from `v19/main`. The add-on pins the exact version, so users never depend on the dist-tag. |
 | `nuget` | `dotnet pack` and `dotnet nuget push`, only after npm succeeded or already had the version, so the version the add-on points to exists. |
 | `github-release` | Tags the commit `v<version>` and creates a GitHub release with notes generated from the previous 17.x release (marked pre-release for a pre-release version). It is never marked "Latest": that belongs to the newest line, Umbraco 19. |

@@ -44,6 +44,7 @@ npm test               # Jest 30 + ts-jest, ESM, runInBand
 npm test -- tool-registrar                    # one test file (path pattern)
 npm test -- routing -t "prefixes the product" # one test by name
 npm run build          # tsup -> dist/index.js
+npm run check-browser  # bundles the dashboard and page chat JS, to catch syntax errors and missing exports
 npm run list-tools     # node --env-file=.env dist/index.js --list-tools
 ```
 
@@ -57,6 +58,7 @@ node scripts/create-api-user.mjs        # creates client "umbraco-back-office-mc
 scripts/e2e.sh                          # needs the site running, npm/.env and a built npm/dist
 scripts/pack-check.sh                   # packs umbrella-mcp, installs it with npx in an empty folder, checks it against the site
 bash scripts/check-guards.sh            # repo guards CI runs on every PR; see docs/merging.md
+# CI's e2e job runs e2e.sh and pack-check.sh too, against a demo site on an empty database
 ```
 
 - **Demo admin:** `admin@test.com` / `SecurePass1234` (unattended install, set in `demo-site/appsettings.Development.json`).

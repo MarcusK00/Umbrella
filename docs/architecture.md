@@ -346,7 +346,7 @@ These must match on both sides:
 | npm package name and bin | `McpClientConfig.NpmPackage` | `name`, `bin` |
 | Version | csproj `<Version>` | `version` |
 
-`NpmPackageContractTests` reads `npm/package.json` and checks the name, bin and version. Each side's unit tests cover its own half of the payloads; only `scripts/e2e.sh` checks the ids and payloads across both, against a running site.
+`NpmPackageContractTests` reads `npm/package.json` and checks the name, bin and version. Each side's unit tests cover its own half of the payloads; only `scripts/e2e.sh` checks the ids and payloads across both, against a running site. CI runs it in the `e2e` job.
 
 ## Tests
 
