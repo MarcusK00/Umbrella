@@ -58,6 +58,91 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      # The dashboard and the page chat are plain JS that nothing else builds. A syntax error, or an import a module
+      # doesn't export, would only show up as a blank Umbrella tab in the browser.
+      - name: Browser modules
+        run: npm run check-browser
+
+  # Boots the demo site on an empty database and runs the two scripts that need it. Nothing else in CI starts Umbraco,
+  # runs the add-on's migrations or connects umbrella-mcp to the add-on. release.yml waits for this too.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      sql: # Engage doesn't run on SQLite
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Throwaway-Ci-Only-1 # this job's own empty database, not a secret
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Throwaway-Ci-Only-1 -C -b -Q 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      UMBRACO_BASE_URL: https://localhost:44399
+      NODE_TLS_REJECT_UNAUTHORIZED: 0 # the ASP.NET Core development certificate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the server
+        working-directory: npm
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Build the demo site
+        run: |
+          dotnet dev-certs https
+          dotnet build demo-site
+      - name: Start the demo site
+        env:
+          ConnectionStrings__umbracoDbDSN: Server=localhost,1433;Database=UmbrellaCi;User Id=sa;Password=Throwaway-Ci-Only-1;TrustServerCertificate=True
+          ConnectionStrings__umbracoDbDSN_ProviderName: Microsoft.Data.SqlClient
+          Umbraco__CMS__Global__InstallMissingDatabase: true
+        run: |
+          nohup dotnet run --project demo-site --no-build --launch-profile Umbraco.Web.UI > "$RUNNER_TEMP/site.log" 2>&1 &
+          # The site also answers while it installs, or after a failed boot. Only "Run" means the migrations went through.
+          # Just after that, Umbraco still refuses requests with 503 ("starting up"), so wait until login takes them. The
+          # empty login is refused (4xx) once it is ready.
+          login=000
+          for _ in $(seq 1 90); do
+            status=$(curl -sk --max-time 5 "$UMBRACO_BASE_URL/umbraco/management/api/v1/server/status" || true)
+            if grep -q '"Run"' <<<"$status"; then
+              login=$(curl -sk --max-time 5 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+                -d '{"username":"","password":""}' "$UMBRACO_BASE_URL/umbraco/management/api/v1/security/back-office/login" || true)
+              if [[ "$login" == 4* ]]; then echo "$status"; exit 0; fi
+            fi
+            if grep -q 'BootFailed' <<<"$status"; then break; fi
+            sleep 2
+          done
+          echo "::error::The demo site did not start (last status: $(head -c 300 <<<"${status:-no answer}"), login: $login)"
+          exit 1
+      - name: Create the API user
+        run: |
+          secret=$(openssl rand -hex 24)
+          echo "::add-mask::$secret"
+          UMBRACO_CLIENT_SECRET="$secret" node scripts/create-api-user.mjs
+          {
+            echo "UMBRACO_BASE_URL=$UMBRACO_BASE_URL"
+            echo "UMBRACO_CLIENT_ID=umbraco-back-office-mcp"
+            echo "UMBRACO_CLIENT_SECRET=$secret"
+            echo "NODE_TLS_REJECT_UNAUTHORIZED=0"
+          } > npm/.env
+      - name: End-to-end check
+        run: bash scripts/e2e.sh
+      - name: Install check
+        run: bash scripts/pack-check.sh
+      - name: Site log
+        if: failure()
+        run: tail -n 300 "$RUNNER_TEMP/site.log" || true
 
   guards:
     name: guards

@@ -6,7 +6,7 @@
 // Usage: node scripts/check-dashboard-imports.mjs <repo root> <released git ref>
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 
 const DASHBOARD = "src/Umbraco.Mcp/wwwroot/App_Plugins/Umbrella";
 const [root, ref] = process.argv.slice(2);
@@ -35,10 +35,10 @@ function exportsOf(source) {
   return names;
 }
 
-/** The names each import statement takes from a sibling module: `{ a, b as c }` and a default import. */
+/** The names each import statement takes from another dashboard module, by a relative path: `{ a, b as c }` and a default import. */
 function importsOf(source) {
   const found = [];
-  for (const m of source.matchAll(/import\s+([^"';]*?)\s+from\s*["']\.\/([^"']+)["']/g)) {
+  for (const m of source.matchAll(/import\s+([^"';]*?)\s+from\s*["'](\.\.?\/[^"']+)["']/g)) {
     const clause = m[1];
     const names = [];
     const braces = clause.match(/\{([^}]*)\}/);
@@ -64,8 +64,10 @@ function releasedExports(module) {
   return released.get(module);
 }
 
-for (const file of readdirSync(dir).filter((f) => f.endsWith(".js")).sort()) {
-  for (const { module, names } of importsOf(readFileSync(join(dir, file), "utf8"))) {
+const files = readdirSync(dir, { recursive: true }).map((f) => f.replaceAll("\\", "/")).filter((f) => f.endsWith(".js")).sort();
+for (const file of files) {
+  for (const { module: path, names } of importsOf(readFileSync(join(dir, file), "utf8"))) {
+    const module = posix.join(posix.dirname(file), path);
     const have = releasedExports(module);
     if (!have) continue;
     for (const name of names) {

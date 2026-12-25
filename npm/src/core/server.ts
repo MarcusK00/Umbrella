@@ -1,4 +1,5 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { randomUUID } from "node:crypto";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   CAPTURE_RAW_HTTP_RESPONSE,
   SERVER_INFORMATION_PATH,
@@ -6,8 +7,10 @@ import {
   checkUmbracoVersion,
   configureVersionCheckHook,
   createCollectionConfigLoader,
+  createUmbracoFetchClient,
   getVersionCheckMessage,
   initializeUmbracoFetch,
+  setCustomTransport,
   useDraft202012ToolSchemas,
   type CollectionConfiguration,
   type HttpResponse,
@@ -17,21 +20,27 @@ import { buildCatalogue, reportCatalogue, type CatalogueReportResult } from "./c
 import { installClientContext } from "./client-context.js";
 import { buildEffectiveFilterInput, envNoDestructive, envReadOnly, removedCollectionEnvVars } from "./filter-config.js";
 import { HEALTH_TOOL_NAME, registerHealthTool, type HealthState, type ModuleRuntimeState } from "./health.js";
+import { createPictureStore } from "./ask-pictures.js";
+import { UMBRELLA_AI_INSTRUCTIONS, UMBRELLA_AI_TOOL_NAMES, defaultAskRequest, registerUmbrellaAiTools, siteUmbrellaAi } from "./umbrella-ai.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { parseForcedModules, selectModules } from "./module-selection.js";
+import { RecipeServer } from "./recipe-server.js";
+import { siteReads } from "./recipe-site.js";
+import type { ToolHandler } from "./tool-patches.js";
+import { RECIPE_TOOL_NAME, registerRecipeTool } from "./recipes.js";
 import { buildRoutingInstructions, buildToolNameIndex } from "./routing.js";
 import { checkPackageInstalled, checkPackageMajor, checkSingleSdk } from "./sdk-instance.js";
+import { withSessionHeaders } from "./session-headers.js";
 import { describeStartupError } from "./startup-error.js";
 import {
   DuplicateToolNameError,
   listToolNames,
-  measureToolListSizes,
   offeredToolNames,
   registerModuleTools,
-  type PreparedTool,
   type RegistrationContext,
   type ToolSelectionOptions,
 } from "./tool-registrar.js";
+import { clearOnExit, createUploadFolder } from "./upload-folder.js";
 
 const EXPECTED_UMBRACO_MAJOR = "19";
 
@@ -51,11 +60,20 @@ export async function startServer(options: {
 }): Promise<{ server: McpServer; toolNames: string[] }> {
   const { env, version } = options;
   const baseUrl = requireEnv(env, "UMBRACO_BASE_URL");
-  initializeUmbracoFetch({
+  const auth = {
     baseUrl,
     clientId: requireEnv(env, "UMBRACO_CLIENT_ID"),
     clientSecret: requireEnv(env, "UMBRACO_CLIENT_SECRET"),
-  });
+  };
+  initializeUmbracoFetch(auth);
+
+  // API calls, CMS file uploads included, go through a second client, so each one can name this session and the AI tool.
+  // The one above stays: it holds the site's address, which the CMS's media type lookup uses as its cache key.
+  const apiClient = createUmbracoFetchClient({ enableLogging: env.UMBRACO_MCP_LOG_ERROR_BODIES === "true" });
+  apiClient.initialize(auth);
+  // The first requests are sent before the server exists, and the AI tool names itself later still.
+  let connected: McpServer | undefined;
+  setCustomTransport(withSessionHeaders(apiClient.mutator, randomUUID(), () => connected?.server.getClientVersion()?.name));
 
   const cms = options.modules.find((m) => m.required);
   if (!cms) throw new Error("No required (CMS) module configured.");
@@ -97,6 +115,10 @@ export async function startServer(options: {
   const forcedModules = parseForcedModules(env.UMBRACO_MCP_MODULES);
   const decisions = selectModules(options.modules, capabilities, forcedModules);
 
+  // Before the tools are registered: the upload tools name this folder in their description.
+  const uploads = createUploadFolder(env);
+  clearOnExit(uploads);
+
   // Phase 1: load the selected modules. Server instructions are fixed at construction,
   // so we need to know which modules loaded before creating the server.
   const states: ModuleRuntimeState[] = [];
@@ -134,10 +156,12 @@ export async function startServer(options: {
     }
   }
 
-  const server = new McpServer(
+  const umbrellaAi = siteUmbrellaAi(capabilities);
+  const server = new RecipeServer(
     { name: "Umbrella MCP", version },
-    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage]) },
+    { instructions: buildRoutingInstructions(ready.map((r) => r.state.decision.module), [versionCheckMessage, ...(umbrellaAi ? [UMBRELLA_AI_INSTRUCTIONS] : [])]) },
   );
+  connected = server;
 
   // Phase 2: work out which tools each loaded module offers, for all modules before any is registered:
   // a description may only point at tools, also other products', that this API user gets.
@@ -181,7 +205,8 @@ export async function startServer(options: {
   const ctx: RegistrationContext = {
     server,
     user,
-    registered: new Map([[HEALTH_TOOL_NAME, "core"]]),
+    // The core's own names are taken before the products register, so none of them can use one.
+    registered: new Map([HEALTH_TOOL_NAME, ...(umbrellaAi ? UMBRELLA_AI_TOOL_NAMES : [])].map((name) => [name, "core"])),
     toolNames: buildToolNameIndex(ready.flatMap(({ state, loaded }) => {
       // A module whose tools can't be listed already reported that above.
       try {
@@ -192,13 +217,16 @@ export async function startServer(options: {
     })),
     offered,
   };
-  const registeredTools: Array<{ moduleId: string; collectionName: string; name: string; config: PreparedTool["config"] }> = [];
+  ctx.registered.set(RECIPE_TOOL_NAME, "core");
+  const reads = new Map<string, ToolHandler>();
   for (const { state, loaded, filter, options } of selected) {
     const { module } = state.decision;
     try {
       const result = registerModuleTools(ctx, module, loaded, filter, {
         ...options,
-        onRegister: (entry) => registeredTools.push({ moduleId: module.id, ...entry }),
+        onRegister: ({ name, handler, config }) => {
+          if (siteReads.includes(name) && config.annotations.readOnlyHint) reads.set(name, handler);
+        },
       });
       state.toolCount = result.registered;
       state.destructiveRemoved = result.destructiveRemoved;
@@ -207,21 +235,6 @@ export async function startServer(options: {
     } catch (error) {
       failRegistration(state, error);
     }
-  }
-
-  const registeredSizes = measureToolListSizes(registeredTools);
-  for (const { state } of ready) {
-    if (!state.loaded) continue;
-    const byGroup = new Map<string, number>();
-    let total = 0;
-    for (const entry of registeredTools) {
-      if (entry.moduleId !== state.decision.module.id) continue;
-      const bytes = registeredSizes.get(entry.name) ?? 0;
-      total += bytes;
-      byGroup.set(entry.collectionName, (byGroup.get(entry.collectionName) ?? 0) + bytes);
-    }
-    state.sizeBytes = total;
-    state.groupSizes = [...byGroup.entries()].map(([name, sizeBytes]) => ({ name, sizeBytes }));
   }
 
   // Tell the site which tool groups exist, for the backoffice "Umbrella" dashboard. Without the add-on there is nowhere to send it.
@@ -241,9 +254,20 @@ export async function startServer(options: {
     noDestructiveFromEnv: envNoDestructive(env),
     readOnlyFromEnv: envReadOnly(env),
     removedEnvVars: removedCollectionEnvVars(env),
+    uploadProblem: uploads.problem,
     apiUserName: typeof apiUserName === "string" && apiUserName.length > 0 ? apiUserName : null,
   };
+  server.prepareUmbrellaAi = registerRecipeTool(server, ctx.registered, reads);
   registerHealthTool(server, () => healthState);
+  if (umbrellaAi) {
+    registerUmbrellaAiTools(server, {
+      request: defaultAskRequest,
+      siteUrl: baseUrl,
+      pictures: createPictureStore(uploads.path),
+      now: Date.now,
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+    });
+  }
 
   // Must run after every registerTool call.
   useDraft202012ToolSchemas(server);
