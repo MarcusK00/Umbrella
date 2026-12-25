@@ -1,5 +1,8 @@
 {
+  "id": "Umbraco.Community.Umbrella",
   "name": "Umbraco.Community.Umbrella",
+  "version": "19.1.8",
+  "allowCacheBusting": false,
   "extensions": [
     {
       "type": "dashboard",
