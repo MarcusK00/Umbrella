@@ -113,10 +113,10 @@ jobs:
           for _ in $(seq 1 90); do
             status=$(curl -sk --max-time 5 "$UMBRACO_BASE_URL/umbraco/management/api/v1/server/status" || true)
             if grep -q '"Run"' <<<"$status"; then echo "$status"; exit 0; fi
-            if grep -q '"BootFailed"' <<<"$status"; then break; fi
+            if grep -q 'BootFailed' <<<"$status"; then break; fi
             sleep 2
           done
-          echo "::error::The demo site did not start (last status: ${status:-no answer})"
+          echo "::error::The demo site did not start (last status: $(head -c 300 <<<"${status:-no answer}"))"
           exit 1
       - name: Create the API user
         run: |
