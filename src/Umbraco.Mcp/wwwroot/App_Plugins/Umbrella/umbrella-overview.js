@@ -16,6 +16,7 @@ import { bannerStyles } from "./umbrella-banner.js";
 import { TEXT as UMBRELLA_AI, loadUmbrellaAi } from "./umbrella-ai-people.js";
 import { chatAllowed } from "./umbrella-ai-allowed.js";
 import { openInChat } from "./umbrella-ai-open.js";
+import { TEXT as USAGE, loadUsageSignal, saveUsageSignal, usageLine, usageQuestion, usageStyles } from "./umbrella-usage-signal.js";
 
 const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users" };
 
@@ -23,6 +24,7 @@ const AREAS = { products: "Products", server: "MCP server", apiUsers: "API users
  * Settings → Umbrella → Overview:
  * 1. Compact status banner beside the view switcher (all good, ready to connect, or what needs attention).
  * 2. Default permissions card (lists active products, their versions and default levels, with a prominent Edit default permissions action).
+ * Under the banner, until somebody has answered: may the site send the weekly usage signal (`umbrella-usage-signal.js`).
  * 3. Connections table (connected and created API users, when each last connected, their per-product access and row actions).
  */
 export class UmbrellaOverviewElement extends UmbLitElement {
@@ -34,6 +36,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     _notesOpen: { state: true },
     _umbrellaAi: { state: true },
     _chatAllowed: { state: true },
+    _usage: { state: true },
   };
 
   #auth;
@@ -49,6 +52,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     this._notesOpen = false;
     this._umbrellaAi = null;
     this._chatAllowed = false;
+    this._usage = null;
     this.consumeContext(UMB_NOTIFICATION_CONTEXT, (ctx) => (this.#notifications = ctx));
     this.consumeContext(UMB_AUTH_CONTEXT, (ctx) => {
       if (!ctx) return;
@@ -66,6 +70,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     const seq = ++this.#seq;
     const setup = this.#loadSetup();
     const umbrellaAi = Promise.all([loadUmbrellaAi(this.#auth), chatAllowed(this.#auth)]);
+    const usage = loadUsageSignal(this.#auth);
     try {
       const data = await request(this.#auth, "GET", "overview");
       if (seq !== this.#seq) return;
@@ -80,7 +85,19 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     if (seq !== this.#seq) return;
     this._umbrellaAi = loaded;
     this._chatAllowed = allowed;
+    const usageSignal = await usage;
+    if (seq === this.#seq) this._usage = usageSignal;
   }
+
+  /** Saves whether the site may be counted; the answer is for everybody. */
+  #answerUsage = async (share) => {
+    try {
+      await saveUsageSignal(this.#auth, share);
+      this._usage = await loadUsageSignal(this.#auth);
+    } catch (error) {
+      this.#notifications?.peek("danger", { data: { headline: USAGE.failed, message: error.message } });
+    }
+  };
 
   async #loadSetup() {
     try {
@@ -459,13 +476,15 @@ export class UmbrellaOverviewElement extends UmbLitElement {
 
   render() {
     if (this._error || !this._data) return this.#renderPending(this._error);
-    return html`${this.#renderStatus()} ${this.#renderDefaultProducts()} ${this.#renderUsers()}`;
+    return html`${this.#renderStatus()} ${usageQuestion(this._usage, this.#answerUsage)} ${this.#renderDefaultProducts()}
+    ${this.#renderUsers()} ${usageLine(this._usage, this.#answerUsage)}`;
   }
 
   static styles = [
     UmbTextStyles,
     glyphStyles,
     bannerStyles,
+    usageStyles,
     css`
       :host {
         display: flex;
