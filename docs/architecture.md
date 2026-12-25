@@ -86,6 +86,8 @@ All under `/umbraco/management/api/v1/mcp/`, tagged "MCP" in the Management API 
 | `GET sessions/{id}` | Settings section, people only | A session's changes, oldest first, each with what blocks undoing it (`block`, `canForce`, `by`), what undo would do to the live site (`live`) and, where it can be forced and the caller may read the item, `stateHash`. No content. 404 when there is no such session |
 | `GET sessions/{id}/changes/{changeId}` | Settings section, people only | The snapshot next to the item now, field by field (values cut at 20,000 characters). 403 without permission to read the item |
 | `POST sessions/{id}/undo` | Settings section, people only | `{ changeIds?, force?, stateHash? }`: undoes those changes, or the whole session, as the caller and with the caller's permissions. Answers `undone`, `skipped` and `failed`. `force` needs exactly one change id (400 otherwise) |
+| `GET usage-signal` | Settings section, people only | `{ share, blockedBy, canAsk, example }` for the [weekly usage signal](#weekly-usage-signal): the answer (null until there is one), why it stays off whatever the answer (`setting`, `noAddress`, `umbracoTelemetry` or null), whether the Overview asks, and what a signal looks like |
+| `PUT usage-signal` | Settings section, people only | Saves the answer for the site, `{ share }`. 400 without it, 409 for a yes while something blocks it; a no always works |
 
 The store has no delete (`IKeyValueService` has none), so removing a row blanks it, and every reader skips blank or invalid values. Rows of users that no longer exist or are no longer API users are ignored everywhere: not listed, never the fallback catalogue, not counted.
 
@@ -110,6 +112,9 @@ Settings, catalogues and connections are kept in Umbraco's `umbracoKeyValue` tab
 | `Umbraco.Mcp.UmbrellaAi.<user key>` | The API user a person is linked to for Umbrella AI, and whether the link is switched on. Here the key is the person's, not the API user's |
 | `Umbraco.Mcp.UmbrellaAiRules` | Umbrella AI's house rules, section notes and shared shortcuts. Until it is saved, the built-in shortcuts apply |
 | `Umbraco.Mcp.UmbrellaAiShortcuts.<user key>` | A person's own Umbrella AI shortcuts |
+| `Umbraco.Mcp.UsageSignal` | Whether the site may send the weekly usage signal, `{ share, at, by }` |
+| `Umbraco.Mcp.UsageDays` | The days of the last two weeks on which an AI tool used the site. Blanked by every answer |
+| `Umbraco.Mcp.UsageWeekSent` | The Monday of the last week that was sent. A row of its own, so the job can't write an old yes over a new no |
 
 ### Settings per API user
 
@@ -241,6 +246,18 @@ The tab is a log first, with undo as a quiet extra: its buttons show only where 
 ### Known limits
 
 A publish schedule set after a session isn't noticed. An item put back lands last among its siblings. Several servers, or parallel AI sessions on one API user, can record writes in the wrong order. A person who changed an item and then put the AI's exact version back gets no warning. Only one of several people who edited during a session is named. Large sessions take some seconds to open.
+
+## Weekly usage signal
+
+One anonymous message for each week in which an AI tool used the site, so that real use can be told from downloads by bots. `src/Umbraco.Mcp/UsageSignal/`:
+
+- **`UsageSignalAddress.Released`** is where it goes. It is null for now, and then nothing is asked, noted or sent.
+- **`UsageSignalGate`** decides whether anything may happen: the setting, an address, Umbraco's telemetry level (not Minimal) and a person's yes. What can't be read counts as a no.
+- **`UsageFilter`**, a global MVC filter, sees use: a request of an API user with a GUID in `X-Umbrella-Session` and a name in `X-Umbrella-Client`. The server sends that name only once an AI tool has connected, so starting it isn't use. A tool that only calls anonymous endpoints, such as `cms--get-server-status`, isn't seen, as Umbraco doesn't know the caller there. `UsageNotes` looks at the gate and stores the date (UTC) at most every ten minutes per server.
+- **`UsageSignalJob`**, a daily distributed job, sends last week (Monday to Sunday, UTC) once: `POST <address>/v1/signal` with `{ "umbrella": "18", "days": "1" | "2-4" | "5-7" }` (`WeeklySignal`). Any 2xx means it arrived; otherwise it tries again the next day, until the week after is over. It also removes days older than two weeks, while the signal is off too.
+- **`UsageSignalSender`** makes its own `HttpClient`, never one of `IHttpClientFactory`: a site can give all of those a user agent, headers or a retry, which would say whose signal it is or count it twice. No redirects, cookies or trace id. `UsageSignalSenderTests` checks the headers against a real listener.
+
+Another field needs a new question, as people said yes to these two. Failures are logged at Debug, with the exception's type only. The question and the line at the bottom of the Overview are in `umbrella-usage-signal.js`.
 
 ## The server
 
