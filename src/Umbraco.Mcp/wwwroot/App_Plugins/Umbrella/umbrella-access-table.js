@@ -4,6 +4,7 @@ import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import { formatDate } from "./umbrella-api.js";
 import { LEVEL_LABELS, formatRelative, glyphStyles, levelGlyph, tools } from "./umbrella-access.js";
 import { ACTIVE_WITHIN_DAYS, activityStatus } from "./umbrella-activity.js";
+import { TEXT as UMBRELLA_AI, askerOf } from "./umbrella-ai-people.js";
 
 const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
 
@@ -13,9 +14,12 @@ const STATE_TAGS = { disabled: "Disabled", lockedOut: "Locked out" };
  * Waiting, `umbrella-activity.js`); one column per active product, where "Default" stays quiet, custom settings show the
  * level in bold (its text lines up with "Default", the icon hangs to its left), and a product switched off for the user
  * shows "Disabled" the same way, greyed out. Clicking a row (or its chevron) slides open a bar under it with the user's actions; one row is
- * open at a time. Details live in the Info modal.
+ * open at a time. The bar is one line: Edit permissions (Enable API user for a disabled one), Sessions, Info and a More
+ * menu with New secret, Disable API user and Forget connection. A tag by the name says that somebody uses Umbrella AI
+ * with the connection. Details live in the Info modal.
  *
- * Events (bubbling): `edit-permissions` { key }, `info`, `new-secret`, `toggle-disabled` and `forget`, each { key }.
+ * Events (bubbling): `edit-permissions` { key }, `sessions`, `info`, `new-secret`, `toggle-disabled` and `forget`,
+ * each { key }.
  */
 export class UmbrellaAccessTableElement extends UmbLitElement {
   static properties = {
@@ -23,6 +27,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     products: { attribute: false },
     busy: { attribute: false },
     canManageUsers: { attribute: false },
+    umbrellaAi: { attribute: false },
     _expanded: { state: true },
   };
 
@@ -32,6 +37,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     this.products = [];
     this.busy = false;
     this.canManageUsers = false;
+    this.umbrellaAi = null;
     this._expanded = null;
   }
 
@@ -39,13 +45,73 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     this.dispatchEvent(new CustomEvent(type, { detail: { key }, bubbles: true, composed: false }));
   }
 
-  #resizeObserver = new ResizeObserver(([entry]) => {
-    this.style.setProperty("--umbrella-row-width", `${Math.round(entry.borderBoxSize?.[0]?.inlineSize ?? entry.target.offsetWidth)}px`);
+  // The bar under a row is as wide as the table, or as what shows of it where the table scrolls sideways.
+  #resizeObserver = new ResizeObserver(() => {
+    const table = this.shadowRoot.querySelector("uui-table");
+    const scroll = this.shadowRoot.querySelector(".scroll");
+    const width = Math.min(table?.offsetWidth ?? 0, scroll?.clientWidth ?? 0);
+    if (width) this.style.setProperty("--umbrella-row-width", `${width}px`);
   });
 
   firstUpdated() {
     const table = this.shadowRoot.querySelector("uui-table");
     if (table) this.#resizeObserver.observe(table);
+    this.#resizeObserver.observe(this.shadowRoot.querySelector(".scroll"));
+  }
+
+  updated(changed) {
+    // A menu lives in the top layer, so it would stay open over a row that closed under it.
+    if (changed.has("_expanded")) {
+      for (const menu of this.shadowRoot.querySelectorAll(".more-menu:popover-open")) menu.hidePopover();
+    }
+    for (const button of this.shadowRoot.querySelectorAll(".more-btn")) {
+      this.#describeMenuButton(button, button.nextElementSibling?.matches(":popover-open") ?? false);
+    }
+  }
+
+  /** `uui-button` passes neither attribute to the button inside it, which is what screen readers meet. */
+  async #describeMenuButton(button, open) {
+    await button.updateComplete;
+    const inner = button.shadowRoot?.querySelector("button");
+    inner?.setAttribute("aria-haspopup", "menu");
+    inner?.setAttribute("aria-expanded", String(open));
+  }
+
+  #onMenuToggle(e) {
+    const menu = e.currentTarget;
+    const open = e.newState === "open";
+    this.#describeMenuButton(menu.previousElementSibling, open);
+    // As in any menu: start on the first item.
+    if (open) menu.querySelector("uui-menu-item:not([disabled])")?.focus();
+  }
+
+  #onMenuKey(e) {
+    const menu = e.currentTarget;
+    if (e.key === "Tab") {
+      // Leaving the menu closes it; the Tab then goes on from the More button.
+      menu.previousElementSibling.shadowRoot?.querySelector("button")?.focus();
+      menu.hidePopover();
+      return;
+    }
+    const items = [...menu.querySelectorAll("uui-menu-item:not([disabled])")];
+    const at = items.indexOf(e.target);
+    const next = {
+      ArrowDown: (at + 1) % items.length,
+      ArrowUp: (at - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    items[next]?.focus();
+  }
+
+  /** Closes the menu and leaves the keyboard on More, where a sidebar or a question returns it to. */
+  async #choose(e, type, key) {
+    const menu = e.currentTarget.closest(".more-menu");
+    menu.hidePopover();
+    await menu.previousElementSibling.focus();
+    this.#emit(type, key);
   }
 
   disconnectedCallback() {
@@ -127,32 +193,61 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
   }
 
   /**
-   * The bar under an opened row: what can be done with this API user. Everyday actions on the left of a divider, the
-   * account actions (Disable/Enable, Forget connection, both confirmed first by the Overview) on its right.
+   * The bar under an opened row: what can be done with this API user, on one line. What is used less, and the account
+   * actions (Disable API user and Forget connection, both confirmed first by the Overview), are in the More menu. A
+   * disabled user has nothing to edit, so Enable API user takes that place.
    */
   #renderActions(u) {
-    const button = (type, label, icon, { disabled = false, color = "default", look = "outline" } = {}) =>
-      html`<uui-button look=${look} color=${color} label=${label} ?disabled=${disabled} @click=${() => this.#emit(type, u.key)}>
+    const disabled = u.state === "disabled";
+    const canToggle = this.canManageUsers && (u.state === "active" || disabled);
+    const button = (type, label, icon, { busy = false, look = "outline" } = {}) =>
+      html`<uui-button look=${look} label=${label} ?disabled=${busy} @click=${() => this.#emit(type, u.key)}>
         <span class="btn-content"><umb-icon name=${icon}></umb-icon><span>${label}</span></span>
       </uui-button>`;
-    const toggle =
-      this.canManageUsers && (u.state === "active" || u.state === "disabled")
-        ? u.state === "active"
-          ? button("toggle-disabled", "Disable API user", "icon-lock", { disabled: this.busy })
-          : button("toggle-disabled", "Enable API user", "icon-unlocked", { disabled: this.busy })
-        : nothing;
+    const primary = disabled
+      ? canToggle
+        ? button("toggle-disabled", "Enable API user", "icon-unlocked", { busy: this.busy, look: "primary" })
+        : nothing
+      : button("edit-permissions", "Edit permissions", "icon-edit", { look: "primary" });
     return html`<div class="row-bar" role="group" aria-label="Actions for ${u.name}">
-      <div class="bar-group">
-        ${u.state === "disabled" ? nothing : button("edit-permissions", "Edit permissions", "icon-edit", { look: "primary" })}
-        ${this.canManageUsers ? button("new-secret", "New secret", "icon-sync", { disabled: this.busy }) : nothing}
-        ${button("info", "Info", "icon-info")}
-      </div>
-      <span class="bar-divider" aria-hidden="true"></span>
-      <div class="bar-group">
-        ${toggle}
-        ${button("forget", "Forget connection", "icon-trash", { disabled: this.busy, color: "danger" })}
+      <div class="bar-buttons">
+        ${primary} ${button("sessions", "Sessions", "icon-history")} ${button("info", "Info", "icon-info")}
+        <uui-button class="more-btn" look="outline" label="More actions for ${u.name}" popovertarget="more-${u.key}">
+          <span class="btn-content"><uui-symbol-more></uui-symbol-more><span>More</span></span>
+        </uui-button>
+        ${this.#renderMenu(u, canToggle && !disabled)}
       </div>
     </div>`;
+  }
+
+  /** Right after its button, so that Tab and focus go from the one into the other. */
+  #renderMenu(u, canDisable) {
+    const item = (type, label, icon, { busy = false, danger = false } = {}) =>
+      html`<uui-menu-item
+        class=${danger ? "is-danger" : ""}
+        role="none"
+        label=${label}
+        ?disabled=${busy}
+        @click-label=${(e) => this.#choose(e, type, u.key)}
+      >
+        <umb-icon slot="icon" name=${icon}></umb-icon>
+      </uui-menu-item>`;
+    return html`<uui-popover-container
+      class="more-menu"
+      id="more-${u.key}"
+      placement="bottom-end"
+      @toggle=${this.#onMenuToggle}
+      @keydown=${this.#onMenuKey}
+    >
+      <umb-popover-layout>
+        <div class="menu" role="menu" aria-label="More actions for ${u.name}">
+          ${this.canManageUsers ? item("new-secret", "New secret", "icon-sync", { busy: this.busy }) : nothing}
+          ${canDisable ? item("toggle-disabled", "Disable API user", "icon-lock", { busy: this.busy }) : nothing}
+          ${this.canManageUsers ? html`<div class="menu-divider" role="separator"></div>` : nothing}
+          ${item("forget", "Forget connection", "icon-trash", { busy: this.busy, danger: true })}
+        </div>
+      </umb-popover-layout>
+    </uui-popover-container>`;
   }
 
   /**
@@ -170,6 +265,13 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
     </uui-table-row>`;
   }
 
+  #renderAsker(u) {
+    const asker = askerOf(this.umbrellaAi, u.key);
+    if (!asker?.enabled) return nothing;
+    const title = `${asker.key === this.umbrellaAi.me ? "You use" : `${asker.name} uses`} ${UMBRELLA_AI.name} with this connection.`;
+    return html`<uui-tag class="compact-tag" look="secondary" title=${title}>${UMBRELLA_AI.name}</uui-tag>`;
+  }
+
   #renderUserRow(u, columns) {
     const open = this._expanded === u.key;
     return html`<uui-table-row
@@ -185,6 +287,7 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
                 ${STATE_TAGS[u.state]
                   ? html`<uui-tag class="compact-tag" color="warning" look="primary">${STATE_TAGS[u.state]}</uui-tag>`
                   : nothing}
+                ${this.#renderAsker(u)}
               </div>
               ${this.#renderActivity(u)}
             </div>
@@ -435,37 +538,38 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
         box-sizing: border-box;
         /* The row's width less the first cell's padding on each side, so the bar centres under the whole row. */
         width: calc(var(--umbrella-row-width, 100%) - 2 * var(--uui-size-space-4));
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: var(--uui-size-space-3);
-        padding: var(--uui-size-space-3) 0 var(--uui-size-space-4);
+        /* The side padding holds focus outlines. */
+        padding: var(--uui-size-space-3) 4px var(--uui-size-space-4);
+        container-type: inline-size;
       }
-      /* The buttons stretch to fill the row: the everyday group takes three shares, the account group two. */
-      .bar-group {
-        display: flex;
-        align-items: center;
+      /* One line, shared evenly; where four don't fit, two lines of two. */
+      .bar-buttons {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         gap: var(--uui-size-space-2);
-        flex: 3 1 0;
-        min-width: max-content;
       }
-      .bar-group + .bar-divider + .bar-group {
-        flex-grow: 2;
-      }
-      .bar-group uui-button {
-        flex: 1 1 0;
-      }
-      .bar-divider {
-        align-self: stretch;
-        width: 1px;
-        margin: var(--uui-size-space-1) var(--uui-size-space-2);
-        background: var(--uui-color-border);
+      @container (max-width: 34rem) {
+        .bar-buttons {
+          grid-auto-flow: row;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        /* Three buttons: the odd one takes the second line rather than half of it. */
+        .bar-buttons > uui-button:last-of-type:nth-of-type(odd) {
+          grid-column: 1 / -1;
+        }
       }
       .row-bar uui-button {
         margin: 0;
+        min-width: 0;
         --uui-button-height: 32px;
-        --uui-button-padding-left-factor: 2;
-        --uui-button-padding-right-factor: 2.5;
+        --uui-button-padding-left-factor: 1;
+        --uui-button-padding-right-factor: 1;
+      }
+      /* UUI's default colour outranks its disabled colour, so a disabled primary button would look enabled. */
+      .row-bar uui-button[look="primary"][disabled] {
+        --uui-button-contrast-disabled: var(--uui-color-disabled-contrast);
+        --uui-button-background-color-disabled: var(--uui-color-disabled);
       }
       .btn-content {
         display: inline-flex;
@@ -477,6 +581,29 @@ export class UmbrellaAccessTableElement extends UmbLitElement {
       }
       .btn-content umb-icon {
         font-size: 0.9375rem;
+      }
+      /* Two narrow columns have room for the words only. */
+      @container (max-width: 20rem) {
+        .btn-content umb-icon,
+        .btn-content uui-symbol-more {
+          display: none;
+        }
+      }
+
+      .menu {
+        min-width: 13rem;
+        padding: var(--uui-size-space-2) 0;
+        --uui-menu-item-flat-structure: 1;
+      }
+      .menu-divider {
+        height: 1px;
+        margin: var(--uui-size-space-2) 0;
+        background: var(--uui-color-border);
+      }
+      /* Mixed with the text colour, which keeps it over 4.5:1 on the dark theme's surface too. */
+      .menu uui-menu-item.is-danger {
+        color: color-mix(in srgb, var(--uui-color-danger-standalone) 55%, var(--uui-color-text));
+        --uui-menu-item-color-hover: color-mix(in srgb, var(--uui-color-danger-standalone) 55%, var(--uui-color-text));
       }
 
       .visually-hidden {

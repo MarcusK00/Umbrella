@@ -14,6 +14,7 @@ import { bindClient } from "./client-context.js";
 import type { LoadedModule, McpProductModule } from "./module-contract.js";
 import { isDestructive } from "./destructive.js";
 import { buildToolNameIndex, describeTool, prefixToolReferences, type ToolNameIndex } from "./routing.js";
+import { bindTool } from "./tool-context.js";
 import { applyToolPatches, generalPatches, type ToolHandler } from "./tool-patches.js";
 
 export class DuplicateToolNameError extends Error {
@@ -156,7 +157,7 @@ export function registerModuleTools(
   loaded: LoadedModule,
   filter: CollectionConfiguration,
   options: ToolSelectionOptions & {
-    onRegister?: (entry: { name: string; collectionName: string; config: PreparedTool["config"] }) => void;
+    onRegister?: (entry: { name: string; collectionName: string; handler: ToolHandler; config: PreparedTool["config"] }) => void;
   } = {},
 ): { registered: number; destructiveRemoved: number; disabledRemoved: string[] } {
   const { kept, destructiveRemoved, disabledRemoved } = selectTools(loaded, ctx.user, filter, options);
@@ -168,15 +169,17 @@ export function registerModuleTools(
     const prepared = prepareToolRegistration(module, loaded, tool, references);
     const owner = ctx.registered.get(prepared.name);
     if (owner) throw new DuplicateToolNameError(prepared.name, owner, module.id);
-    ctx.registered.set(prepared.name, module.id);
-    registerToolCollection(prepared.name, `${module.id}:${collectionName}`);
-    options.onRegister?.({ name: prepared.name, collectionName, config: prepared.config });
-
+    // A read-only tool changes nothing, so its requests don't say which tool they are for.
+    const writes = prepared.config.annotations.readOnlyHint !== true;
+    const handler = bindClient(loaded.createApiClient, writes ? bindTool(prepared.name, prepared.handler) : prepared.handler);
     ctx.server.registerTool(
       prepared.name,
       prepared.config,
-      bindClient(loaded.createApiClient, prepared.handler as (...args: unknown[]) => unknown) as ToolCallback<ZodRawShape>,
+      handler as ToolCallback<ZodRawShape>,
     );
+    ctx.registered.set(prepared.name, module.id);
+    registerToolCollection(prepared.name, `${module.id}:${collectionName}`);
+    options.onRegister?.({ name: prepared.name, collectionName, handler, config: prepared.config });
   }
   return { registered: kept.length, destructiveRemoved, disabledRemoved };
 }

@@ -1,9 +1,13 @@
-import { css, html, live, nothing } from "@umbraco-cms/backoffice/external/lit";
+import * as lit from "@umbraco-cms/backoffice/external/lit";
 import { UmbLitElement } from "@umbraco-cms/backoffice/lit-element";
 import { UmbTextStyles } from "@umbraco-cms/backoffice/style";
 import { LEVELS, glyphStyles, groupLabel, levelGlyph, tools } from "./umbrella-access.js";
 import { allowedAt, filterGroups, groupKeptCount } from "./umbrella-tool-logic.js";
 import { toolsOnLabel } from "./umbrella-tool-share.js";
+
+const { css, html, nothing } = lit;
+// The backoffice of Umbraco 17.0 has no `live`, and importing a name that isn't there leaves the whole dashboard blank.
+const live = lit.live ?? ((value) => value);
 
 const LEVEL_DESCRIPTIONS = {
   off: "Not loaded",
@@ -388,7 +392,7 @@ export class UmbrellaProductCardElement extends UmbLitElement {
       :host {
         display: flex;
         flex-direction: column;
-        --umbrella-share-fill: var(--uui-color-interactive-emphasis, #2152a3);
+        --umbrella-share-fill: var(--uui-color-selected);
         --umbrella-share-track: var(--uui-color-border, #d8d7d9);
       }
       uui-box {

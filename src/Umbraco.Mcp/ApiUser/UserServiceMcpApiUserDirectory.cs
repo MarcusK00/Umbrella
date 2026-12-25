@@ -53,6 +53,7 @@ public sealed class UserServiceMcpApiUserDirectory(IUserService users) : IMcpApi
             user.UserState,
             clientIds.ToList(),
             ConnectedMcpApiUserProvider.ToSectionNames(user.AllowedSections),
-            user.Groups.Select(g => g.Name ?? g.Alias).ToList());
+            user.Groups.Select(g => g.Name ?? g.Alias).ToList(),
+            user.Id);
     }
 }
