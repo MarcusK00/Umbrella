@@ -29,9 +29,16 @@ public sealed class UsageNotes(IUsageSignalGate gate, IUsageSignalStore store, T
 
         try
         {
-            if (gate.IsOn)
+            if (!gate.IsOn)
             {
-                store.AddDay(DateOnly.FromDateTime(now.UtcDateTime));
+                return;
+            }
+
+            store.AddDay(DateOnly.FromDateTime(now.UtcDateTime));
+            // Somebody may have turned it off meanwhile; then this just wrote back the days their no had removed.
+            if (!gate.IsOn)
+            {
+                store.ForgetDays();
             }
         }
         catch (Exception ex)

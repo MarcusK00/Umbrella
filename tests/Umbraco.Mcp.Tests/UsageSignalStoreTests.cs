@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Umbraco.Cms.Core.Services;
 using Umbraco.Mcp.UsageSignal;
 
 namespace Umbraco.Mcp.Tests;
@@ -98,5 +99,52 @@ public class UsageSignalStoreTests
 
         Assert.That(_store.GetAnswer()!.Share, Is.False);
         Assert.That(_store.GetWeekSent(), Is.EqualTo(December(14)));
+    }
+
+    [Test]
+    public void Old_days_can_be_forgotten_without_a_new_one()
+    {
+        _store.AddDay(December(10));
+        _store.AddDay(December(20));
+
+        _store.ForgetDaysBefore(December(11));
+        Assert.That(_store.GetDays(), Is.EqualTo(new[] { December(20) }));
+
+        _store.ForgetDays();
+        Assert.That(_store.GetDays(), Is.Empty);
+    }
+
+    // Otherwise days from before the yes could be sent.
+    [Test]
+    public void A_yes_is_not_stored_when_the_days_cannot_be_forgotten()
+    {
+        var store = new KeyValueUsageSignalStore(new NoDaysWritten(_rows));
+
+        Assert.Throws<InvalidOperationException>(() => store.SaveAnswer(new UsageAnswer(true, At, Anna)));
+        Assert.That(store.GetAnswer(), Is.Null);
+
+        Assert.Throws<InvalidOperationException>(() => store.SaveAnswer(new UsageAnswer(false, At, Anna)));
+        Assert.That(store.GetAnswer()!.Share, Is.False, "a no must be stored whatever happens to the days");
+    }
+
+    private sealed class NoDaysWritten(IKeyValueService rows) : IKeyValueService
+    {
+        public string? GetValue(string key) => rows.GetValue(key);
+
+        public IReadOnlyDictionary<string, string?>? FindByKeyPrefix(string keyPrefix) => rows.FindByKeyPrefix(keyPrefix);
+
+        public void SetValue(string key, string value)
+        {
+            if (key == KeyValueUsageSignalStore.DaysKey)
+            {
+                throw new InvalidOperationException();
+            }
+
+            rows.SetValue(key, value);
+        }
+
+        public void SetValue(string key, string originValue, string newValue) => SetValue(key, newValue);
+
+        public bool TrySetValue(string key, string originValue, string newValue) => throw new NotSupportedException();
     }
 }

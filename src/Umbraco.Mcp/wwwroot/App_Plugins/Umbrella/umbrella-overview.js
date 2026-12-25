@@ -42,6 +42,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
   #auth;
   #notifications;
   #seq = 0;
+  #usageSeq = 0;
 
   constructor() {
     super();
@@ -70,7 +71,7 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     const seq = ++this.#seq;
     const setup = this.#loadSetup();
     const umbrellaAi = Promise.all([loadUmbrellaAi(this.#auth), chatAllowed(this.#auth)]);
-    const usage = loadUsageSignal(this.#auth);
+    const usage = this.#loadUsage();
     try {
       const data = await request(this.#auth, "GET", "overview");
       if (seq !== this.#seq) return;
@@ -85,18 +86,24 @@ export class UmbrellaOverviewElement extends UmbLitElement {
     if (seq !== this.#seq) return;
     this._umbrellaAi = loaded;
     this._chatAllowed = allowed;
-    const usageSignal = await usage;
-    if (seq === this.#seq) this._usage = usageSignal;
+    await usage;
+  }
+
+  /** Counted apart from the rest, so that an answer that was already on its way can't replace a newer one. */
+  async #loadUsage() {
+    const seq = ++this.#usageSeq;
+    const usage = await loadUsageSignal(this.#auth);
+    if (seq === this.#usageSeq) this._usage = usage;
   }
 
   /** Saves whether the site may be counted; the answer is for everybody. */
   #answerUsage = async (share) => {
     try {
       await saveUsageSignal(this.#auth, share);
-      this._usage = await loadUsageSignal(this.#auth);
     } catch (error) {
       this.#notifications?.peek("danger", { data: { headline: USAGE.failed, message: error.message } });
     }
+    await this.#loadUsage();
   };
 
   async #loadSetup() {

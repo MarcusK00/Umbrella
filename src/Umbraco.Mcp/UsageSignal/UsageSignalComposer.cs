@@ -19,7 +19,6 @@ public sealed class UsageSignalComposer : IComposer
         builder.Services.AddSingleton<UsageNotes>();
         builder.Services.AddScoped<UsageFilter>();
         builder.Services.Configure<MvcOptions>(mvc => mvc.Filters.AddService<UsageFilter>());
-        UsageSignalSender.AddClient(builder.Services);
         builder.Services.AddSingleton<IUsageSignalSender, UsageSignalSender>();
         builder.Services.AddSingleton<IDistributedBackgroundJob, UsageSignalJob>();
     }
