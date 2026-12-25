@@ -175,7 +175,7 @@ Every setup that uses a config file is a variant of this one:
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@19.1.8"],
+      "args": ["-y", "umbrella-mcp@19.2.0"],
       "env": {
         "UMBRACO_BASE_URL": "https://your-site",
         "UMBRACO_CLIENT_ID": "umbraco-back-office-mcp",
@@ -560,7 +560,7 @@ Start with `umbrella-health-check` in your AI tool and the **MCP** health checks
 ## Upgrade from Umbraco 18
 
 1. **Back up the database,** then upgrade the site to Umbraco 19 and `Umbraco.Community.Umbrella` to 19.x together. Umbrella 18.x doesn't install on Umbraco 19. Your permissions, API users and connections are kept.
-2. **Change the server version** in every AI tool's config to the add-on's version, for example `umbrella-mcp@19.1.8`. The Overview shows which API users still use an older one.
+2. **Change the server version** in every AI tool's config to the add-on's version, for example `umbrella-mcp@19.2.0`. The Overview shows which API users still use an older one.
 3. **Plugin users** switch to the plugin for Umbraco 19:
    - **Claude Code:** remove the old marketplace first, then follow [Claude Code plugin](#claude-code-plugin) again. This also removes the saved client secret, so have it ready, or make a new one with **More** → **New secret**.
 

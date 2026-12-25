@@ -27,7 +27,7 @@ The config looks like this:
   "mcpServers": {
     "umbraco": {
       "command": "npx",
-      "args": ["-y", "umbrella-mcp@19.1.8"],
+      "args": ["-y", "umbrella-mcp@19.2.0"],
       "env": {
         "UMBRACO_BASE_URL": "https://your-site",
         "UMBRACO_CLIENT_ID": "umbraco-back-office-mcp",

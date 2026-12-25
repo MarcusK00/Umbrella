@@ -1,7 +1,7 @@
 {
   "id": "Umbraco.Community.Umbrella",
   "name": "Umbraco.Community.Umbrella",
-  "version": "19.1.8",
+  "version": "19.2.0",
   "allowCacheBusting": false,
   "extensions": [
     {
